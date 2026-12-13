@@ -1,0 +1,9 @@
+[
+  {
+    "label": "Wiring",
+    "keys": ["Truthfulness", "Structure", "Triggering"],
+    "advisory": false
+  },
+  { "label": "Safety", "keys": ["Safety"], "advisory": false },
+  { "label": "Coverage", "keys": ["Tested", "Evaluated"], "advisory": true }
+]

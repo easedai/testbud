@@ -2,6 +2,7 @@ import type { CategoryScore } from "../schema";
 import { categoryScoreLabel, findingCount } from "../schema";
 import { ringBand, TEXT, type Band } from "../lib/band";
 import { cn } from "../lib/utils";
+import { printedGroups, type GradedGroup } from "../lib/printed";
 import { Ring } from "./Ring";
 
 /** The scorer's stable suffix on a finding that costs no points. */
@@ -45,89 +46,139 @@ function bandOf(c: CategoryScore): Band {
   return ringBand(c);
 }
 
-/** What sits under a ring's name: "not scored", "clean", or how many findings. */
-function caption(c: CategoryScore): string {
-  if (c.score === null) return "not scored";
-  const n = findingCount(c);
-  if (n === 0) return "clean";
-  return `${n} finding${n === 1 ? "" : "s"}`;
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-function CategoryRing({ c }: { c: CategoryScore }) {
-  const label = categoryScoreLabel(c);
-  const numeric = c.score !== null;
+/** What sits under a ring's name: "not scored", "clean", or how many findings. */
+function caption(score: number | null, members: readonly CategoryScore[]) {
+  if (score === null) return "not scored";
+  const n = members.reduce((sum, c) => sum + findingCount(c), 0);
+  return n === 0 ? "clean" : plural(n, "finding");
+}
+
+/** One ring in the strip: a number (or its stand-in), a name, a caption. */
+function RingItem({
+  name,
+  value,
+  score,
+  tone,
+  advisory,
+  note,
+}: {
+  name: string;
+  value: string;
+  score: number | null;
+  tone: Band;
+  advisory: boolean;
+  note: string;
+}) {
   return (
     <li className="flex min-w-0 flex-1 flex-col items-center text-center">
       <Ring
-        score={c.score}
-        advisory={c.advisory}
-        tone={bandOf(c)}
-        label={`${c.key}: ${label}${c.advisory ? ", advisory, not graded" : ""}`}
+        score={score}
+        advisory={advisory}
+        tone={tone}
+        label={`${name}: ${value}${advisory ? ", advisory, not graded" : ""}`}
       >
         <span
           className={cn(
             "font-display font-semibold leading-none tabular-nums",
-            numeric ? "text-[26px] tracking-tight" : "max-w-[8ch] text-sm",
-            TEXT[bandOf(c)],
+            score !== null
+              ? "text-[26px] tracking-tight"
+              : "max-w-[8ch] text-sm",
+            TEXT[tone],
           )}
         >
-          {label}
+          {value}
         </span>
       </Ring>
       <span className="mt-2.5 font-display text-base font-semibold leading-tight">
-        {c.key}
+        {name}
       </span>
       <span className="mt-0.5 text-sm leading-snug text-foreground-soft">
-        {caption(c)}
+        {note}
       </span>
     </li>
   );
 }
 
+/** A graded printed ring: its number is 100 minus what its rings charge. */
+function GroupRing({ g }: { g: GradedGroup }) {
+  return (
+    <RingItem
+      name={g.label}
+      value={g.score === null ? "n/a" : String(g.score)}
+      score={g.score}
+      tone={g.band}
+      advisory={false}
+      note={caption(g.score, g.members)}
+    />
+  );
+}
+
+/** One ring of the advisory group, shown on its own and never graded. */
+function MemberRing({ c }: { c: CategoryScore }) {
+  return (
+    <RingItem
+      name={c.key}
+      value={categoryScoreLabel(c)}
+      score={c.score}
+      tone={bandOf(c)}
+      advisory
+      note={caption(c.score, [c])}
+    />
+  );
+}
+
 /**
- * The category strip: one solid ring per graded category, then the advisory
- * ones dashed and set apart under their own caption, because they never move
- * the grade.
+ * The category strip: one solid ring per graded printed ring (Wiring, Safety),
+ * then Coverage's rings dashed and set apart under their own caption, because
+ * they never move the grade.
  */
 export function CategoryRings({
   categories,
 }: {
   categories: readonly CategoryScore[];
 }) {
-  const graded = categories.filter((c) => !c.advisory);
-  const advisory = categories.filter((c) => c.advisory);
+  const groups = printedGroups(categories);
+  const graded = groups.flatMap((g) => (g.advisory ? [] : [g]));
+  const advisory = groups.flatMap((g) => (g.advisory ? [g] : []));
   return (
     <div className="flex flex-col gap-7 @min-[40rem]:flex-row @min-[40rem]:gap-0">
       <ul
         aria-label="Graded categories"
-        className="grid grid-cols-2 gap-x-2.5 gap-y-7 @min-[40rem]:flex @min-[40rem]:flex-[2] @min-[40rem]:gap-3"
+        className="grid grid-cols-2 gap-x-2.5 gap-y-7 @min-[40rem]:flex @min-[40rem]:flex-1 @min-[40rem]:gap-3"
       >
-        {graded.map((c) => (
-          <CategoryRing key={c.key} c={c} />
+        {graded.map((g) => (
+          <GroupRing key={g.label} g={g} />
         ))}
       </ul>
-      {advisory.length > 0 && (
-        <div className="border-t border-border pt-5 @min-[40rem]:ml-3 @min-[40rem]:flex-1 @min-[40rem]:border-l @min-[40rem]:border-t-0 @min-[40rem]:pl-3 @min-[40rem]:pt-0">
+      {advisory.map((g) => (
+        <div
+          key={g.label}
+          className="border-t border-border pt-5 @min-[40rem]:ml-3 @min-[40rem]:flex-1 @min-[40rem]:border-l @min-[40rem]:border-t-0 @min-[40rem]:pl-3 @min-[40rem]:pt-0"
+        >
           <p className="mb-4 text-center text-sm text-muted-foreground">
-            Advisory · not graded
+            {g.label} · not graded
           </p>
           <ul
             aria-label="Advisory categories"
             className="grid grid-cols-2 gap-x-2.5 gap-y-7 @min-[40rem]:flex @min-[40rem]:gap-3"
           >
-            {advisory.map((c) => (
-              <CategoryRing key={c.key} c={c} />
+            {g.members.map((c) => (
+              <MemberRing key={c.key} c={c} />
             ))}
           </ul>
         </div>
-      )}
+      ))}
     </div>
   );
 }
 
 /**
- * The words behind the rings: every category's findings, in full, at reading
- * size. `exclude` drops findings shown elsewhere (the Safety findings listed
+ * The words behind the rings: every printed ring's findings, in full, at
+ * reading size, its rings' findings together under its one name. `exclude` drops findings shown elsewhere (the Safety findings listed
  * under "Do these first"), so no sentence is printed twice; a category whose
  * findings all moved there keeps its row and points to them, so it never
  * vanishes from the list.
@@ -139,12 +190,15 @@ export function FlaggedList({
   categories: readonly CategoryScore[];
   exclude: ReadonlySet<string>;
 }) {
-  const rows = categories
-    .map((c) => ({
-      c,
-      all: orderedFindings(c),
-      findings: orderedFindings(c).filter((f) => !exclude.has(f.text)),
-    }))
+  const rows = printedGroups(categories)
+    .map((g) => {
+      const all = g.members.flatMap(orderedFindings);
+      return {
+        g,
+        all,
+        findings: all.filter((f) => !exclude.has(f.text)),
+      };
+    })
     .filter((r) => r.all.length > 0);
   if (rows.length === 0) return null;
   return (
@@ -153,18 +207,18 @@ export function FlaggedList({
         What was flagged
       </h3>
       <dl>
-        {rows.map(({ c, findings }) => (
+        {rows.map(({ g, findings }) => (
           <div
-            key={c.key}
+            key={g.label}
             className="grid gap-x-8 gap-y-1 border-t border-border py-4 @min-[40rem]:grid-cols-[10rem_1fr]"
           >
             <dt
               className={cn(
                 "font-display text-base font-semibold",
-                TEXT[bandOf(c)],
+                TEXT[g.advisory ? "na" : g.band],
               )}
             >
-              {c.key}
+              {g.label}
             </dt>
             <dd className="min-w-0">
               {findings.length === 0 ? (

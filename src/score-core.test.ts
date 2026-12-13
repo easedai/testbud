@@ -4,10 +4,12 @@
  * way 80 copies of one retired tool name used to (−640, Structure 0).
  */
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   CONFIDENT_BREAKAGE_CAP,
   SKILL_REFS_GRADED,
   W_CLASS_MAX,
+  PRINTED_RINGS,
   W_DANGLING_REF,
   computeIntegrityScore,
   deductionCost,
@@ -121,5 +123,22 @@ describe("the class cap on a row's own points", () => {
         caps: false,
       }),
     ).toBe(W_CLASS_MAX);
+  });
+});
+
+describe("the report view groups the rings as the CLI does", () => {
+  it("packages/report-view's printed-rings.json equals PRINTED_RINGS", () => {
+    const mirror: unknown = JSON.parse(
+      readFileSync(
+        new URL(
+          "../packages/report-view/src/printed-rings.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    // Guards: the HTML report grouping rings one way while the terminal, the
+    // grade line and the PR comment group them another.
+    expect(mirror).toEqual(PRINTED_RINGS);
   });
 });

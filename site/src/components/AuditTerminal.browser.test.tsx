@@ -1,5 +1,5 @@
 /**
- * The landing terminal prints an EXCERPT of `npx testbud audit`: lines are cut,
+ * The landing terminal prints an EXCERPT of `npx testbud audit --verbose`: lines are cut,
  * never edited or added. For every featured example, the excerpt (minus its
  * `$ npx testbud audit` prompt line) must be an in-order subsequence of what the
  * CLI's own printers write for the same report: the full ring block, advisory
@@ -7,7 +7,11 @@
  */
 import { describe, expect, it } from "vitest";
 import type { AuditReport } from "@testbud/report-view";
-import { formatAuditScore, gradeDerivation } from "@engine/audit-score";
+import {
+  formatAuditScore,
+  gradeDerivation,
+  printedGraded,
+} from "@engine/audit-score";
 import { formatRecommendations } from "@engine/optimize";
 import { FEATURED } from "@/demo/featured";
 import {
@@ -46,7 +50,7 @@ describe("the landing terminal is an excerpt of the CLI print", () => {
   for (const f of FEATURED) {
     it(f.slug, () => {
       const [prompt, ...excerpt] = auditLines(f.report, noInk);
-      expect(prompt).toBe("$ npx testbud audit");
+      expect(prompt).toBe("$ npx testbud audit --verbose");
       // Guards: no line is retyped, added or reordered; the excerpt drops the
       // advisory rings, and the grade line must not move when it does.
       expect(isSubsequence(excerpt, cliPrint(f.report))).toBe(true);
@@ -111,9 +115,9 @@ describe("the landing terminal shows one charged finding per costliest ring", ()
       expect(lines.filter((l) => FINDING_LINE.test(l)).length).toBe(
         kept.length + unscored,
       );
-      // Guards: a ring's score bar cut along with its findings.
-      for (const c of graded)
-        expect(lines.some((l) => l.includes(` ${c.key} `))).toBe(true);
+      // Guards: a printed ring's row cut along with its findings.
+      for (const p of printedGraded(graded))
+        expect(lines.some((l) => l.includes(` ${p.label} `))).toBe(true);
     });
   }
 });
@@ -167,8 +171,9 @@ describe("a wrapped line hangs under its own text", () => {
     ["       └ 1 functional dir misplaced", 9],
     ["       ⚠ no `tools:` line", 9],
     ["         → fix the YAML", 11],
-    ["  ● Truthfulness   100", 4],
-    ["  ? Evaluated  not measured", 4],
+    ["  ● Wiring         100", 4],
+    ["    ○ Tested       19", 6],
+    ["    ? Evaluated    not measured", 6],
     ["         agent-expert · command-expert", 9],
     ["Harness health: C (76/100)", 0],
   ])("%j continues at column %i", (line, col) => {

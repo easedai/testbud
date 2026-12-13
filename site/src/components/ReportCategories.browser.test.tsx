@@ -9,53 +9,73 @@ import { Report, SAMPLE, type AuditReport } from "@testbud/report-view";
 
 afterEach(cleanup);
 
-function withTriggering(
-  patch: Partial<AuditReport["score"]["categories"][number]>,
+type Ring = AuditReport["score"]["categories"][number];
+
+/** SAMPLE with Wiring's three rings set to `patch` by key. */
+function withWiring(
+  patch: Partial<Record<Ring["key"], Partial<Ring>>>,
 ): AuditReport {
   return {
     ...SAMPLE,
     score: {
       ...SAMPLE.score,
-      categories: SAMPLE.score.categories.map((c) =>
-        c.key === "Triggering" ? { ...c, ...patch } : c,
-      ),
+      categories: SAMPLE.score.categories.map((c) => ({
+        ...c,
+        ...patch[c.key],
+      })),
     },
   };
 }
 
-/** The ring item labelled `key` (its name sits under the ring). */
-function ring(key: string): HTMLElement {
-  const name = screen
-    .getAllByText(key, { exact: true })
+const clean = { score: 100, findings: [] };
+
+/** The ring item labelled `name` (its name sits under the ring). */
+function ring(name: string): HTMLElement {
+  const label = screen
+    .getAllByText(name, { exact: true })
     .find((el) => el.closest("li"));
-  const li = name?.closest("li");
-  if (!(li instanceof HTMLElement)) throw new Error(`no ring for ${key}`);
+  const li = label?.closest("li");
+  if (!(li instanceof HTMLElement)) throw new Error(`no ring for ${name}`);
   return li;
 }
 
-describe("category ring captions", () => {
-  it("a category with no score is not scored, whatever its reason says", () => {
+describe("the graded rings are the printed rings", () => {
+  it("Wiring's number is 100 minus what its rings charge", () => {
     render(
       <Report
-        data={withTriggering({
-          score: null,
-          findings: [
-            "no skill read — nothing whose triggering could be scored",
-          ],
+        data={withWiring({
+          Truthfulness: { score: 92, findings: ["a"] },
+          Structure: { score: 90, findings: ["b"] },
+          Triggering: clean,
+        })}
+      />,
+    );
+    // Guards: the report grouping rings another way than the terminal, whose
+    // Wiring row is the summed charge (R3), never an average or a minimum.
+    expect(within(ring("Wiring")).getByText("82")).toBeTruthy();
+    expect(within(ring("Wiring")).getByText("2 findings")).toBeTruthy();
+    // Guards: a member ring drawn as a graded ring of its own.
+    expect(screen.queryByText("Truthfulness", { exact: true })).toBeNull();
+  });
+
+  it("a printed ring none of whose rings has a score is not scored", () => {
+    const none = {
+      score: null,
+      findings: ["no skill read — nothing whose triggering could be scored"],
+    };
+    render(
+      <Report
+        data={withWiring({
+          Truthfulness: none,
+          Structure: none,
+          Triggering: none,
         })}
       />,
     );
     // Guards: the reason for n/a counted as "1 finding" while the terminal
     // printed it as a note beside n/a.
-    expect(within(ring("Triggering")).getByText("not scored")).toBeTruthy();
-    expect(within(ring("Triggering")).queryByText(/finding/)).toBeNull();
-  });
-
-  it("a scored category still counts its findings", () => {
-    render(
-      <Report data={withTriggering({ score: 92, findings: ["a", "b"] })} />,
-    );
-    expect(within(ring("Triggering")).getByText("2 findings")).toBeTruthy();
+    expect(within(ring("Wiring")).getByText("not scored")).toBeTruthy();
+    expect(within(ring("Wiring")).queryByText(/finding/)).toBeNull();
   });
 });
 
