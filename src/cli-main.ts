@@ -1977,7 +1977,9 @@ function validateSpecs(
   const rules = ruleResolver(config.rules, config.overrides);
   const specRuleAt = (path: string) =>
     rules.severityAt("require-instructions-spec", path);
-  const owesSpec = instructionSpecOwed(root, excludeSet(root, config.exclude));
+  // The user's `exclude` is left out: lint's discovery already applied it, so an
+  // excluded file reaches here only when named, and a named file owes its spec.
+  const owesSpec = instructionSpecOwed(root, excludeSet(root, []));
   // A redirect may move its obligation only to a file that still owes a spec.
   const kindOf = lintKindResolver(
     root,
