@@ -213,7 +213,7 @@ jobs:
 
   # The Docker-backed tests of the eval container runner (testbud#599) on macOS. The `macos-unit`
   # runner (Apple silicon) has no Docker daemon, so those tests skip there and are listed. This job
-  # runs the same file where a daemon can run: an Intel runner with Colima. No skips are allowed
+  # runs the same file where a daemon can run: an Intel runner with a Docker VM (.github/actions/macos-docker). No skips are allowed
   # here (test/platform-skips/macos-container.json is empty), so a daemon that did not come up
   # fails the job instead of skipping the tests.
   macos-container:
@@ -227,8 +227,8 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - uses: ./.github/actions/colima
-      - name: Container runner tests against Colima
+      - uses: ./.github/actions/macos-docker
+      - name: Container runner tests against the Docker VM
         run: npx vitest run --project unit src/host/container.io.test.ts --reporter=default --reporter=json --outputFile=macos-container.json
       - name: Every skip is listed
         if: ${{ !cancelled() }}

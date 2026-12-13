@@ -36,8 +36,8 @@ on:
         type: choice
         options: [macos-15, macos-15-intel]
         default: macos-15
-      colima:
-        description: "Start a Docker daemon (Colima) first; needs macos-15-intel"
+      docker:
+        description: "Start a Docker daemon (Lima VM) first; needs macos-15-intel"
         type: boolean
         default: false
       debug:
@@ -62,8 +62,8 @@ jobs:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - if: inputs.colima
-        uses: ./.github/actions/colima
+      - if: inputs.docker
+        uses: ./.github/actions/macos-docker
       - run: npm run build
       # $TEST unquoted on purpose: a space-separated list becomes several file filters.
       - name: Run the requested test files

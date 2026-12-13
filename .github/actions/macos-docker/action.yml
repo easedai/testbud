@@ -1,0 +1,32 @@
+name: "testbud macos docker"
+description: >
+  Start a Docker daemon on a macOS runner and point testcontainers at it.
+  GitHub's hosted macOS runners ship no Docker daemon. One definition for the
+  macos-container job and the on-demand macos-probe job. The daemon runs in a
+  Lima VM started by Docker's own action, which downloads release binaries; the
+  Homebrew install it replaces took about 17 of the job's 20 minutes (#1196).
+  Intel runners only: Apple silicon runners have no nested virtualization.
+
+runs:
+  using: composite
+  steps:
+    - name: Start Docker (Lima VM)
+      id: docker
+      # docker/setup-docker-action v5.7.0
+      uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6
+      env:
+        LIMA_START_ARGS: --cpus 2 --memory 4
+    - name: Point testcontainers at it
+      shell: bash
+      env:
+        SOCK: ${{ steps.docker.outputs.sock }}
+      run: |
+        DOCKER_HOST="unix://$SOCK" docker info > /dev/null
+        # testcontainers looks at DOCKER_HOST and /var/run/docker.sock, not at the docker CLI's
+        # context, and the VM's socket is on the host side of the VM.
+        echo "DOCKER_HOST=unix://$SOCK" >> "$GITHUB_ENV"
+        echo "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock" >> "$GITHUB_ENV"
+        # The VM shares the home directory, not macOS's default temp directory (/var/folders),
+        # so a folder a test mounts must be made under $HOME.
+        mkdir -p "$HOME/testbud-tmp"
+        echo "TMPDIR=$HOME/testbud-tmp" >> "$GITHUB_ENV"
