@@ -382,7 +382,7 @@ describe("exclude e2e — `audit` and a vendored skill inside the surface dir", 
   });
   it("excluded: the vendored skill is not read, the project's own still is", () => {
     dir = makeSurfaceFixture([".claude/skills/vendored"]);
-    const r = run("audit --no-html", dir);
+    const r = run("audit --no-html --verbose", dir);
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /^Skills \(1\):/m, "one surface read, not two");
     assert.match(
@@ -404,7 +404,7 @@ describe("exclude e2e — `audit` and a vendored skill inside the surface dir", 
   it("control: with `exclude: []` the vendored skill IS read and graded", () => {
     const d = makeSurfaceFixture([]);
     try {
-      const r = run("audit --no-html", d);
+      const r = run("audit --no-html --verbose", d);
       assert.equal(r.code, 0, r.out);
       assert.match(
         r.out,

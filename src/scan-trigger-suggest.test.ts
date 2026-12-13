@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import {
   decideExecute,
   formatExecuteSkip,
+  HARNESS_TESTING_DOCS_URL,
   scaffoldTriggerPrompts,
   staleMeasureWarning,
   type ExecuteEnv,
@@ -100,6 +101,8 @@ describe("formatExecuteSkip", () => {
     expect(note).toContain("skipped");
     expect(note).toContain("interactively");
     expect(note).toContain("`testbud` testing API");
+    // Guards: the nudge names where the testing API is explained, not only that it exists.
+    expect(note).toContain(HARNESS_TESTING_DOCS_URL);
     expect(note).not.toContain("--measure");
   });
 

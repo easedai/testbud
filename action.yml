@@ -348,10 +348,11 @@ runs:
               capout="$(mktemp)"
               fail_flag=(); [[ "${TESTBUD_FAIL_ON_WIDEN:-false}" == "true" ]] && fail_flag=(--fail-on-widen)
               # --no-html --no-json: this run is for the diff only, so skip the
-              # report artifacts. The full audit still streams to the CI log; only
-              # the capability-diff paragraph is extracted for the sticky comment.
+              # report artifacts. --verbose: the full audit (every finding, the
+              # inventory) still streams to the CI log; only the capability-diff
+              # paragraph is extracted for the sticky comment.
               set +e
-              "${runner[@]}" audit . --capability-diff="$before" --no-html --no-json ${fail_flag[@]+"${fail_flag[@]}"} ${harness[@]+"${harness[@]}"} 2>&1 | tee "$capout"
+              "${runner[@]}" audit . --capability-diff="$before" --no-html --no-json --verbose ${fail_flag[@]+"${fail_flag[@]}"} ${harness[@]+"${harness[@]}"} 2>&1 | tee "$capout"
               capstatus="${PIPESTATUS[0]}"
               set -e
               # Pull out just the "Capability surface …" paragraph (a self-contained

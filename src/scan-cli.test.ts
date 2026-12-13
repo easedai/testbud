@@ -114,7 +114,7 @@ function vendored(prefix: string): string {
 
 describe("scan e2e — Claude Code (dogfood real OSS)", () => {
   it("reports a real multi-surface plugin (oh-my-claudecode)", async () => {
-    const r = await run(`audit ${vendored("oh-my-claudecode")}`);
+    const r = await run(`audit ${vendored("oh-my-claudecode")} --verbose`);
     assert.equal(r.exitCode, 0, "scan is read-only — always exits 0");
     assert.match(r.stdout, /Harness: claude-code \(from /);
     assert.match(r.stdout, /Skills \(\d+\)/);
@@ -122,7 +122,9 @@ describe("scan e2e — Claude Code (dogfood real OSS)", () => {
   });
 
   it("flags an inherits-all agent in a real plugin (wshobson-accessibility)", async () => {
-    const r = await run(`audit ${vendored("wshobson-accessibility")}`);
+    const r = await run(
+      `audit ${vendored("wshobson-accessibility")} --verbose`,
+    );
     assert.equal(r.exitCode, 0);
     assert.match(r.stdout, /Harness: claude-code \(from /);
     // ships an agent with no `tools:` line → the inherits-all footgun
@@ -281,7 +283,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
   });
 
   it("CC instruction-only repo: detects claude-code + reports the instruction file", async () => {
-    const r = await run(`audit ${join(root, "normal")}`);
+    const r = await run(`audit ${join(root, "normal")} --verbose`);
     assert.equal(r.exitCode, 0);
     assert.match(r.stdout, /Harness: claude-code \(from /);
     assert.match(
@@ -302,7 +304,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
   });
 
   it("Codex repo: detects codex, reports AGENTS.md + skill + TOML MCP", async () => {
-    const r = await run(`audit ${join(root, "codex")}`);
+    const r = await run(`audit ${join(root, "codex")} --verbose`);
     assert.equal(r.exitCode, 0);
     assert.match(r.stdout, /Harness: codex \(from /);
     assert.match(
@@ -335,7 +337,9 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // `--no-interactive` keeps this a deterministic read: no consent prompt, no
     // model call, no `codex` binary needed. The eligibility is still observable,
     // because it decides whether the executing-checks nudge prints at all.
-    const r = await run(`audit ${join(root, "codexadopt")} --no-interactive`);
+    const r = await run(
+      `audit ${join(root, "codexadopt")} --no-interactive --verbose`,
+    );
     assert.equal(r.exitCode, 0);
     assert.match(r.stdout, /Harness: codex \(from /);
 
@@ -433,7 +437,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // Half one — no config. The tree is found and reported rather than silently
     // skipped, which is the part of #240 worth having on its own ("a scan that
     // opened no skill … should say so instead of grading it 100").
-    const bare = await run(`audit ${join(root, "vlad240")}`);
+    const bare = await run(`audit ${join(root, "vlad240")} --verbose`);
     assert.match(bare.stdout, /Surfaces no harness reads/);
     assert.match(bare.stdout, /\.ai\/skills\//);
     // …and it points at the fix rather than only at moving the files.
@@ -443,7 +447,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
 
     // Half two — the SAME tree plus one config file. Config resolves from cwd,
     // so run from inside the fixture the way a user does.
-    const cfg = await run("audit .", join(root, "vlad240cfg"));
+    const cfg = await run("audit . --verbose", join(root, "vlad240cfg"));
     assert.match(cfg.stdout, /alpha/);
     assert.match(cfg.stdout, /beta/);
     // The instruction file belongs to the OTHER declared harness and is still
@@ -552,7 +556,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
       "selfmarket/agents/worker.md",
       "---\nname: worker\ndescription: A worker subagent used by this fixture.\ntools: Read\n---\nbody\n",
     );
-    const r = await run(`audit ${join(root, "selfmarket")}`);
+    const r = await run(`audit ${join(root, "selfmarket")} --verbose`);
     assert.equal(r.exitCode, 0);
     // The surfaces are reported, and a grade is produced.
     assert.match(r.stdout, /Agents \(1\)/);
@@ -637,7 +641,7 @@ describe("audit default — folds the deterministic fix into the report", () => 
   });
 
   it("the default report carries the health score + the ranked FIX with the detector + one-line fix", async () => {
-    const r = await run(`audit ${join(root, "demo")}`);
+    const r = await run(`audit ${join(root, "demo")} --verbose`);
     assert.equal(r.exitCode, 0);
     assert.match(r.stdout, /Harness health: [A-F] \(\d+\/100\)/);
     assert.match(r.stdout, /\[FIX\] rev/);
@@ -741,7 +745,7 @@ describe("audit → a skill without a spec is not offered for adoption (#1161)",
   });
 
   it("the terminal audit names no init command for the skill, and keeps the behavioral nudge", async () => {
-    const r = await run(`audit ${join(root, "demo")}`);
+    const r = await run(`audit ${join(root, "demo")} --verbose`);
     assert.equal(r.exitCode, 0);
     // Guards: #1161 audit handing out `init --target=<skill>`, which writes a purity attestation.
     assert.ok(!r.stdout.includes("--target=skills/deploy/SKILL.md"), r.stdout);
@@ -795,7 +799,7 @@ describe("audit → every hand-written instruction file, nested included", () =>
   });
 
   it("the terminal lists each one and names how to adopt it", async () => {
-    const r = await run(`audit ${root}`);
+    const r = await run(`audit ${root} --verbose`);
     for (const rel of handWritten)
       assert.match(r.stdout, new RegExp(`• ${rel.replace(".", "\\.")}\\n`));
     assert.doesNotMatch(r.stdout, /• opt\/CLAUDE\.md/);
@@ -1271,7 +1275,7 @@ describe("scan default output — health score header", () => {
   });
 
   it("prints a Harness health: <grade> (<score>/100) line before the report", async () => {
-    const r = await run(`audit ${root}`);
+    const r = await run(`audit ${root} --verbose`);
     assert.equal(r.exitCode, 0);
     // The score header must appear.
     assert.match(r.stdout, /Harness health: [A-F] \(\d+\/100\)/);
@@ -1427,7 +1431,10 @@ describe("a skill ref that resolves only from the repo root is a note (#382)", (
     const harness = `--harness=${adapter.name}`;
 
     it(`${adapter.name}: audit prints the note, not a missing resource`, async () => {
-      const r = await run(`audit ${harness}`, makeRepo(skillsDir, true));
+      const r = await run(
+        `audit ${harness} --verbose`,
+        makeRepo(skillsDir, true),
+      );
       assert.match(
         r.stdout,
         /ℹ \S+SKILL\.md:5: rca: bundled resource "scripts\/leak\.py" resolves only from the repo root/,
@@ -1618,8 +1625,9 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
 
     it(`${adapter.name}: audit --preset=experimental shows the not-graded block, score unmoved`, async () => {
       const dir = makeRepo(skillsDir, true);
-      const text = (await run(`audit ${harness} --preset=experimental`, dir))
-        .stdout;
+      const text = (
+        await run(`audit ${harness} --preset=experimental --verbose`, dir)
+      ).stdout;
       assert.match(text, /Experimental — not graded:/);
       assert.match(
         text,
@@ -1963,7 +1971,7 @@ describe("audit carries the coverage caveats, not just lint", () => {
         join(root, ".claude/skills/foo/foo.harness.mjs"),
         "// testbud:covers skills/foo\n",
       );
-      const r = await run(`audit ${root}`);
+      const r = await run(`audit ${root} --verbose`);
       assert.match(r.stdout, /still carry the retired `testbud:covers` marker/);
       assert.match(r.stdout, /foo\.harness\.mjs/);
     } finally {
@@ -2008,7 +2016,7 @@ describe("a newly added coverage caveat reaches audit through the shared list", 
         join(root, ".claude/skills/foo/foo.test.mjs"),
         "// a skill test, misnamed\n",
       );
-      const r = await run(`audit ${root}`);
+      const r = await run(`audit ${root} --verbose`);
       assert.match(r.stdout, /foo\.test\.mjs/);
       assert.match(r.stdout, /vitest\/jest/);
     } finally {
@@ -2030,7 +2038,7 @@ describe("audit → a rule that is off shows nothing", () => {
       join(dir, ".testbudrc.json"),
       JSON.stringify({ rules: { [hookRule?.id ?? ""]: severity } }),
     );
-    return (await run("audit . --no-interactive", dir)).stdout;
+    return (await run("audit . --no-interactive --verbose", dir)).stdout;
   };
 
   beforeAll(() => {
