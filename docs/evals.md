@@ -240,6 +240,8 @@ With `kind: "local"`, attempts run on your machine. The report then carries `con
 
 Before trial 1, testbud starts one container to check all of this: Docker answers, every directory the attempt uses can be mounted, written and read back from inside, and the image has the harness and testbud in it. Each failure stops the run with one line naming the cure. Nothing is spent first.
 
+testbud's CI runs Docker mode on Linux only. GitHub's macOS runners have no Docker, so Docker Desktop on a Mac is not tested in CI ([#1196](https://github.com/zernie/testbud/issues/1196)).
+
 ### What happens per attempt
 
 ```
