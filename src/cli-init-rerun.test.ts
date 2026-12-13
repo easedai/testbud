@@ -460,3 +460,30 @@ test("#907: a hand-written CLAUDE.md in a fixture folder — init skips it and l
     assert.deepEqual(lintSpecFindings(s), []);
   });
 });
+
+test("#907: a redirect cannot hand its spec duty to a file in a fixture folder", () => {
+  withScratch((s) => {
+    mkdirSync(join(s.root, ".git"));
+    writeFileSync(join(s.root, "CLAUDE.md"), "@examples/AGENTS.md\n");
+    mkdirSync(join(s.root, "examples"), { recursive: true });
+    writeFileSync(join(s.root, "examples", "AGENTS.md"), "# Ex\n\nDemo.\n");
+    optIn(s);
+    // Guards: the duty stays on CLAUDE.md, since the target owes none.
+    assert.deepEqual(lintSpecFindings(s), ["CLAUDE.md"]);
+  });
+});
+
+test("#907: an explicit --harness= is kept as typed even when AGENTS.md is a copy", () => {
+  withScratch((s) => {
+    mkdirSync(join(s.root, ".git"));
+    const text = "# Project\n\nRun tests.\n";
+    writeFileSync(join(s.root, "CLAUDE.md"), text);
+    writeFileSync(join(s.root, "AGENTS.md"), text);
+    init(s, ["--no-plugin"]);
+    // Guards: the copy adds a harness only when the repo's files chose them.
+    assert.deepEqual(
+      Object.keys(jsonField(s.root, ".testbudrc.json", "harnesses") as object),
+      ["claude-code"],
+    );
+  });
+});

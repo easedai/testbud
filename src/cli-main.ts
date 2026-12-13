@@ -1948,7 +1948,7 @@ function lintKindResolver(
  */
 function instructionSpecOwed(
   root: string,
-  excludes: ExcludeSet,
+  excludes: Readonly<ExcludeSet>,
 ): (path: string) => boolean {
   const gathered = new Set(
     gatherInstructionFiles(
@@ -1977,8 +1977,13 @@ function validateSpecs(
   const rules = ruleResolver(config.rules, config.overrides);
   const specRuleAt = (path: string) =>
     rules.severityAt("require-instructions-spec", path);
-  const kindOf = lintKindResolver(root, config, (p) => specRuleAt(p) !== false);
   const owesSpec = instructionSpecOwed(root, excludeSet(root, config.exclude));
+  // A redirect may move its obligation only to a file that still owes a spec.
+  const kindOf = lintKindResolver(
+    root,
+    config,
+    (p) => specRuleAt(p) !== false && owesSpec(p),
+  );
   let errors = 0;
   for (const filePath of filePaths) {
     const fullPath = resolve(root, filePath);
@@ -6911,38 +6916,52 @@ async function initHarnesses(
   return stopRun(EXIT.cannotRun);
 }
 
+/** Whether a harness list came from the user (a flag, an answer, a config
+ * they wrote) rather than from the repo's own files. */
+function isPinnedBasis(basis: string): boolean {
+  return ["--harness=", "your answer", TESTBUDRC].includes(basis);
+}
+
 /**
  * The harnesses `init` declares, plus the one that reads a byte-identical copy
  * of the instruction file (#907). `compile` keeps such a copy in sync only for a
  * declared harness (`writeInstructionMirrors`), and `init` tells the user the
  * copy is a mirror that needs no spec; without the declaration the first
- * compile leaves the copy stale and `lint` then asks it for a spec. A sync tool
- * owns the copy instead, and an explicit `--harness=` stays as typed.
+ * compile leaves the copy stale and `lint` then asks it for a spec. Only a list
+ * read off the repo's files grows: a flag, an answer or a config the user wrote
+ * stays as given, and a sync tool owns the copy instead.
  */
 function withMirrorHarness(
   cwd: string,
+  chosen: Readonly<{ harnesses: string[]; basis: string }>,
+): { readonly harnesses: string[]; readonly basis: string } {
+  const extra = isPinnedBasis(chosen.basis)
+    ? []
+    : undeclaredCopyReaders(cwd, chosen.harnesses);
+  if (extra.length === 0) return chosen;
+  console.log(
+    `Note: ${extra.map((a) => a.layout.instructionFile).join(", ")} is a ` +
+      `byte-identical copy; also declaring ${extra.map((a) => a.name).join(", ")} ` +
+      `so \`compile\` keeps it in sync.`,
+  );
+  const added = extra.map((a) => shortHarness(a.name));
+  return { harnesses: [...chosen.harnesses, ...added], basis: chosen.basis };
+}
+
+/** The harnesses that read a byte-identical copy of the instruction file and
+ * are not declared yet; none when a sync tool owns the copy. */
+function undeclaredCopyReaders(
+  cwd: string,
   harnesses: readonly string[],
-  basis: string,
-): string[] {
+): readonly (typeof ADAPTERS)[number][] {
   const mirror = detectInstructionMirror(cwd);
-  if (
-    basis === "--harness=" ||
-    mirror?.kind !== "identical-content" ||
-    detectSyncTools(cwd).length > 0
-  )
-    return [...harnesses];
+  if (mirror?.kind !== "identical-content" || detectSyncTools(cwd).length > 0)
+    return [];
   const declared = new Set(harnesses.map((h) => getAdapter(h)?.name));
-  const extra = ADAPTERS.filter(
+  return ADAPTERS.filter(
     (a) =>
       mirror.files.includes(a.layout.instructionFile) && !declared.has(a.name),
   );
-  if (extra.length === 0) return [...harnesses];
-  console.log(
-    `Note: ${mirror.files.join(" and ")} are byte-identical copies; also ` +
-      `declaring ${extra.map((a) => a.name).join(", ")} so \`compile\` keeps ` +
-      `the copy in sync.`,
-  );
-  return [...harnesses, ...extra.map((a) => shortHarness(a.name))];
 }
 
 /** Print the project-detection summary line(s). */
@@ -7060,11 +7079,7 @@ async function setup(args: string[]): Promise<void> {
   const detected = detectProject();
   // Refuses (exit 2) before anything is written when it may not choose (#1025).
   const chosen = await initHarnesses(parsed, prompted);
-  const harnesses = withMirrorHarness(
-    process.cwd(),
-    chosen.harnesses,
-    chosen.basis,
-  );
+  const { harnesses } = withMirrorHarness(process.cwd(), chosen);
   printDetection(detected, harnesses, chosen.basis);
 
   // Files actually written, accumulated for an honest commit hint.
