@@ -81,7 +81,12 @@ async function gradeLive(slug: string, signal: AbortSignal): Promise<State> {
     if (outcome.kind === "no-harness") void writeGrade({ k: "empty", slug });
     return { k: "missing", why: missingOf(outcome), slug };
   }
-  await loadShellParser();
+  try {
+    await loadShellParser();
+  } catch {
+    // The page's own error state, not an endless "Grading…".
+    return { k: "missing", why: "error", slug };
+  }
   const report = runAudit(outcome.files, slug);
   void writeGrade({ k: "report", slug, audit: report });
   return { k: "report", report, source: { k: "fresh" } };

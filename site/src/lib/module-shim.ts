@@ -34,11 +34,20 @@ const BUNDLED: Readonly<Record<string, unknown>> = {
 let shSyntax: unknown;
 let loading: Promise<void> | undefined;
 
-/** Fetch and compile the shell parser once; every audit awaits this first. */
+/**
+ * Fetch and compile the shell parser once; every audit awaits this first. A
+ * failed load is not cached, so a later call retries the download.
+ */
 export function loadShellParser(): Promise<void> {
-  loading ??= compileWasm().then((module) => {
-    shSyntax = createProcessorAPI(getProcessor(module));
-  });
+  loading ??= compileWasm().then(
+    (module) => {
+      shSyntax = createProcessorAPI(getProcessor(module));
+    },
+    (error: unknown) => {
+      loading = undefined;
+      throw error;
+    },
+  );
   return loading;
 }
 
