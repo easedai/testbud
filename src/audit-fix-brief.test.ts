@@ -48,6 +48,8 @@ describe("unitCount says the kind, not units", () => {
   });
 });
 
+const WEB = { private: ["Read"], untrusted: ["WebFetch"], exfil: ["Bash"] };
+
 describe("a trifecta fix reads as a plain sentence", () => {
   it.each(EVERY_FIX)("$kind", (fix) => {
     const kinds: readonly UnitKind[] = ["subagent", "subagent", "subagent"];
@@ -55,6 +57,7 @@ describe("a trifecta fix reads as a plain sentence", () => {
       names: ["a", "b", "c"],
       kinds,
       fix,
+      legs: WEB,
       edit: "the full edit",
     });
     // Guards: WHO is the count and the kind, first.
@@ -69,6 +72,7 @@ describe("a trifecta fix reads as a plain sentence", () => {
       names: ["a"],
       kinds: ["skill"],
       fix: { kind: "declare-tools" },
+      legs: WEB,
       edit: "e",
     });
     // Guards: "1 skill inherit … they have" (no agreement with one unit).
@@ -137,5 +141,42 @@ describe("a dead tool name names the agent, the tool and the edit", () => {
     expect(
       deadToolBrief("bot", { ...issue, verdict: "conditional" }),
     ).toBeNull();
+  });
+});
+
+describe("a trifecta brief names the tools the finding names", () => {
+  it("names an MCP intake rather than calling it browsing", () => {
+    const legs = {
+      private: ["Read"],
+      untrusted: ["mcp__github__get_issue"],
+      exfil: ["mcp__slack__post_message"],
+    };
+    const b = trifectaBrief({
+      names: ["a"],
+      kinds: ["subagent"],
+      fix: { kind: "remove-a-tool" },
+      legs,
+      edit: "e",
+    });
+    // Guards: a capability the agent lacks ("browse the web") stated as fact (Codex on #1218).
+    expect(b.problem).not.toMatch(/browse/);
+    expect(b.problem).toContain("mcp__github__get_issue");
+    // Guards: an edit that names no tool to remove.
+    expect(b.edit).toContain("mcp__slack__post_message");
+  });
+
+  it("keeps the fencing step for a skill's disallowed-tools YAML", () => {
+    const say = (field: "tools" | "disallowed-tools") =>
+      trifectaBrief({
+        names: ["s"],
+        kinds: ["skill"],
+        fix: { kind: "fix-yaml", field },
+        legs: WEB,
+        edit: "e",
+      }).edit;
+    // Guards: "fix the YAML" alone, which can leave the skill unfenced (Codex on #1218).
+    expect(say("disallowed-tools")).toMatch(/disallowed-tools/);
+    // Guards: a fence step added where `tools:` is the rail.
+    expect(say("tools")).not.toMatch(/disallowed-tools/);
   });
 });

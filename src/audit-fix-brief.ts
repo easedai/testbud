@@ -7,7 +7,11 @@
  *
  * Pure: data in, text out.
  */
-import type { TrifectaFix, TrifectaFixOf } from "./core/trifecta-fix.js";
+import type {
+  TrifectaFix,
+  TrifectaFixOf,
+  TrifectaLegs,
+} from "./core/trifecta-fix.js";
 import type { ToolIssue } from "./core/tool-contract.js";
 import type { VocabularyNoteTerm } from "./scan.js";
 
@@ -40,10 +44,11 @@ export function unitNoun(n: number, agents: number): string {
   return "skills and agents";
 }
 
-/** The grammar of one sentence: singular or plural. */
+/** The grammar of one sentence (singular or plural) and the tools behind it. */
 interface Voice {
   readonly who: string;
   readonly one: boolean;
+  readonly legs: TrifectaLegs;
 }
 
 /** `it` or `they`, and the verb that agrees with the subject. */
@@ -51,9 +56,34 @@ const they = (v: Voice): string => (v.one ? "it" : "they");
 const verb = (v: Voice, one: string, many: string): string =>
   v.one ? one : many;
 
+/** A leg's named tools, without the inherits-all wildcard. */
+const named = (tools: readonly string[]): readonly string[] =>
+  tools.filter((t) => t !== "*");
+
+/** The tools that take in outside content: named when the finding names them. */
+function intake(legs: TrifectaLegs): string {
+  const tools = named(legs.untrusted);
+  return tools.length === 0
+    ? "take in outside content"
+    : `take in outside content (${tools.slice(0, 2).join(", ")})`;
+}
+
 /** Why three open legs matter, said once for every kind that holds them. */
 const leak = (v: Voice): string =>
-  `${v.who} can leak secrets: ${they(v)} can read files, browse the web and send data out`;
+  `${v.who} can leak secrets: ${they(v)} can read private data, ${intake(v.legs)} and send data out`;
+
+/** Every named tool of the three legs, once each. */
+const legTools = (legs: TrifectaLegs): readonly string[] => [
+  ...new Set(named([...legs.private, ...legs.untrusted, ...legs.exfil])),
+];
+
+/** Which tool to drop when no shell grant carries two legs. */
+function dropOne(legs: TrifectaLegs): string {
+  const tools = legTools(legs);
+  return tools.length === 0
+    ? "remove one of the tools behind it"
+    : `remove one of ${ticked(tools)}`;
+}
 
 /** `` `a`, `b` ``. */
 const ticked = (names: readonly string[]): string =>
@@ -91,11 +121,15 @@ const SAY: { readonly [K in TrifectaFix["kind"]]: Say<K> } = {
   }),
   "remove-a-tool": (_fix, v) => ({
     problem: leak(v),
-    edit: "remove one of those tools, usually the one that reads the web",
+    edit: dropOne(v.legs),
   }),
-  "fix-yaml": (_fix, v) => ({
+  "fix-yaml": (fix, v) => ({
     problem: `${v.who} ${verb(v, "has", "have")} frontmatter that is not valid YAML, so every tool is open`,
-    edit: "fix the YAML",
+    // A repaired skill block may still fence nothing: the fence is its own step.
+    edit:
+      fix.field === "disallowed-tools"
+        ? "fix the YAML, then deny one leak tool in `disallowed-tools:`"
+        : "fix the YAML",
   }),
   "drop-pre-approval": (fix, v) => ({
     problem: `${v.who} ${verb(v, "pre-approves", "pre-approve")} ${ticked(fix.tools)}, which completes a leak path`,
@@ -110,7 +144,7 @@ const SAY: { readonly [K in TrifectaFix["kind"]]: Say<K> } = {
     edit: `also deny ${ticked(fix.deny)}`,
   }),
   "fork-agent-holds": (fix, v) => ({
-    problem: `${v.who} ${verb(v, "runs", "run")} as agent \`${fix.agent}\`, which can read files, browse the web and send data out`,
+    problem: `${v.who} ${verb(v, "runs", "run")} as agent \`${fix.agent}\`, which can read private data, ${intake(v.legs)} and send data out`,
     edit: `drop one of those tools from \`tools:\` in ${fix.path}`,
   }),
   "fork-agent-open": (fix, v) => ({
@@ -133,6 +167,8 @@ export interface TrifectaGroup {
   readonly names: readonly string[];
   readonly kinds: readonly UnitKind[];
   readonly fix: TrifectaFix;
+  /** The tools that supplied each leg, shared by every unit in the group. */
+  readonly legs: TrifectaLegs;
   /** The full edit, kept when the short one would drop a fact it needs (`fork-agent-open`). */
   readonly edit: string;
 }
@@ -151,7 +187,11 @@ export function bareNames(names: readonly string[]): readonly string[] {
 
 /** A trifecta group as the first screen says it. */
 export function trifectaBrief(g: TrifectaGroup): Brief {
-  const v: Voice = { who: unitCount(g.kinds), one: g.kinds.length === 1 };
+  const v: Voice = {
+    who: unitCount(g.kinds),
+    one: g.kinds.length === 1,
+    legs: g.legs,
+  };
   const agentsOnly = g.kinds.every((k) => k === "subagent");
   const said = sayFix(g.fix, v, agentsOnly);
   return { ...said, edit: said.edit ?? g.edit, names: bareNames(g.names) };

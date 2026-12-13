@@ -175,7 +175,7 @@ function inventoryNoun(n: number, inv: AuditReport["inventory"]): string {
 function topPhrase(top: Deduction, ctx: RowContext): string {
   switch (top.id) {
     case "trifecta-unit":
-      return `${deductionCount(top)} ${inventoryNoun(top.outOf ?? top.n, ctx.inventory)} can read data, browse, and run commands`;
+      return `${deductionCount(top)} ${inventoryNoun(top.outOf ?? top.n, ctx.inventory)} can read data, take in outside content and send it out`;
     case "trifecta-session": {
       const kinds = ctx.scan.trifectaFindings
         .filter(sessionCause)

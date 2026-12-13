@@ -83,13 +83,13 @@ function trifectaBodies(
       (t) => t.name,
     );
     const names = members.map((t) => t.name);
-    const { problem, edit, fix } = first.finding;
+    const { problem, edit, fix, legs } = first.finding;
     const kinds = members.map((t) => t.kind);
     return {
       problem,
       edit,
       names,
-      brief: trifectaBrief({ names, kinds, fix, edit }),
+      brief: trifectaBrief({ names, kinds, fix, legs, edit }),
     };
   });
 }
