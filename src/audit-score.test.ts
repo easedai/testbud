@@ -16,12 +16,17 @@ import {
   categoryScoreLabel,
   formatAuditScore,
   gradedRingSum,
+  printedBandScore,
+  printedGraded,
+  printedRings,
   ringBandScore,
   ringsAddUp,
 } from "./audit-score.js";
 import {
   CONFIDENT_BREAKAGE_CAP,
+  GRADED_RINGS,
   headline,
+  PRINTED_RINGS,
   SKILL_REFS_GRADED,
 } from "./score-core.js";
 import {
@@ -437,10 +442,11 @@ describe("auditScore", () => {
     // The unasked run says so, in the ring itself — not only in tail prose.
     expect(line(unasked, "Evaluated")).toContain("not measured");
     expect(line(unasked, "Evaluated")).toMatch(/^\s*\?/); // its own glyph
-    // The asked run renders a real 0 with a real (empty) bar and the ✗ band.
+    // The asked run renders a real 0 with a real (empty) bar. An advisory
+    // ring grades nothing, so it takes the muted ○, never the red ✗ band.
     expect(line(asked, "Evaluated")).toMatch(/Evaluated\s+0\s+░+/);
     expect(line(asked, "Evaluated")).not.toContain("not measured");
-    expect(line(asked, "Evaluated")).toMatch(/^\s*✗/);
+    expect(line(asked, "Evaluated")).toMatch(/^\s*○/);
     // Plain n/a is a third, distinct rendering.
     const na = formatAuditScore(auditScore(makeReport({ evaluable: 0 })));
     expect(line(na, "Evaluated")).toContain("n/a");
@@ -814,8 +820,8 @@ describe("auditScore", () => {
 describe("formatAuditScore", () => {
   it("renders each category ring + the weighted overall", () => {
     const out = formatAuditScore(auditScore(makeReport()));
-    expect(out).toMatch(/Truthfulness/);
-    expect(out).toMatch(/Structure/);
+    // Guards: every printed ring is on the screen, under the name a person reads.
+    for (const p of PRINTED_RINGS) expect(out).toContain(p.label);
     expect(out).toMatch(/Safety/); // Safety IS a ring (static lethal-trifecta)
     expect(out).toMatch(/Harness health: A \(100\/100\)/);
   });
@@ -1090,6 +1096,70 @@ describe("graded rings add up to the headline", () => {
   );
 });
 
+/**
+ * THE PRINTED RINGS ADD UP TOO. A person reads the graded rings grouped
+ * (`PRINTED_RINGS`); each group charges the sum of its rings, so the printed
+ * rows still sum to what the headline charged, and no ring is in two groups.
+ */
+describe("printed rings group the rings without losing a point", () => {
+  it("every ring is in exactly one printed ring, graded with graded", () => {
+    const keys = PRINTED_RINGS.flatMap((p) => p.keys);
+    // Guards: a ring printed twice charges twice; a ring in none is never shown.
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(
+      new Set(PRINTED_RINGS.filter((p) => !p.advisory).flatMap((p) => p.keys)),
+    ).toEqual(new Set(GRADED_RINGS));
+  });
+
+  it.each(scoringSweep())("$name", ({ report }) => {
+    const s = auditScore(report);
+    const h = headline(report);
+    const graded = printedGraded(
+      s.categories.filter((c) => c.advisory !== true),
+    );
+    // Guards: a printed row that charges other than the sum of its rings
+    // makes the grade line disagree with the grade (R3).
+    expect(100 - graded.reduce((n, p) => n + p.charged, 0)).toBe(
+      gradedRingSum(s),
+    );
+    expect(gradedRingSum(s)).toBe(h.summed);
+    for (const p of graded) {
+      const scored = p.members.filter((c) => c.score !== null);
+      // Guards: a printed number that is not 100 minus its rings' charges, floored at 0.
+      expect(p.score).toBe(
+        scored.length === 0 ? null : Math.max(0, 100 - p.charged),
+      );
+    }
+  });
+
+  it("a dead surface in one ring holds its printed ring below the healthy band", () => {
+    const s = auditScore(reportWith([FINDINGS["dead-tool"](1)]));
+    const bands = printedGraded(s.categories).map((p) => ({
+      label: p.label,
+      score: p.score,
+      band: printedBandScore(p),
+    }));
+    // Guards: grouping rings must not drop the dead-surface band a lone ring keeps (R1).
+    expect(bands).toContainEqual({
+      label: "Wiring",
+      score: 92,
+      band: CONFIDENT_BREAKAGE_CAP,
+    });
+  });
+
+  it("Coverage keeps n/a, not measured and a number apart", () => {
+    const coverage = (r: ScanReport) =>
+      printedRings(auditScore(r).categories).find((p) => p.advisory);
+    const unasked = coverage(makeReport({ evaluable: 4, unevaluated: 4 }));
+    // Guards: grouping the advisory rings must keep each one's own state.
+    expect(
+      unasked?.members.find((c) => c.key === "Evaluated")?.notMeasured,
+    ).toBe(true);
+    const na = coverage(makeReport({ evaluable: 0 }));
+    expect(na?.members.find((c) => c.key === "Evaluated")?.score).toBeNull();
+  });
+});
+
 describe("a ring's dead-surface mark and its n/a state", () => {
   it("a dead surface keeps its ring non-green; the number stays what it charges", () => {
     const s = auditScore(reportWith([FINDINGS["dead-tool"](1)]));
@@ -1097,7 +1167,7 @@ describe("a ring's dead-surface mark and its n/a state", () => {
     // Guards: moving the cap off the number must not drop the ◑ signal.
     expect(structure.score).toBe(92);
     expect(structure.deadSurface).toBe(true);
-    expect(formatAuditScore(s)).toMatch(/◑ Structure\s+92/);
+    expect(formatAuditScore(s)).toMatch(/◑ Wiring\s+92/);
     expect(s.overall).toBe(89);
     expect(s.cap).toEqual({ summed: 92, at: 89 });
   });
@@ -1171,15 +1241,13 @@ describe("the grade line", () => {
       FINDINGS["trifecta-session"](1),
     ]);
     // Guards: the grade line explains its arithmetic in every state the score can be in.
-    expect(gradeLine(r)).toBe(
-      "  = 100 − 10 Triggering − 8 Structure − 10 Safety",
-    );
+    expect(gradeLine(r)).toBe("  = 100 − 18 Wiring − 10 Safety");
   });
 
   it("says when the cap bound, and where the dead surface is", () => {
     // Guards: a capped grade reading as if the rings summed to it.
     expect(gradeLine(reportWith([FINDINGS["dead-tool"](1)]))).toBe(
-      "  = 100 − 8 Structure = 92, capped at 89 (a dead surface in Structure)",
+      "  = 100 − 8 Wiring = 92, capped at 89 (a dead surface in Wiring)",
     );
   });
 
@@ -1190,9 +1258,7 @@ describe("the grade line", () => {
         (id) => FINDINGS[id](13),
       ),
     );
-    expect(gradeLine(fourClasses)).toBe(
-      "  = 100 − 100 Structure, floored at 0",
-    );
+    expect(gradeLine(fourClasses)).toBe("  = 100 − 100 Wiring, floored at 0");
   });
 
   it("is absent at 100 and kept for an instructions-only repo", () => {
@@ -1200,7 +1266,7 @@ describe("the grade line", () => {
     expect(gradeLine(makeReport())).toBeUndefined();
     const r = reportWith([FINDINGS.import(1)], instructionsOnly("CLAUDE.md"));
     expect(auditScore(r).instructionsOnly).toBe(true);
-    expect(gradeLine(r)).toBe("  = 100 − 8 Truthfulness");
+    expect(gradeLine(r)).toBe("  = 100 − 8 Wiring");
   });
 });
 

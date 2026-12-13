@@ -53,6 +53,7 @@ import {
   type NotScored,
   type Grade,
   pluralizeLabel,
+  PRINTED_RINGS,
   ringDeductions,
   SKILL_REFS_GRADED,
   skillRefDeduction,
@@ -60,8 +61,10 @@ import {
   installedSkillsLine,
   agentsWithoutContract,
   unreadSurfacesCharged,
+  type AdvisoryRingKey,
   type Deduction,
   type GradedRingKey,
+  type PrintedGradedLabel,
 } from "./score-core.js";
 import type { ScanReport } from "./scan.js";
 import type { StampReading } from "./core/compiled-stamp.js";
@@ -73,13 +76,12 @@ import {
 } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint, type Tone } from "./term-render.js";
 
-export type CategoryKey =
-  | "Truthfulness"
-  | "Triggering"
-  | "Structure"
-  | "Safety"
-  | "Tested"
-  | "Evaluated";
+/**
+ * The six ring keys the JSON carries. A person reads them grouped
+ * ({@link PRINTED_RINGS}: Wiring, Safety, Coverage); the keys
+ * themselves are the wire contract and do not change.
+ */
+export type CategoryKey = GradedRingKey | AdvisoryRingKey;
 
 export interface CategoryScore {
   readonly key: CategoryKey;
@@ -765,9 +767,8 @@ const BAR_CELLS = 22;
 /** A glyph that signals the band at a glance (green/amber/red, no ANSI needed).
  *  `?` is its own glyph: an UNASKED question is not the same as "not applicable"
  *  (`○`) and emphatically not the same as a measured failure (`✗`). */
-function bandGlyph(c: CategoryScore): string {
-  const score = ringBandScore(c);
-  if (score === null) return c.notMeasured ? "?" : "○";
+function bandGlyph(score: number | null, notMeasured: boolean): string {
+  if (score === null) return notMeasured ? "?" : "○";
   if (score >= 90) return "●";
   if (score >= 70) return "◑";
   return "✗";
@@ -830,36 +831,117 @@ export function ringsAddUp(s: RingTotals): boolean {
   );
 }
 
+/** The fields of a ring that grouping it into a printed ring reads. */
+export interface RingLike {
+  readonly key: string;
+  readonly score: number | null;
+  readonly advisory?: boolean;
+  readonly deadSurface?: true;
+  readonly notMeasured?: boolean;
+}
+
 /**
- * The line under the grade that shows its arithmetic, from the graded rings
- * in category order: `= 100 − 10 Triggering − 8 Structure − 10 Safety`. Says
- * when the cap applied and when the sum floored at 0; `null` at 100 and for an
- * empty machine. Built from `categories` + `cap`, so any renderer of the JSON
- * can print the same line.
+ * A printed ring ({@link PRINTED_RINGS}) with its number. A graded one reads
+ * `100 − Σ` its rings' charges, floored at 0, so the printed rows add up to the
+ * headline the way the six rings do; `charged` is that sum before the floor,
+ * which is what the grade line prints. Coverage has no number of its own: it
+ * is read from its rings.
+ */
+export type PrintedRingScore<C extends RingLike = CategoryScore> =
+  | {
+      readonly label: PrintedGradedLabel;
+      readonly advisory: false;
+      /** The rings it groups that the score carries, in print order. */
+      readonly members: readonly C[];
+      /** `null` only when every ring it groups is `null`. */
+      readonly score: number | null;
+      readonly charged: number;
+      readonly deadSurface: boolean;
+    }
+  | {
+      readonly label: "Coverage";
+      readonly advisory: true;
+      readonly members: readonly C[];
+    };
+
+/**
+ * The rings grouped as a person reads them, in print order. A printed ring
+ * none of whose rings the list carries is left out, so a renderer handed only
+ * the graded rings prints no Coverage row. Works on a stored report's rings
+ * too (a key is any string there).
+ */
+export function printedRings<C extends RingLike>(
+  categories: readonly C[],
+): readonly PrintedRingScore<C>[] {
+  return PRINTED_RINGS.flatMap((p): readonly PrintedRingScore<C>[] => {
+    const members = p.keys.flatMap((k) =>
+      categories.filter((c) => c.key === k),
+    );
+    if (members.length === 0) return [];
+    if (p.advisory) return [{ label: p.label, advisory: true, members }];
+    const charged = members.reduce((n, c) => n + (100 - (c.score ?? 100)), 0);
+    const allNull = members.every((c) => c.score === null);
+    return [
+      {
+        label: p.label,
+        advisory: false,
+        members,
+        score: allNull ? null : Math.max(0, 100 - charged),
+        charged,
+        deadSurface: members.some((c) => c.deadSurface === true),
+      },
+    ];
+  });
+}
+
+/**
+ * The number a printed ring's BAND is read from: its own number, held below
+ * the healthy band when one of its rings has a dead surface — the rule
+ * {@link ringBandScore} applies to one ring.
+ */
+export function printedBandScore(
+  p: Extract<PrintedRingScore<RingLike>, { readonly advisory: false }>,
+): number | null {
+  if (p.score === null) return null;
+  return p.deadSurface ? Math.min(p.score, CONFIDENT_BREAKAGE_CAP) : p.score;
+}
+
+/** The graded printed rings of a list, typed as such. */
+export function printedGraded<C extends RingLike>(
+  categories: readonly C[],
+): readonly Extract<PrintedRingScore<C>, { readonly advisory: false }>[] {
+  return printedRings(categories).flatMap((p) => (p.advisory ? [] : [p]));
+}
+
+/**
+ * The line under the grade that shows its arithmetic, from the printed rings
+ * in print order: `= 100 − 18 Wiring − 10 Safety`, each term
+ * the SUM of its rings' charges. Says when the cap applied and when the sum
+ * floored at 0; `null` at 100 and for an empty machine. Built from
+ * `categories` + `cap`, so any renderer of the JSON can print the same line.
  */
 export function gradeDerivation(s: AuditScore): string | null {
   if (s.grade === null) return null;
-  const graded = s.categories.filter(
-    (c): c is CategoryScore & { readonly key: GradedRingKey } =>
-      c.advisory !== true && GRADED_RINGS.some((k) => k === c.key),
+  const graded = printedGraded(
+    s.categories.filter(
+      (c) => c.advisory !== true && GRADED_RINGS.some((k) => k === c.key),
+    ),
   );
   return derivationLine(
-    graded.map((c) => ({ ring: c.key, points: 100 - (c.score ?? 100) })),
+    graded.map((p) => ({ ring: p.label, points: p.charged })),
     s.cap === undefined
       ? undefined
       : {
           ...s.cap,
-          deadIn: graded
-            .filter((c) => c.deadSurface === true)
-            .map((c) => c.key),
+          deadIn: graded.filter((p) => p.deadSurface).map((p) => p.label),
         },
   );
 }
 
-function bar(c: CategoryScore): string {
+function bar(score: number | null): string {
   // The number column already says "n/a" or "not measured": print it once.
-  if (c.score === null) return "";
-  const filled = Math.round((c.score / 100) * BAR_CELLS);
+  if (score === null) return "";
+  const filled = Math.round((score / 100) * BAR_CELLS);
   return "█".repeat(filled) + "░".repeat(BAR_CELLS - filled);
 }
 
@@ -873,9 +955,8 @@ export function categoryScoreLabel(c: CategoryScore): string {
   return c.notMeasured ? "not measured" : "n/a";
 }
 
-/** The band a ring's number falls in, as a colour. */
-function bandTone(c: CategoryScore): Tone {
-  const score = ringBandScore(c);
+/** The band a number falls in, as a colour. */
+export function bandTone(score: number | null): Tone {
   if (score === null) return "muted";
   if (score >= 90) return "good";
   return score >= 70 ? "warn" : "bad";
@@ -894,14 +975,79 @@ function ringFindingLines(c: CategoryScore, paint: Paint): readonly string[] {
   ];
 }
 
-/** One ring's row: glyph, name, number, bar (none when unscored: the number says it), tag. */
-function ringRow(c: CategoryScore, paint: Paint): string {
-  const tone = bandTone(c);
-  const label = c.key.padEnd(13);
-  const num = categoryScoreLabel(c).padStart(4);
-  const tag = c.advisory ? paint("muted", "  · advisory (not graded)") : "";
-  const cells = c.score === null ? "" : `  ${paint(tone, bar(c))}`;
-  return `  ${paint(tone, bandGlyph(c))} ${label} ${num}${cells}${tag}`;
+/** A ring's number, or the word that stands in for one: `n/a` or `not measured`. */
+function rowNumber(score: number | null, notMeasured: boolean): string {
+  if (score !== null) return String(score);
+  return notMeasured ? "not measured" : "n/a";
+}
+
+/** One row: glyph, name, number, bar (none when unscored: the number says it). */
+function row(
+  o: {
+    readonly name: string;
+    readonly score: number | null;
+    readonly band: number | null;
+    readonly notMeasured: boolean;
+    readonly indent: string;
+    /** An advisory ring: muted, never a red or green band, since it grades nothing. */
+    readonly advisory: boolean;
+  },
+  paint: Paint,
+): string {
+  const band = o.advisory ? null : o.band;
+  const tone = o.advisory ? "muted" : bandTone(band);
+  const label = o.name.padEnd(13);
+  const num = rowNumber(o.score, o.notMeasured).padStart(4);
+  const cells = o.score === null ? "" : `  ${paint(tone, bar(o.score))}`;
+  return `${o.indent}${paint(tone, bandGlyph(band, o.notMeasured))} ${label} ${num}${cells}`;
+}
+
+/** Coverage: a muted header, then each advisory ring as a muted row with its findings. */
+function coverageLines(
+  p: Extract<PrintedRingScore, { readonly advisory: true }>,
+  paint: Paint,
+): readonly string[] {
+  const header = `${p.label} · advisory (not graded)`;
+  return [
+    `  ${paint("muted", header)}`,
+    ...p.members.flatMap((c) => [
+      row(
+        {
+          name: c.key,
+          score: c.score,
+          band: null,
+          notMeasured: c.notMeasured === true,
+          indent: "    ",
+          advisory: true,
+        },
+        paint,
+      ),
+      ...ringFindingLines(c, paint),
+    ]),
+  ];
+}
+
+/**
+ * One printed ring and everything under it: a graded ring's row and every
+ * finding of the rings it groups; Coverage as a header with its rings under it.
+ */
+function printedRingLines(
+  p: PrintedRingScore,
+  paint: Paint,
+): readonly string[] {
+  if (p.advisory) return coverageLines(p, paint);
+  const head = row(
+    {
+      name: p.label,
+      score: p.score,
+      band: printedBandScore(p),
+      notMeasured: false,
+      indent: "  ",
+      advisory: false,
+    },
+    paint,
+  );
+  return [head, ...p.members.flatMap((c) => ringFindingLines(c, paint))];
 }
 
 /** The headline line: the grade and its number, or that there is none. */
@@ -909,18 +1055,24 @@ function healthLine(s: AuditScore): string {
   if (s.grade === null)
     return `Harness health: not scored — ${notScoredLine(s.notScored)}`;
   const head = `Harness health: ${s.grade} (${String(s.overall)}/100)`;
-  return s.instructionsOnly
-    ? `${head} — instructions only: ` +
-        `no skill, agent or command was read. If this repo ships them somewhere ` +
-        `this tool did not look, the grade is about the instruction file alone.`
-    : head;
+  return s.instructionsOnly ? `${head} — ${INSTRUCTIONS_ONLY_NOTE}` : head;
 }
 
-/** Render the category rings (diagnostic) + the summed overall for the terminal. */
+/** What an instructions-only grade is about, said wherever the grade is. */
+export const INSTRUCTIONS_ONLY_NOTE =
+  "instructions only: no skill, agent or command was read. If this repo " +
+  "ships them somewhere this tool did not look, the grade is about the " +
+  "instruction file alone.";
+
+/**
+ * Every printed ring with every finding under it, then the grade and its
+ * arithmetic: the rings block of `audit --verbose`, and what the site's
+ * terminal excerpt is cut from.
+ */
 export function formatAuditScore(s: AuditScore, paint: Paint = plain): string {
   const lines: string[] = ["Harness audit", ""];
-  for (const c of s.categories) {
-    lines.push(ringRow(c, paint), ...ringFindingLines(c, paint));
+  for (const p of printedRings(s.categories)) {
+    lines.push(...printedRingLines(p, paint));
   }
   lines.push("", healthLine(s));
   const derivation = gradeDerivation(s);

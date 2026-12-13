@@ -213,6 +213,64 @@ export const GRADED_RINGS: readonly GradedRingKey[] = [
   "Safety",
 ];
 
+/** The two rings shown and never summed into the headline. */
+export type AdvisoryRingKey = "Tested" | "Evaluated";
+
+/** The name a person reads for a group of graded rings. */
+export type PrintedGradedLabel = "Wiring" | "Safety";
+
+/** The name a person reads for each printed ring, the advisory one included. */
+export type PrintedRingLabel = PrintedGradedLabel | "Coverage";
+
+/**
+ * One ring as a person reads it: a plain name over the rings it groups. The
+ * JSON keeps the six ring keys; only what a person reads is grouped.
+ */
+export type PrintedRing =
+  | {
+      readonly label: PrintedGradedLabel;
+      readonly keys: readonly GradedRingKey[];
+      readonly advisory: false;
+    }
+  | {
+      readonly label: "Coverage";
+      readonly keys: readonly AdvisoryRingKey[];
+      readonly advisory: true;
+    };
+
+/**
+ * The graded rings as a person reads them, in print order. "Wiring" holds
+ * Truthfulness, Structure and Triggering: a missing hook script, a tool name
+ * that is never available and a skill whose description cannot route are one
+ * fact to a reader, "something you named does not work as named". Safety is
+ * its own line, the last graded one. Every human surface (terminal, grade line, PR comment,
+ * badges, HTML report, site) reads this; `packages/report-view` keeps a JSON
+ * mirror that `score-core.test.ts` holds equal to it.
+ */
+export const PRINTED_GRADED_RINGS: readonly Extract<
+  PrintedRing,
+  { readonly advisory: false }
+>[] = [
+  {
+    label: "Wiring",
+    keys: ["Truthfulness", "Structure", "Triggering"],
+    advisory: false,
+  },
+  { label: "Safety", keys: ["Safety"], advisory: false },
+];
+
+/** The advisory rings as a person reads them: one "Coverage" line, never graded. */
+export const PRINTED_COVERAGE: Extract<
+  PrintedRing,
+  { readonly advisory: true }
+> = { label: "Coverage", keys: ["Tested", "Evaluated"], advisory: true };
+
+/** Every printed ring, in print order: the graded ones, then Coverage. */
+export const PRINTED_RINGS: readonly PrintedRing[] = [
+  ...PRINTED_GRADED_RINGS,
+  PRINTED_COVERAGE,
+];
+
 /** Every graded deduction, by name: the key of {@link HEADLINE_RANK}. */
 export type DeductionId =
   | "trifecta-unit"
@@ -585,9 +643,12 @@ export function headline(r: ScanReport): Headline {
   };
 }
 
-/** One ring's term in the grade line: the points it charged. */
+/**
+ * One printed ring's term in the grade line: the points its rings charged,
+ * SUMMED, so the term stays true when the printed number floors at 0.
+ */
 export interface DerivationTerm {
-  readonly ring: GradedRingKey;
+  readonly ring: PrintedGradedLabel;
   readonly points: number;
 }
 
@@ -595,13 +656,13 @@ export interface DerivationTerm {
 export interface DerivationCap {
   readonly summed: number;
   readonly at: number;
-  readonly deadIn: readonly GradedRingKey[];
+  readonly deadIn: readonly PrintedGradedLabel[];
 }
 
 /**
  * The line under the grade that shows its arithmetic:
- * `= 100 − 10 Triggering − 8 Structure − 10 Safety`, plus `= 92, capped at
- * 89 (a dead surface in Structure)` when the cap binds and `, floored at 0`
+ * `= 100 − 18 Wiring − 10 Safety`, plus `= 92, capped at
+ * 89 (a dead surface in Wiring)` when the cap binds and `, floored at 0`
  * when the rings charge 100 or more. `null` when nothing is charged.
  */
 export function derivationLine(
@@ -627,18 +688,20 @@ export function derivationLine(
 export function headlineDerivation(r: ScanReport): string | null {
   const rings = ringDeductions(r);
   const h = headline(r);
+  const charge = (k: GradedRingKey): number =>
+    100 - computeIntegrityScore(rings[k]).score;
   return derivationLine(
-    GRADED_RINGS.map((ring) => ({
-      ring,
-      points: 100 - computeIntegrityScore(rings[ring]).score,
+    PRINTED_GRADED_RINGS.map((p) => ({
+      ring: p.label,
+      points: sum(p.keys.map(charge)),
     })),
     h.cap.kind === "binds"
       ? {
           summed: h.cap.summed,
           at: h.cap.at,
-          deadIn: GRADED_RINGS.filter((k) =>
-            rings[k].some((d) => d.caps && d.n > 0),
-          ),
+          deadIn: PRINTED_GRADED_RINGS.filter((p) =>
+            p.keys.some((k) => rings[k].some((d) => d.caps && d.n > 0)),
+          ).map((p) => p.label),
         }
       : undefined,
   );
