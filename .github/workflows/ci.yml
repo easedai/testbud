@@ -296,7 +296,7 @@ jobs:
           --coverage.thresholds.statements=0
           --coverage.thresholds.branches=0
 
-      # `.vitest-reports` is a dotdir: without `include-hidden-files` the
+      # `.vitest/blob` (vitest 5's default blob directory) is under a dotdir: without `include-hidden-files` the
       # artifact is silently empty. A missing blob still cannot pass the gate:
       # merging fewer blobs zero-fills what they never loaded and fails the
       # threshold (measured in docs/contributing/ci-speed.md).
@@ -305,7 +305,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vitest-blob-${{ matrix.shard }}
-          path: .vitest-reports/
+          path: .vitest/blob/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -338,7 +338,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: vitest-blob-*
-          path: .vitest-reports
+          path: .vitest/blob
           merge-multiple: true
 
       - name: Merge the shards + 100% coverage gate (harness-testing pillar)
