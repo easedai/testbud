@@ -2032,7 +2032,7 @@ describe("CLI: testbud init — both pillars + workflow", () => {
       assert.match(linted.stdout, /All compiled files intact/);
       assert.doesNotMatch(linted.stdout, /hash MISMATCH/);
 
-      const audited = await run("audit", dir);
+      const audited = await run("audit --verbose", dir);
       assert.equal(
         audited.exitCode,
         0,

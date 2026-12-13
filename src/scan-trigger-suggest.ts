@@ -87,6 +87,10 @@ export function staleMeasureWarning(
     : null;
 }
 
+/** The guide to testing a harness with the `testbud` testing API. */
+export const HARNESS_TESTING_DOCS_URL =
+  "https://github.com/zernie/testbud/blob/main/docs/harness-testing.md";
+
 /**
  * The one-line "executing checks not run" nudge for a skipped read (the
  * no-silent-skips corollary). Returns null for `nothing` (nothing to run — not a
@@ -101,7 +105,7 @@ export function formatExecuteSkip(reason: ExecuteSkipReason): string | null {
       return (
         "\nℹ Executing checks (safety battery · live MCP · skill firing) skipped — " +
         "`audit` runs them only interactively (a terminal). For automation, test the " +
-        "harness with the `testbud` testing API."
+        `harness with the \`testbud\` testing API: ${HARNESS_TESTING_DOCS_URL}`
       );
     case "remembered-no":
       return (

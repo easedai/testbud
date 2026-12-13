@@ -12,9 +12,50 @@ run them.
 npx testbud audit
 ```
 
-Run it from your repo root (or pass a directory). It prints the report, writes
-`.testbud/report/testbud-report.html` and, at a terminal, opens it in your
-browser.
+Run it from your repo root (or pass a directory). It prints one screen, writes
+the full report to `.testbud/report/testbud-report.html` and, at a terminal,
+opens it in your browser.
+
+## What it prints
+
+A plain `audit` prints a short first screen:
+
+```
+testbud audit · my-repo
+  D  64/100   1 skill · 1 agent · 0 hooks · 0 commands
+     = 100 − 26 Wiring − 10 Safety
+
+  Wiring          74  ⚠ 1 skill with no usable description (can't trigger) (+2 more issues)
+  Safety          90  ⚠ 1 skill or subagent with all three tools open
+  Coverage            ○ 0 of 2 tested · evals not measured   (not graded)
+
+Fix first
+  1. Wiring: Tool "Bassh" matches no known name — the subagent never gets it. Did you mean "Bash"?
+     → In "reviewer", change the tool "Bassh" to "Bash" — as written it isn't a real tool, so it's dropped and the agent can't use it.
+     reviewer
+  2. Safety: no `disallowed-tools:` line, so every session tool is inherited
+     → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake
+     release
+  3. Wiring: 1 instruction import naming a file that is not there (missing, or wrong letter case)
+  +1 more finding — .testbud/report/testbud-report.html or --verbose
+```
+
+- **The grade** and what was read, then the arithmetic behind the grade.
+- **One row per printed ring** with one status phrase: Wiring, Safety, and
+  Coverage, which is not graded and is drawn muted (`○`).
+- **Every alert**: a file the harness will not load, an instruction file over its
+  size budget, findings of rule groups that are not graded. An alert is never
+  left for `--verbose`.
+- **Fix first**: the three fixes to make first. A fix that caps the grade comes
+  first, then each charged finding by its cost; no kind of finding takes a second
+  place before every kind has one. The footer counts the rest and says where
+  they are.
+- Where the full report is, the share link, and how to run the checks that
+  execute.
+
+`--verbose` prints the full text report instead: every finding of every ring,
+the inventory, the effect surface and the full fix list. `--json` and
+`--format=md` are unchanged by it.
 
 ## When to run it
 
@@ -40,6 +81,20 @@ Each ring scores one question from 0 to 100. Four are **graded** and make up the
 headline grade. Two are **advisory**: shown, never counted, so a repo with no
 tests reads as "unmeasured", not as failing.
 
+The terminal, the grade line, the PR comment, its badges and the HTML report
+print them grouped in three:
+
+| Printed as   | Holds                                  | Its number                                  |
+| ------------ | -------------------------------------- | ------------------------------------------- |
+| **Wiring**   | Truthfulness, Structure and Triggering | 100 minus what its three rings cost, summed |
+| **Safety**   | Safety                                 | the Safety ring's own                       |
+| **Coverage** | Tested and Evaluated                   | none: each ring keeps its own; never graded |
+
+Wiring is one question to a reader: does every file, tool, event, script and
+skill trigger work as named? A missing hook script, a tool name that is never
+available and a skill whose description cannot route all answer it "no". The
+JSON (`audit --json`) keeps all six rings as they are.
+
 | Ring             | Asks                                            | Counts toward the grade? | Fed by                                                                                                                                                                                                                                                                                                |
 | ---------------- | ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Truthfulness** | Do the references resolve?                      | graded                   | instruction imports naming a missing file, a missing file a compiled hook needs (hand-written hook scripts are not checked). A skill naming a sibling skill that is not there is shown here as advisory and costs nothing. A path in prose needs a `testbud:` mark and is checked by `lint`, not here |
@@ -55,7 +110,9 @@ a different question, answered by running them, and that lives in the
 [testing API](harness-testing.md) (`guardrail-check` / `runGuardrail`), where you
 opt in explicitly.
 
-A ring shows one of five states:
+In `--verbose`, a ring shows one of five states. The first screen says the same
+with `✓` (nothing charged), `⚠` (charged, 70 or more), `✗` (below 70) and a muted
+`○` for Coverage.
 
 | Mark | Meaning                                                                                                                      |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -74,11 +131,12 @@ The headline is **not** an average of the rings. It is:
 Averaging would let one broken ring hide behind three clean ones. Summing does
 not. The rings are the breakdown of where the points went: each graded ring is
 100 minus what its own findings cost, so the points the four rings lost always
-add up to the points the grade lost. The line under the grade shows that sum:
+add up to the points the grade lost, and so do Wiring and Safety, since
+Wiring's cost is the sum of its rings' costs. The line under the grade shows that sum:
 
 ```
 Harness health: C (72/100)
-  = 100 − 10 Triggering − 8 Structure − 10 Safety
+  = 100 − 18 Wiring − 10 Safety
 ```
 
 | Grade | Score  |
@@ -113,8 +171,8 @@ Three rules sit on top of the sum:
   finding among many clean surfaces would otherwise still score an A, so the
   score cannot go above 89 while it stands. The ring holding it keeps its own
   number (so the rings still add up) and shows `◑`; when the cap binds, the line
-  under the grade says so: `= 100 − 8 Structure = 92, capped at 89 (a dead
-surface in Structure)`. Folders no harness reads never cap: a sync tool's
+  under the grade says so: `= 100 − 8 Wiring = 92, capped at 89 (a dead
+surface in Wiring)`. Folders no harness reads never cap: a sync tool's
   source folder is read by nothing on purpose. They cost points only when the
   repo has nothing a harness does read; beside a surface one reads they are
   most likely another agent tool's folders (`.cursor/skills`, `.kiro/agents`),

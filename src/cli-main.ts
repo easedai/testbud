@@ -189,6 +189,7 @@ import {
 import {
   scanPlugin,
   formatScanReport,
+  auditAlerts,
   handWrittenHookMessage,
   hookScriptMissingMessage,
   staleHookMessage,
@@ -386,6 +387,7 @@ import {
 import { optimize, formatRecommendations } from "./optimize.js";
 import { shareLinkForRemote } from "./share-link.js";
 import { formatAuditScore } from "./audit-score.js";
+import { formatFirstScreen } from "./audit-first-screen.js";
 import { installedSkillsLine } from "./score-core.js";
 import {
   autoTriggerPrompts,
@@ -901,7 +903,11 @@ function auditOutput(args: readonly string[]): {
  * The tail of a person's `audit` (not `--json`, not `--md`): the share link,
  * then the last-audit stamp `lint --summary` reads.
  */
-function finishHumanAudit(root: string, projectRoot: string): void {
+function finishHumanAudit(
+  root: string,
+  projectRoot: string,
+  verbose: boolean,
+): void {
   // A shareable deep-link for a public GitHub repo: the in-browser demo
   // re-runs the audit LIVE for whoever opens it, so a local result is
   // shareable with zero upload/backend (the "can't share from localhost"
@@ -910,9 +916,11 @@ function finishHumanAudit(root: string, projectRoot: string): void {
   // not a git tree). A suggestion only, never an auto-share, honest about
   // the public requirement (the non-evil sharing contract).
   const share = shareLinkForRemote(readOriginRemote(root) ?? "");
-  if (share) {
+  if (share && verbose) {
     console.log(`\nShare this grade → ${share}`);
     console.log("  public repos — opens a live re-run for anyone, no upload");
+  } else if (share) {
+    console.log(`Share this grade → ${share}  (public repos: no upload)`);
   }
   // #475: a person auditing THIS project is what `lint --summary` asks about
   // at session start; an audit of another directory, or any audit in CI, does
@@ -10475,6 +10483,7 @@ const COMMAND_HELP: Record<Verb, CommandHelp> = {
     detail: [
       "  2+ dirs → a leaderboard. Writes its report to .testbud/report/ (git-ignored); --out=<dir> to move it.",
       "  --single                   audit this dir as ONE harness, even if it holds many bundles",
+      "  --verbose                  the full text report: every finding, the inventory, the fix list",
       "  --format=text|json|md      what stdout carries (--json / --md are aliases)",
       "  --format=md --compare[=ref]  the PR-comment section, against the base (bare: decided like test --changed)",
       PRESET_HELP,
@@ -11582,12 +11591,32 @@ function shownPath(abs: string): string {
 }
 
 /**
+ * The file the first screen points at for everything it leaves out: the HTML
+ * report, else the JSON one, else none when `--no-html --no-json` writes
+ * neither (the first screen then names `--verbose` alone).
+ */
+function fullReportPath(
+  outDir: string,
+  args: readonly string[],
+): string | null {
+  if (!args.includes("--no-html"))
+    return resolve(outDir, "testbud-report.html");
+  if (!args.includes("--no-json"))
+    return resolve(outDir, "testbud-report.json");
+  return null;
+}
+
+/**
  * Write the versioned JSON artifact (`testbud-report.json`) into `outDir` — the
  * upload/CI boundary a hosted dashboard ingests. Stamps `meta.generatedAt` here
  * (at write time, not in the pure builder, so the HTML-embedded form stays
  * deterministic).
  */
-function writeAuditJson(report: AuditReport, outDir: string): void {
+function writeAuditJson(
+  report: AuditReport,
+  outDir: string,
+  verbose: boolean,
+): void {
   const jsonPath = resolve(outDir, "testbud-report.json");
   const stamped: AuditReport = {
     ...report,
@@ -11596,7 +11625,9 @@ function writeAuditJson(report: AuditReport, outDir: string): void {
   try {
     mkdirSync(outDir, { recursive: true });
     writeFileSync(jsonPath, JSON.stringify(stamped, null, 2) + "\n");
-    console.log(`✓ Wrote ${shownPath(jsonPath)} — the upload/CI artifact`);
+    // The first screen names one file; the JSON beside it is said only in full.
+    if (verbose)
+      console.log(`✓ Wrote ${shownPath(jsonPath)} — the upload/CI artifact`);
   } catch (e) {
     console.log(
       `\n⚠ could not write testbud-report.json: ${e instanceof Error ? e.message : String(e)}`,
@@ -11625,6 +11656,13 @@ function openBestEffort(file: string): void {
     .catch(() => undefined);
 }
 
+/** The line naming the HTML report: the full report's line, or the first screen's. */
+function wroteHtmlLine(path: string, verbose: boolean): string {
+  return verbose
+    ? `\n✓ Wrote ${path} — open it for the full report`
+    : `\nFull report: ${path}`;
+}
+
 /**
  * Write the self-contained HTML audit report to `testbud-report.html` in
  * `outDir` and, for a human at a TTY, open it best-effort. The shareable Lighthouse artifact;
@@ -11633,15 +11671,14 @@ function openBestEffort(file: string): void {
 function writeAuditHtml(
   report: AuditReport,
   outDir: string,
-  open: boolean,
+  how: { readonly open: boolean; readonly verbose: boolean },
 ): void {
+  const { open } = how;
   const htmlPath = resolve(outDir, "testbud-report.html");
   try {
     mkdirSync(outDir, { recursive: true });
     writeFileSync(htmlPath, renderAuditHtml(report));
-    console.log(
-      `\n✓ Wrote ${shownPath(htmlPath)} — open it for the full report`,
-    );
+    console.log(wroteHtmlLine(shownPath(htmlPath), how.verbose));
     // Great DX: pop the report open in the browser for a human at a TTY (the
     // `lighthouse --view` behaviour). `--no-open` suppresses it; an agent / CI
     // run (no TTY) never spawns a browser.
@@ -12975,10 +13012,42 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           stopRun(EXIT.cannotRun);
         }
         const plan = optimize(gradedView(report));
+        // Where the report artifacts land: `.testbud/report/` by default, a
+        // local path `.testbud/.gitignore` keeps out of git, so a zero-config
+        // `audit` leaves `git status` clean and never edits the user's own
+        // `.gitignore` (#762). `--out=<dir>` writes where the user says, and
+        // that directory is theirs to ignore or commit. Resolved here, before
+        // anything prints, because the first screen names the full report.
+        const outFlag = args.find((a) => a.startsWith("--out="));
+        const testbudDir = resolve(projectRoot, TESTBUD_DIR);
+        const outDir = outFlag
+          ? resolve(projectRoot, outFlag.slice("--out=".length))
+          : resolve(testbudDir, AUDIT_REPORT_DIR);
+        // `--verbose` is the full text report; without it a person sees the
+        // first screen (grade, rings, alerts, the fixes worth doing first) and
+        // one line naming where the rest is. Orthogonal to `--format`: a
+        // machine read prints neither.
+        const verbose = args.includes("--verbose");
+        const fullReport = fullReportPath(outDir, args);
         // The deterministic READ leads: rings + report + fixes + nudges print
         // BEFORE the consent prompt, so a plain `audit` shows its findings first.
         // (JSON stays silent until the single blob below, after consent.)
-        if (!quiet) {
+        if (!quiet && !verbose) {
+          const paint = terminalPaint(process.stdout.isTTY, process.env);
+          console.log(
+            formatFirstScreen(
+              {
+                name: basename(root),
+                report: readReport,
+                scan: gradedView(report),
+                alerts: auditAlerts(report),
+                fullReport: fullReport === null ? null : shownPath(fullReport),
+              },
+              paint,
+            ),
+          );
+        }
+        if (!quiet && verbose) {
           // The Lighthouse rings: per-category 0–100 + the weighted overall,
           // shown before the detailed report so the headline signal leads.
           const paint = terminalPaint(process.stdout.isTTY, process.env);
@@ -13208,22 +13277,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         const finalReport: AuditReport = adoptabilityResult
           ? { ...writtenReport, adoptability: adoptabilityResult }
           : writtenReport;
-        // Where the report artifacts land: `.testbud/report/` by default, a
-        // local path `.testbud/.gitignore` keeps out of git, so a zero-config
-        // `audit` leaves `git status` clean and never edits the user's own
-        // `.gitignore` (#762). `--out=<dir>` writes where the user says, and
-        // that directory is theirs to ignore or commit.
-        const outFlag = args.find((a) => a.startsWith("--out="));
-        const testbudDir = resolve(projectRoot, TESTBUD_DIR);
-        const outDir = outFlag
-          ? resolve(projectRoot, outFlag.slice("--out=".length))
-          : resolve(testbudDir, AUDIT_REPORT_DIR);
         if (!outFlag && !quiet) ensureLocalFilesIgnored(testbudDir);
         const openReport = !args.includes("--no-open");
         // The versioned JSON artifact — the upload/CI boundary (a hosted dashboard
         // ingests this). Written by default in the human path; --no-json to skip.
         if (!quiet && !args.includes("--no-json")) {
-          writeAuditJson(finalReport, outDir);
+          writeAuditJson(finalReport, outDir, verbose);
         }
         // The HTML report has two deliveries. STATIC (default): write the
         // shareable file whose buttons copy the `init` command. LIVE (`--serve`,
@@ -13252,9 +13311,9 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         if (serveLive) {
           await runAuditServe(finalReport, finalReport.adoptable, errMsg);
         } else if (!quiet && !args.includes("--no-html")) {
-          writeAuditHtml(finalReport, outDir, openReport);
+          writeAuditHtml(finalReport, outDir, { open: openReport, verbose });
         }
-        if (!quiet) finishHumanAudit(root, projectRoot);
+        if (!quiet) finishHumanAudit(root, projectRoot, verbose);
       }
       break;
     }

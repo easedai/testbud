@@ -1,9 +1,16 @@
 /**
- * The rings of the audit PR comment as shields.io badges, and the change
- * against the PR base each one shows. Pure: ring scores in, markdown out.
+ * The rings of the audit PR comment as shields.io badges, under the names a
+ * person reads (`PRINTED_RINGS`), and the change against the PR base each
+ * one shows. Pure: ring scores in, markdown out.
  * Split from `./audit-pr-summary.ts`, which lays out the rest of the section.
  */
-import { ringBandScore, type CategoryScore } from "./audit-score.js";
+import {
+  printedBandScore,
+  printedGraded,
+  printedRings,
+  type CategoryScore,
+  type PrintedRingScore,
+} from "./audit-score.js";
 import { gradeFor } from "./score-core.js";
 
 /**
@@ -55,40 +62,65 @@ const shieldsText = (s: string): string =>
     .replaceAll("(", "%28")
     .replaceAll(")", "%29");
 
-/**
- * One ring as a coloured badge. The alt text carries the plain value, so a
- * reader without images (an email notification, a screen reader) reads the
- * same `Safety: 90 → 82 ▼` the badge shows. Advisory and unscored rings are
- * grey: they are not graded, so they get no band colour. A ring with a dead
- * surface is coloured by {@link ringBandScore}, so it never reads healthy.
- */
-function ringBadge(
-  c: Readonly<CategoryScore>,
-  base: BaseRings | undefined,
-): string {
-  const name = c.advisory === true ? `${c.key} (advisory)` : c.key;
-  const now = scoreText(c);
-  const value =
-    base === undefined
-      ? now
-      : change(base.find((b) => b.key === c.key)?.score ?? null, c.score, now);
-  const band = ringBandScore(c);
-  const colour =
-    band === null || c.advisory === true
-      ? "lightgrey"
-      : BAND_COLOUR[gradeFor(band)];
+/** A badge: the alt text carries the plain value, so a reader without images reads it too. */
+function badge(name: string, value: string, colour: string): string {
   return `![${name}: ${value}](https://img.shields.io/badge/${shieldsText(name)}-${shieldsText(value)}-${colour})`;
 }
 
-/** The graded rings on one line, the advisory ones on the next. */
+/** A ring's value, with its change against the base ring of the same key. */
+function ringValue(
+  c: Readonly<CategoryScore>,
+  base: BaseRings | undefined,
+): string {
+  const now = scoreText(c);
+  if (base === undefined) return now;
+  return change(base.find((b) => b.key === c.key)?.score ?? null, c.score, now);
+}
+
+/**
+ * One graded printed ring as a coloured badge (`Wiring: 90 → 82 ▼`), its
+ * number summed from its rings the way the terminal prints it. An unscored
+ * ring is grey; one with a dead surface is coloured by its held band
+ * ({@link printedBandScore}), so it never reads healthy.
+ */
+function gradedBadge(
+  p: Extract<PrintedRingScore, { readonly advisory: false }>,
+  base: BaseRings | undefined,
+): string {
+  const now = p.score === null ? "n/a" : String(p.score);
+  const before = printedGraded(base ?? []).find((b) => b.label === p.label);
+  const value =
+    base === undefined ? now : change(before?.score ?? null, p.score, now);
+  const band = printedBandScore(p);
+  const colour = band === null ? "lightgrey" : BAND_COLOUR[gradeFor(band)];
+  return badge(p.label, value, colour);
+}
+
+/**
+ * Coverage as one grey badge: it grades nothing, so it takes no band colour.
+ * Its value names each ring it holds, `Tested 19 · Evaluated not measured`.
+ */
+function coverageBadge(
+  p: Extract<PrintedRingScore, { readonly advisory: true }>,
+  base: BaseRings | undefined,
+): string {
+  const value = p.members
+    .map((c) => `${c.key} ${ringValue(c, base)}`)
+    .join(" · ");
+  return badge(`${p.label} (not graded)`, value, "lightgrey");
+}
+
+/** The graded rings on one line as a person reads them, Coverage on the next. */
 export function ringBadges(
   categories: readonly CategoryScore[],
   base: BaseRings | undefined,
 ): readonly string[] {
-  const row = (advisory: boolean): string =>
-    categories
-      .filter((c) => (c.advisory === true) === advisory)
-      .map((c) => ringBadge(c, base))
-      .join(" ");
-  return [row(false), "", row(true)];
+  const rings = printedRings(categories);
+  const graded = rings.flatMap((p) =>
+    p.advisory ? [] : [gradedBadge(p, base)],
+  );
+  const coverage = rings.flatMap((p) =>
+    p.advisory ? [coverageBadge(p, base)] : [],
+  );
+  return [graded.join(" "), "", coverage.join(" ")];
 }

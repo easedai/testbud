@@ -168,23 +168,24 @@ Set `capability-diff: true` to answer one question on every PR: **did this chang
 
 On by default (`audit-summary: true`): the job summary and the sticky comment
 get a short audit section from [`audit --format=md`](cli.md#the-pr-comment-summary-audit---formatmd):
-the A-F grade and score, the four graded rings, the top three fixes, the rest in
-a collapsed list. On a `pull_request` the Action adds `--compare`, and the CLI
-picks the PR base, fetches it if the checkout lacks it, audits it under its own
-config and shows each ring's change:
+the A-F grade and score, a badge per printed ring (Wiring, Safety, and a grey
+Coverage badge that is not graded), the top three fixes, the rest in a collapsed
+list. On a `pull_request` the Action adds `--compare`, and the CLI picks the PR
+base, fetches it if the checkout lacks it, audits it under its own config and
+shows each ring's change on its badge:
 
 ```markdown
 ### testbud audit: **B** · 82/100 (base B → B, 81 → 82 ▲)
 
-| Ring                   |   Base → now |
-| :--------------------- | -----------: |
-| Truthfulness           |          100 |
-| Triggering             |          100 |
-| Structure              |          100 |
-| Safety                 |    81 → 82 ▲ |
-| Tested _(advisory)_    |    40 → 37 ▼ |
-| Evaluated _(advisory)_ | not measured |
+`= 100 − 18 Safety`
+
+![Wiring: 100](https://img.shields.io/badge/Wiring-100-brightgreen) ![Safety: 81 → 82 ▲](https://img.shields.io/badge/Safety-81%20%E2%86%92%2082%20%E2%96%B2-green)
+
+![Coverage (not graded): Tested 40 → 37 ▼ · Evaluated not measured](https://img.shields.io/badge/Coverage%20%28not%20graded%29-Tested%2040%20%E2%86%92%2037%20%E2%96%BC%20%C2%B7%20Evaluated%20not%20measured-lightgrey)
 ```
+
+Wiring groups the Truthfulness, Structure and Triggering rings; its number is
+100 minus what the three cost together, so the badges add up to the grade.
 
 It is the **headless** audit, and says so: the checks that need your consent
 (starting live MCP servers, measuring skill trigger rate, loading your ESLint

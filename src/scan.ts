@@ -1626,6 +1626,10 @@ function agentLines(a: ScanAgent): string[] {
 }
 
 /** Format a scan report as human-readable text. */
+/** `150004` → `150,004`: a count as the report prints it. */
+const groupThousands = (n: number): string =>
+  String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
 /**
  * The weight report. States the SUM first and the per-file breakdown second,
  * because the sum is the number a reader can act on and the breakdown is only
@@ -1636,8 +1640,7 @@ function agentLines(a: ScanAgent): string[] {
  * silently do not arrive). Same number, different emergency.
  */
 function instructionWeightLines(w: InstructionWeight): string[] {
-  const g = (n: number): string =>
-    String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const g = groupThousands;
   /** One breakdown row, with its provenance when it did not get in by location. */
   const fileLine = (f: WeighedFile): string =>
     `  ${g(f.size).padStart(9)}  ${f.path}` +
@@ -1732,15 +1735,14 @@ function instructionWeightLines(w: InstructionWeight): string[] {
     // omission does not depend on anything in the repository.
     `  ⌊ a FLOOR: a home-directory or organization-managed instruction file loads on top of this and is outside a repository audit`,
   ];
-  if (w.overBy === null)
-    return [head, ...redirectLines, ...importedLines, ...tail];
-  const factor = (w.committedTotal / w.limit).toFixed(1);
+  const over = weightOverLine(w);
+  if (over === null) return [head, ...redirectLines, ...importedLines, ...tail];
   const consequence =
     w.onExceed === "truncates"
       ? "past the budget is SILENTLY TRUNCATED — those rules never reach the model"
       : "the harness warns; the rules still reach the model, you pay for them every request";
   return [
-    `${head} — ${factor}x OVER by ${g(w.overBy)} ${w.unit}`,
+    over,
     `  ${consequence}`,
     ...redirectLines,
     ...w.files.slice(0, 5).map(fileLine),
@@ -1749,6 +1751,17 @@ function instructionWeightLines(w: InstructionWeight): string[] {
       : []),
     ...tail,
   ];
+}
+
+/**
+ * The weight's head line when the committed total is over the budget, or
+ * `null` when it is not: one builder for the full report and the alert line.
+ */
+function weightOverLine(w: InstructionWeight): string | null {
+  if (w.overBy === null) return null;
+  const g = groupThousands;
+  const factor = (w.committedTotal / w.limit).toFixed(1);
+  return `Always-loaded instructions: ${g(w.committedTotal)} ${w.unit} (budget ${g(w.limit)}) — ${factor}x OVER by ${g(w.overBy)} ${w.unit}`;
 }
 
 /** The scan field, present only when some spec still uses `keyFiles`. */
@@ -1836,12 +1849,22 @@ function limitLines(
     .join(" · ");
   return [
     `  limits (${check.unit}): ${row}`,
-    ...check.over.map((p) =>
-      p.part === "skill-listing"
-        ? `  ⚠ the skill listing is over the harness's listing budget by ${g(p.size - p.limit)} ${check.unit}: at session start the harness drops skill descriptions past it, so some skills lose the text they are picked by and may never trigger`
-        : `  ⚠ ${describeOver(p, check.unit)}`,
-    ),
+    ...limitOverLines(w, loaded).map((l) => `  ${l}`),
   ];
+}
+
+/** Each always-loaded part over its limit, one `⚠` line each; none when within. */
+function limitOverLines(
+  w: InstructionWeight,
+  loaded: AlwaysLoadedContext,
+): readonly string[] {
+  const check = checkAlwaysLoadedLimits(w, loaded);
+  const g = (n: number): string => n.toLocaleString("en-US");
+  return check.over.map((p) =>
+    p.part === "skill-listing"
+      ? `⚠ the skill listing is over the harness's listing budget by ${g(p.size - p.limit)} ${check.unit}: at session start the harness drops skill descriptions past it, so some skills lose the text they are picked by and may never trigger`
+      : `⚠ ${describeOver(p, check.unit)}`,
+  );
 }
 
 /** The report's `onDemand` field, when the caller asked for it. */
@@ -1989,6 +2012,57 @@ export function formatScanReport(
     "\n",
   );
 }
+
+/**
+ * The report's ALERTS: lines about the repo as a whole, not one unit and not
+ * inventory — the empty-machine warning, an always-loaded budget overrun, a
+ * file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
+ * unparsable frontmatter, and how much each ungraded group found. `audit`
+ * prints them one line each under its rings by default; the full report
+ * (`formatScanReport`, `--verbose`) prints the same facts in place.
+ */
+export function auditAlerts(r: FilteredScan<ScanReport>): readonly string[] {
+  return [
+    ...(isEmptyMachine(r) ? [NOTHING_READ] : []),
+    ...budgetAlerts(r),
+    ...(r.deprecatedKeyFiles ?? []).map(
+      (f) => `⚠ ${f.path}: ${keyFilesCost(f)}`,
+    ),
+    ...r.warnings.map((x) => `⚠ ${x}`),
+    ...malformedFrontmatterNotes(r.malformedFrontmatter).filter(
+      (l) => l !== "",
+    ),
+    ...r.ungraded.flatMap(ungradedAlert),
+  ];
+}
+
+/** The budget alerts: the always-loaded total, each limit, each on-demand file over. */
+function budgetAlerts(r: ScanReport): readonly string[] {
+  const w = r.instructionWeight ?? null;
+  const over = w === null ? null : weightOverLine(w);
+  const onDemand = r.onDemand;
+  return [
+    ...(over === null ? [] : [`⚠ ${over}`]),
+    ...(w !== null && r.alwaysLoaded ? limitOverLines(w, r.alwaysLoaded) : []),
+    ...(onDemand?.kind === "checked"
+      ? onDemand.over.map((f) => `⚠ ${formatOnDemandOver(f, onDemand)}`)
+      : []),
+  ];
+}
+
+/** One ungraded group as one line: how many findings, and where they are. */
+function ungradedAlert(g: UngradedGroup): readonly string[] {
+  const n = g.rules.reduce((k, res) => k + res.findings.length, 0);
+  if (n === 0) return [];
+  const findings = n === 1 ? "finding" : "findings";
+  return [
+    `ℹ ${g.label}: ${String(n)} ${findings}, not graded — run with --verbose`,
+  ];
+}
+
+/** The verdict when nothing was read: zero is not "nothing is wrong" (#240). */
+const NOTHING_READ =
+  "⚠ nothing to check — 0 skills, 0 agents, 0 commands were read";
 
 /** How the report names each instruction-file state. */
 const INSTRUCTIONS_TAG: Readonly<Record<InstructionSpecState, string>> = {
@@ -2232,7 +2306,7 @@ function gradedReportLines(
         // line was the sentence the reporter quoted under an A (100): a repo whose
         // 37 skills sat in a directory this tool does not know by name.
         isEmptyMachine(r)
-        ? "⚠ nothing to check — 0 skills, 0 agents, 0 commands were read"
+        ? NOTHING_READ
         : "✓ no structural issues found",
   );
   return out;

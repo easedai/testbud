@@ -215,6 +215,6 @@ test("prints the grade line under the health score, as audit does", () => {
   // Guards: optimize printing a capped number with no word on how it was reached.
   assert.match(
     formatOptimize(plan),
-    /^Harness health: 89\/100 \(B\) — myrepo\n {2}= 100 − 8 Structure = 92, capped at 89 \(a dead surface in Structure\)$/m,
+    /^Harness health: 89\/100 \(B\) — myrepo\n {2}= 100 − 8 Wiring = 92, capped at 89 \(a dead surface in Wiring\)$/m,
   );
 });

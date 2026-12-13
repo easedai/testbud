@@ -132,6 +132,8 @@ export const COMMAND_FLAGS: Record<Verb, readonly FlagSpec[]> = {
     "--compare",
     "--compare=",
     "--single",
+    // The full text report instead of the first screen (orthogonal to --format).
+    "--verbose",
     "--out=",
     "--no-html",
     "--no-json",

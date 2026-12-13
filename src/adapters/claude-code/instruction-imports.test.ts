@@ -271,7 +271,7 @@ describe("an import written in one machine's file", () => {
     // Otherwise clean, with a skill so there is something to check: the one
     // finding is the local import, and the summary line must agree with it.
     const out = run(
-      ["audit"],
+      ["audit", "--verbose"],
       repo({
         ...WITH_LOCAL,
         ".claude/skills/x/SKILL.md":

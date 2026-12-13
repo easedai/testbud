@@ -24,6 +24,7 @@
  */
 
 import type { ScanReport } from "./scan.js";
+import type { DeductionId } from "./score-core.js";
 
 /**
  * The behavioral failure a MEASUREMENT would observe — the symptom an explanation
@@ -56,6 +57,12 @@ export interface ScoreExplanation {
   readonly cause: string;
   /** The lint rule that found it, so a reader can open `docs/rules/<detector>.md`. */
   readonly detector: string;
+  /**
+   * The graded row whose every finding this kind of explanation names, so
+   * that row can be read as its explanations; `null` where the explanations
+   * cover only part of a row (or none), which is then read from its label.
+   */
+  readonly deduction: DeductionId | null;
   /** A single, actionable fix. */
   readonly fix: string;
   readonly confidence: ExplanationConfidence;
@@ -76,6 +83,7 @@ function overlapExplanations(report: ScanReport): ScoreExplanation[] {
     symptom: "wrong-skill-fires",
     cause: o.message,
     detector: "description-overlap",
+    deduction: "overlap",
     // `o.a`/`o.b` are already display LABELS (quoted name, plus the file path
     // when the caller had one) — a bare name is ambiguous now that both
     // discovery levels are read and the same name can appear twice.
@@ -93,66 +101,78 @@ function skillExplanations(report: ScanReport): ScoreExplanation[] {
       symptom: "skill-never-fires",
       cause: `"${s.name}" has no usable description`,
       detector: "skill-frontmatter",
+      deduction: "no-description",
       fix: `Add a "description:" to "${s.name}" — the selector matches on it; without one the skill has no trigger surface.`,
       confidence: "likely",
     }));
 }
 
 // 3. Subagent tool-contract dead entries → the tool is silently dropped.
-function agentExplanations(report: ScanReport): ScoreExplanation[] {
-  const out: ScoreExplanation[] = [];
-  for (const a of report.agents) {
-    for (const t of a.toolIssues) {
-      out.push({
-        surface: a.name,
-        symptom: "agent-underperforms",
-        cause: t.message,
-        detector: "subagent-tool-contract",
-        fix: t.suggestion
-          ? `In "${a.name}", change the tool "${t.tool}" to "${t.suggestion}" — as written it isn't a real tool, so it's dropped and the agent can't use it.`
-          : `In "${a.name}", remove or correct the tool "${t.tool}" — it isn't an available tool, so it's silently dropped from the contract.`,
-        confidence: "likely",
-      });
-    }
-    for (const m of a.mcpToolIssues) {
-      out.push({
-        surface: a.name,
-        symptom: "agent-underperforms",
-        cause: m.message,
-        detector: "mcp-tool-resolves",
-        fix: `"${a.name}" lists the MCP tool "${m.tool}" but its server "${m.server}" isn't declared in the plugin's mcpServers — declare the server, or document that the user must configure it; without either the call can't resolve.`,
-        confidence: "possible",
-      });
-    }
-  }
-  return out;
+function agentToolExplanations(
+  report: ScanReport,
+): readonly ScoreExplanation[] {
+  return report.agents.flatMap((a) =>
+    a.toolIssues.map((t) => ({
+      surface: a.name,
+      symptom: "agent-underperforms" as const,
+      cause: t.message,
+      detector: "subagent-tool-contract",
+      deduction: "dead-tool" as const,
+      fix: t.suggestion
+        ? `In "${a.name}", change the tool "${t.tool}" to "${t.suggestion}" — as written it isn't a real tool, so it's dropped and the agent can't use it.`
+        : `In "${a.name}", remove or correct the tool "${t.tool}" — it isn't an available tool, so it's silently dropped from the contract.`,
+      confidence: "likely" as const,
+    })),
+  );
 }
 
-// 4. Hook on an unknown event, or 5. a missing hook script → the hook never runs.
-function hookExplanations(report: ScanReport): ScoreExplanation[] {
-  const out: ScoreExplanation[] = report.hookEventIssues.map((h) => ({
+// 3b. A subagent's MCP tool whose server is not declared → the call can't resolve.
+function agentMcpExplanations(report: ScanReport): readonly ScoreExplanation[] {
+  return report.agents.flatMap((a) =>
+    a.mcpToolIssues.map((m) => ({
+      surface: a.name,
+      symptom: "agent-underperforms" as const,
+      cause: m.message,
+      detector: "mcp-tool-resolves",
+      deduction: null,
+      fix: `"${a.name}" lists the MCP tool "${m.tool}" but its server "${m.server}" isn't declared in the plugin's mcpServers — declare the server, or document that the user must configure it; without either the call can't resolve.`,
+      confidence: "possible" as const,
+    })),
+  );
+}
+
+// 4. Hook on an unknown event → the hook never runs.
+function hookEventExplanations(
+  report: ScanReport,
+): readonly ScoreExplanation[] {
+  return report.hookEventIssues.map((h) => ({
     surface: h.event,
     symptom: "hook-never-runs",
     cause: h.message,
     detector: "hook-events",
+    deduction: "hook-event",
     fix: h.suggestion
       ? `Change the hook event "${h.event}" to "${h.suggestion}" — the harness doesn't define "${h.event}", so the hook never fires.`
       : `Fix the hook event "${h.event}" — the harness doesn't define it, so the hook never fires.`,
     confidence: "likely",
   }));
-  for (const h of report.hooks) {
-    if (h.status === "missing") {
-      out.push({
-        surface: h.script,
-        symptom: "hook-never-runs",
-        cause: `hook script "${h.script}" does not exist on disk`,
-        detector: "hook-script-exists",
-        fix: `Create "${h.script}" or fix its path — the hook references a script that isn't on disk, so it silently never runs.`,
-        confidence: "likely",
-      });
-    }
-  }
-  return out;
+}
+
+// 5. A missing hook script → the hook never runs.
+function missingHookExplanations(
+  report: ScanReport,
+): readonly ScoreExplanation[] {
+  return report.hooks
+    .filter((h) => h.status === "missing")
+    .map((h) => ({
+      surface: h.script,
+      symptom: "hook-never-runs",
+      cause: `hook script "${h.script}" does not exist on disk`,
+      detector: "hook-script-exists",
+      deduction: "missing-hook",
+      fix: `Create "${h.script}" or fix its path — the hook references a script that isn't on disk, so it silently never runs.`,
+      confidence: "likely",
+    }));
 }
 
 // 6. Subagent frontmatter missing a required field → it won't register at all.
@@ -166,6 +186,8 @@ function frontmatterExplanations(report: ScanReport): ScoreExplanation[] {
       symptom: "subagent-never-dispatches",
       cause: f.message,
       detector: "subagent-frontmatter",
+      // skips an agent missing `name`, so it does not name every finding of its row
+      deduction: null,
       fix: `Add the missing ${f.missing.join(" + ")} to "${f.path}" — a subagent without it won't register, so it can never be dispatched.`,
       confidence: "likely",
     }));
@@ -183,8 +205,10 @@ export function explainScore(report: ScanReport): ScoreExplanation[] {
   return [
     ...overlapExplanations(report),
     ...skillExplanations(report),
-    ...agentExplanations(report),
-    ...hookExplanations(report),
+    ...agentToolExplanations(report),
+    ...agentMcpExplanations(report),
+    ...hookEventExplanations(report),
+    ...missingHookExplanations(report),
     ...frontmatterExplanations(report),
     // `likely` before `possible` — surface the certain dead-ends first.
   ].sort((x, y) => confidenceRank(x.confidence) - confidenceRank(y.confidence));

@@ -92,7 +92,7 @@ test("false switches the kind off: the style is not scanned at all", () => {
 });
 
 test("the audit inventory counts the style", () => {
-  const r = spawnSync("node", [CLI, "audit", "."], {
+  const r = spawnSync("node", [CLI, "audit", ".", "--verbose"], {
     cwd: dir,
     encoding: "utf-8",
     timeout: 60000,
@@ -105,7 +105,7 @@ test("an exempt style is still counted: the marker waives the test, not the styl
     STYLE,
     "---\nname: Status Block\n---\nEnd with a block.\n<!-- testbud:ignore-test -->\n",
   );
-  const r = spawnSync("node", [CLI, "audit", "."], {
+  const r = spawnSync("node", [CLI, "audit", ".", "--verbose"], {
     cwd: dir,
     encoding: "utf-8",
     timeout: 60000,

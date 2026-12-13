@@ -69,7 +69,7 @@ describe("a folder's AGENTS.md under Codex", () => {
 
   it("audit says the check is not modelled", () => {
     put("pkg/AGENTS.md", "# Folder\n");
-    const r = run(["audit"]);
+    const r = run(["audit", "--verbose"]);
     // Guards: an unmodelled check reads as unmodelled, never as a clean result.
     expect(r.out).toMatch(/on-demand files: not modelled/);
   });

@@ -6,8 +6,8 @@
  * HTML report and `--json` also render from — and never from terminal text, so
  * a change to the terminal layout cannot break the comment.
  *
- * The section carries the grade, the four graded rings as coloured badges (the
- * two advisory ones grey, on their own line), the fixes worth the most points (from the verdict
+ * The section carries the grade, the graded rings as coloured badges under the
+ * names a person reads (Wiring, Safety; Coverage grey, on its own line), the fixes worth the most points (from the verdict
  * engine's real re-score) or, when the report has no fix list, the graded
  * rings' own findings, everything in a collapsed list, and — on a pull request
  * — each ring's change against an `audit --json` report of the PR base. It ends
@@ -23,8 +23,9 @@ import { sortBy } from "remeda";
 import { AUDIT_SCHEMA_VERSION, type AuditReport } from "./audit-report.js";
 import {
   gradeDerivation,
-  ringBandScore,
-  type CategoryScore,
+  printedBandScore,
+  printedGraded,
+  type PrintedRingScore,
 } from "./audit-score.js";
 import {
   groupLine,
@@ -36,7 +37,7 @@ import {
   type AuditSnapshot,
 } from "./core/audit-snapshot.js";
 import { arrow, ringBadges } from "./audit-pr-badges.js";
-import { notScoredLine } from "./score-core.js";
+import { notScoredLine, type PrintedRingLabel } from "./score-core.js";
 
 /** The first line of every rendered section. */
 export const AUDIT_SUMMARY_MARKER = "<!-- testbud-audit-summary -->";
@@ -147,13 +148,10 @@ function rankedFixes(report: AuditReport): readonly string[] {
 }
 
 /** A ring's sign in the comment: a glance tells which ring a finding is about. */
-const RING_EMOJI: Readonly<Record<CategoryScore["key"], string>> = {
-  Truthfulness: "🔎",
-  Triggering: "🎯",
-  Structure: "🧱",
+const RING_EMOJI: Readonly<Record<PrintedRingLabel, string>> = {
+  Wiring: "🔌",
   Safety: "🛡️",
-  Tested: "🧪",
-  Evaluated: "📏",
+  Coverage: "🧪",
 };
 
 /** How many group rows a ring's table shows before the rest fold away. */
@@ -217,14 +215,20 @@ function groupTables(groups: readonly FindingGroup[]): readonly string[] {
 }
 
 /**
- * One ring's findings as markdown chunks: a header carrying the ring's first
- * ungrouped finding, its other ungrouped findings as bullets, then each group.
+ * One printed ring's findings as markdown chunks: a header carrying its first
+ * ungrouped finding, its other ungrouped findings as bullets, then each group
+ * of every ring it holds.
  */
-function ringChunks(c: Readonly<CategoryScore>): readonly string[] {
-  const groups = c.groups ?? [];
+function ringChunks(
+  p: Extract<PrintedRingScore, { readonly advisory: false }>,
+): readonly string[] {
+  const groups = p.members.flatMap((c) => c.groups ?? []);
   const grouped = new Set(groups.map(groupLine));
-  const ungrouped = c.findings.filter((f) => !grouped.has(f)).map(flat);
-  const title = `${RING_EMOJI[c.key]} **${c.key}**`;
+  const ungrouped = p.members
+    .flatMap((c) => c.findings)
+    .filter((f) => !grouped.has(f))
+    .map(flat);
+  const title = `${RING_EMOJI[p.label]} **${p.label}**`;
   return [
     [title, ...ungrouped.slice(0, 1)].join(" · "),
     ...ungrouped.slice(1).map((f) => `- ${f}`),
@@ -233,18 +237,22 @@ function ringChunks(c: Readonly<CategoryScore>): readonly string[] {
 }
 
 /**
- * The graded rings' own findings, worst ring first — what the section shows
- * when the report has no deterministic fix list (a deduction such as the
- * lethal trifecta carries its fix in its own text, not as a recommendation).
- * Advisory rings never count: they are hardening advice, not what is broken.
+ * The graded rings' own findings, worst printed ring first — what the section
+ * shows when the report has no deterministic fix list (a deduction such as
+ * the lethal trifecta carries its fix in its own text, not as a
+ * recommendation). Advisory rings never count: they are hardening advice, not
+ * what is broken.
  */
 function gradedFindings(report: AuditReport): readonly string[] {
+  const scored = report.score.categories.filter(
+    (c) => c.advisory !== true && c.score !== null,
+  );
   return sortBy(
-    report.score.categories.filter(
-      (c) => c.advisory !== true && c.score !== null && c.findings.length > 0,
+    printedGraded(scored).filter((p) =>
+      p.members.some((c) => c.findings.length > 0),
     ),
     // The band, not the raw number: a dead ring at 92 is worse than a 90.
-    (c) => ringBandScore(c) ?? 0,
+    (p) => printedBandScore(p) ?? 0,
   ).flatMap(ringChunks);
 }
 

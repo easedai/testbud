@@ -6819,22 +6819,16 @@
   },
   "src/score-explainer.ts": {
     "functional/immutable-data": {
-      "count": 6
+      "count": 3
     },
     "functional/no-loop-statements": {
-      "count": 5
+      "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 11
+      "count": 7
     },
     "local/no-rule-ids": {
       "count": 7
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
     }
   },
   "src/segment.test.ts": {

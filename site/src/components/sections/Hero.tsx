@@ -4,31 +4,39 @@ import { Term, useCopy } from "@/components/Term";
 
 const REPO = "https://github.com/zernie/testbud";
 
-// Real output of `node dist/cli.js audit .`, captured 2026-12-07 on a fixture
-// repo: a CLAUDE.md importing `@docs/conventions.md` (the file is not there), a
-// subagent `reviewer` listing tools Read, Grep, Bassh (typo) and a skill
-// `release` whose description is "Helps.". Lines are cut, never edited: the
-// header, the advisory rings, the inventory and the `release` fix are left out.
-// Re-capture it the same way; never hand-edit the numbers.
+// Real output of `node dist/cli.js audit --no-html --no-json`, captured
+// 2026-12-13 on a fixture repo: a CLAUDE.md importing `@docs/conventions.md`
+// (the file is not there), a subagent `reviewer` listing tools Read, Grep,
+// Bassh (typo) and a skill `release` whose description is "Helps.". Lines are
+// cut, never edited: the harness line, the loader warning, the sandbox line and
+// the executing-checks note are left out. Re-capture it the same way; never
+// hand-edit the numbers.
 const AUDIT_OUTPUT = `$ npx testbud audit
-  ● Truthfulness    92  ████████████████████░░
-       └ 1 instruction import naming a file that is not there (missing, or wrong letter case)
-  ● Triggering      90  ████████████████████░░
-       └ 1 skill with no usable description (can't trigger)
-  ◑ Structure       92  ████████████████████░░
-       └ 1 unavailable agent tool (typo / never-available)
-  ● Safety          90  ████████████████████░░
-       ⚠ no \`disallowed-tools:\` line, so every session tool is inherited (1 skill or subagent, counted as one finding)
-         → add \`disallowed-tools: WebFetch, WebSearch, Bash\` to close untrusted intake
-         release
+testbud audit · hero-fixture
+  D  64/100   1 skill · 1 agent · 0 hooks · 0 commands
+     = 100 − 26 Wiring − 10 Safety
 
-Harness health: D (64/100)
-  = 100 − 8 Truthfulness − 10 Triggering − 8 Structure − 10 Safety
+  Wiring          74  ⚠ 1 skill with no usable description (can't trigger) (+2 more issues)
+  Safety          90  ⚠ 1 skill or subagent with all three tools open
+  Coverage            ○ 0 of 2 tested · evals not measured   (not graded)
 
-  ✗ CLAUDE.md:3: @docs/conventions.md: imports docs/conventions.md, which does not exist — the harness loads nothing for it.
-✗ [FIX] reviewer
-    why: Tool "Bassh" matches no known name — the subagent never gets it. Did you mean "Bash"?  [subagent-tool-contract]
-    →    In "reviewer", change the tool "Bassh" to "Bash" — as written it isn't a real tool, so it's dropped and the agent can't use it.`;
+Fix first
+  1. Wiring: Tool "Bassh" matches no known name — the subagent never gets it. Did you mean "Bash"?
+     → In "reviewer", change the tool "Bassh" to "Bash" — as written it isn't a real tool, so it's dropped and the agent can't use it.
+     reviewer
+  2. Safety: no \`disallowed-tools:\` line, so every session tool is inherited
+     → add \`disallowed-tools: WebFetch, WebSearch, Bash\` to close untrusted intake
+     release
+  3. Wiring: 1 instruction import naming a file that is not there (missing, or wrong letter case)
+  +1 more finding — run with --verbose`;
+
+/** A status glyph's colour: charged, failing, clean, or not graded. */
+const GLYPH: Record<string, string> = {
+  "⚠": "t-warn",
+  "✗": "t-bad",
+  "✓": "t-ok",
+  "○": "t-mut",
+};
 
 /** One output line, tinted by what it is. Colour is presentation only. */
 function AuditLine({ line }: { line: string }): ReactNode {
@@ -40,23 +48,21 @@ function AuditLine({ line }: { line: string }): ReactNode {
       </>
     );
   }
-  if (line.includes("└")) return <span className="t-mut">{line}</span>;
-  if (line.trimStart().startsWith("⚠"))
-    return <span className="t-warn">{line}</span>;
-  // A ring finding's fix and its owners sit nine spaces in.
-  if (line.startsWith(" ".repeat(9)))
-    return <span className="t-mut">{line}</span>;
-  if (line.startsWith("Harness health"))
+  // The grade line: a letter, then the score out of 100.
+  if (/^ {2}[A-F] /.test(line))
     return <b className="t-warn font-bold">{line}</b>;
-  if (line.trimStart().startsWith("✗"))
-    return <span className="t-bad">{line}</span>;
-  const glyph = line.match(/^ {2}([●◑])/);
-  if (glyph) {
+  if (line === "Fix first") return <b className="font-bold">{line}</b>;
+  // The arithmetic, a fix's edit, its owners and the "+N more" footer sit deeper.
+  if (line.startsWith(" ".repeat(5)) || line.startsWith("  +"))
+    return <span className="t-mut">{line}</span>;
+  // A ring row: name and number, then one status glyph.
+  const row = /^( {2}\S.*? {2})([⚠✗✓○])(.*)$/u.exec(line);
+  if (row) {
     return (
       <>
-        {"  "}
-        <span className={glyph[1] === "●" ? "t-ok" : "t-warn"}>{glyph[1]}</span>
-        {line.slice(3)}
+        {row[1]}
+        <span className={GLYPH[row[2] ?? ""]}>{row[2]}</span>
+        {row[3]}
       </>
     );
   }

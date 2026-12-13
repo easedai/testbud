@@ -25,16 +25,11 @@ export interface CheckDoc {
   readonly fix: string;
   /** Optional before/after or illustrative snippet. */
   readonly example?: { readonly bad?: string; readonly good?: string };
-  /** The category ring this finding feeds. */
-  readonly category:
-    | "Truthfulness"
-    | "Triggering"
-    | "Structure"
-    | "Safety"
-    /** Deterministic harness coverage — free, every push. */
-    | "Tested"
-    /** Real-model eval coverage — paid, scheduled. Does a skill FIRE? */
-    | "Evaluated";
+  /**
+   * The printed ring this finding feeds, as the terminal and the report name
+   * it: Wiring (Truthfulness, Structure, Triggering) or Safety.
+   */
+  readonly category: "Wiring" | "Safety";
 }
 
 const GH = "https://github.com/zernie/testbud/blob/main/docs/rules";
@@ -76,7 +71,7 @@ export const CHECKS: Record<string, CheckDoc> = {
       bad: "tools: [Read, AskUserQuestion]   # AskUserQuestion isn't a real tool → dropped",
       good: "tools: [Read]",
     },
-    category: "Structure",
+    category: "Wiring",
   },
 
   "mcp-tool-resolves": {
@@ -89,7 +84,7 @@ export const CHECKS: Record<string, CheckDoc> = {
     ],
     why: "The subagent thinks it has an MCP capability that will never load. The task that depends on it quietly fails.",
     fix: "Declare the MCP server in the plugin's `mcpServers` (or `.mcp.json`), or correct the server name in the tool reference. Built-in servers like `ide` are allowed automatically.",
-    category: "Structure",
+    category: "Wiring",
   },
 
   "hook-events": {
@@ -101,7 +96,7 @@ export const CHECKS: Record<string, CheckDoc> = {
     ],
     why: "You wrote a guard — a formatter, a safety gate, a nudge — and it looks installed, but it silently never fires. That's the worst kind of hook bug: false confidence.",
     fix: "Correct the event name. testbud checks each hook's event against the harness's event catalog and suggests the closest real one (close typos only — custom framework events are left alone).",
-    category: "Truthfulness",
+    category: "Wiring",
   },
 
   "hook-script-exists": {
@@ -115,7 +110,7 @@ export const CHECKS: Record<string, CheckDoc> = {
     ],
     why: "The hook appears wired up but does nothing. A safety or formatting hook that silently no-ops is a guard you think you have and don't.",
     fix: "Install dependencies when the runtime is missing, or recompile (`testbud compile`) when the program, its stamp or the line is out of date. testbud knows the files because it wrote the line: a line is compiled only when it is exactly the one compile writes.",
-    category: "Truthfulness",
+    category: "Wiring",
   },
 
   "description-overlap": {
@@ -128,7 +123,7 @@ export const CHECKS: Record<string, CheckDoc> = {
     ],
     why: "A collision means the wrong skill fires on a prompt, or neither fires reliably. It's a precision bug that silently degrades every task both skills touch.",
     fix: "Differentiate the descriptions — make each name the distinct situation it's FOR, not just what it does. The more the trigger conditions diverge in wording, the more reliably the right one fires.",
-    category: "Triggering",
+    category: "Wiring",
   },
 
   "skill-frontmatter": {
@@ -140,7 +135,7 @@ export const CHECKS: Record<string, CheckDoc> = {
     ],
     why: "A vague or accidental trigger surface makes a skill fire unreliably — too rarely (the model doesn't recognize when to use it) or too often (it hijacks unrelated prompts).",
     fix: "Add an explicit `name` and a `description` written as the situation the skill is FOR. This is a recommendation, not a hard error — skills load without it — but an explicit description is the single biggest lever on reliable triggering.",
-    category: "Triggering",
+    category: "Wiring",
   },
 
   "subagent-frontmatter": {
@@ -152,7 +147,7 @@ export const CHECKS: Record<string, CheckDoc> = {
     ],
     why: "A subagent that won't register can never be dispatched — the whole agent is dead weight. A silently-wrong model means it runs on a model you didn't choose.",
     fix: "Add the required `name` + `description`; fix any misspelled `model`/`color` value. `claude plugin validate` warns about a missing description too; a typo'd `model:` passes it clean \u2014 measured against Claude Code 2.1.263.",
-    category: "Structure",
+    category: "Wiring",
   },
 };
 

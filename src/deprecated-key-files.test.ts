@@ -136,7 +136,7 @@ test("audit: every spec still using keyFiles, with its size and the fix — neve
   put("node_modules/dep/CLAUDE.md.spec.ts", stray);
   put("vendor/CLAUDE.md.spec.ts", stray);
 
-  const text = run(["audit"]);
+  const text = run(["audit", "--verbose"]);
   expect(text.code).toBe(0);
   expect(text.out).toContain("Deprecated `keyFiles` (2):");
   expect(text.out).toContain(
