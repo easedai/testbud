@@ -145,6 +145,22 @@ function refuseBadIndentation(block: string, line: number): never {
   throw new (yaml().YAMLException)(reason, { ...mark, snippet: "" });
 }
 
+/**
+ * js-yaml's reason, with the frontmatter line when the error carries one.
+ * Its types promise a `mark`, but a multi-document error ("expected a single
+ * document in the stream") carries none (#1187), so the mark is parsed here.
+ */
+function refusalReason(reason: string, error: object): string {
+  const mark: unknown = Reflect.get(error, "mark");
+  const line: unknown =
+    typeof mark === "object" && mark !== null
+      ? Reflect.get(mark, "line")
+      : undefined;
+  return typeof line === "number"
+    ? `${reason} (line ${String(line + 1)} of the frontmatter)`
+    : reason;
+}
+
 /** Parse `block` with js-yaml, never throwing on bad YAML; `json` lets a later duplicate key win. */
 export function parseYamlBlock(block: string, json = false): YamlBlock {
   try {
@@ -156,8 +172,7 @@ export function parseYamlBlock(block: string, json = false): YamlBlock {
       : { kind: "not-a-mapping" };
   } catch (e) {
     if (!(e instanceof yaml().YAMLException)) throw e;
-    const at = `line ${String(e.mark.line + 1)} of the frontmatter`;
-    return { kind: "rejected", reason: `${e.reason} (${at})` };
+    return { kind: "rejected", reason: refusalReason(e.reason, e) };
   }
 }
 

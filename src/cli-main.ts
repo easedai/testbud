@@ -1937,6 +1937,36 @@ function lintKindResolver(
   return (path, content) => kindOf(rel(path), content);
 }
 
+/**
+ * Whether `lint` may ask an instruction file for a spec: only when `init` would
+ * adopt it (#907). `gatherInstructionFiles` is the ONE walk `init` and `audit`
+ * read; it skips fixture folders (`isFixturePath`) and collapses a byte-identical
+ * CLAUDE.md⇄AGENTS.md copy. Lint walked its own list, so it demanded a spec for
+ * a file `init` had just told the user not to spec, and the CI workflow `init`
+ * writes failed on its first push. A symlink keeps lint's own answer: the
+ * mirror story for it already agrees (its target is the file adopted).
+ */
+function instructionSpecOwed(
+  root: string,
+  excludes: Readonly<ExcludeSet>,
+): (path: string) => boolean {
+  const gathered = new Set(
+    gatherInstructionFiles(
+      root,
+      defaultAdapter.layout.instructionFile,
+      excludes,
+    ).map((f) => f.path),
+  );
+  return (path) => {
+    const abs = resolve(root, path);
+    return (
+      gathered.has(relative(root, abs)) ||
+      !existsSync(abs) ||
+      lstatSync(abs).isSymbolicLink()
+    );
+  };
+}
+
 /** Validate each file's spec presence; returns the number of error lines printed. */
 function validateSpecs(
   root: string,
@@ -1947,7 +1977,15 @@ function validateSpecs(
   const rules = ruleResolver(config.rules, config.overrides);
   const specRuleAt = (path: string) =>
     rules.severityAt("require-instructions-spec", path);
-  const kindOf = lintKindResolver(root, config, (p) => specRuleAt(p) !== false);
+  // The user's `exclude` is left out: lint's discovery already applied it, so an
+  // excluded file reaches here only when named, and a named file owes its spec.
+  const owesSpec = instructionSpecOwed(root, excludeSet(root, []));
+  // A redirect may move its obligation only to a file that still owes a spec.
+  const kindOf = lintKindResolver(
+    root,
+    config,
+    (p) => specRuleAt(p) !== false && owesSpec(p),
+  );
   let errors = 0;
   for (const filePath of filePaths) {
     const fullPath = resolve(root, filePath);
@@ -1988,7 +2026,9 @@ function validateSpecs(
       // rest as configured — validate reads only these two per file.
       rules: {
         ...rulesConfig,
-        "require-instructions-spec": specRuleAt(filePath),
+        "require-instructions-spec": owesSpec(filePath)
+          ? specRuleAt(filePath)
+          : false,
         "require-skill-spec": rules.severityAt("require-skill-spec", filePath),
       },
     });
@@ -6878,6 +6918,54 @@ async function initHarnesses(
   return stopRun(EXIT.cannotRun);
 }
 
+/** Whether a harness list came from the user (a flag, an answer, a config
+ * they wrote) rather than from the repo's own files. */
+function isPinnedBasis(basis: string): boolean {
+  return ["--harness=", "your answer", TESTBUDRC].includes(basis);
+}
+
+/**
+ * The harnesses `init` declares, plus the one that reads a byte-identical copy
+ * of the instruction file (#907). `compile` keeps such a copy in sync only for a
+ * declared harness (`writeInstructionMirrors`), and `init` tells the user the
+ * copy is a mirror that needs no spec; without the declaration the first
+ * compile leaves the copy stale and `lint` then asks it for a spec. Only a list
+ * read off the repo's files grows: a flag, an answer or a config the user wrote
+ * stays as given, and a sync tool owns the copy instead.
+ */
+function withMirrorHarness(
+  cwd: string,
+  chosen: Readonly<{ harnesses: string[]; basis: string }>,
+): { readonly harnesses: string[]; readonly basis: string } {
+  const extra = isPinnedBasis(chosen.basis)
+    ? []
+    : undeclaredCopyReaders(cwd, chosen.harnesses);
+  if (extra.length === 0) return chosen;
+  console.log(
+    `Note: ${extra.map((a) => a.layout.instructionFile).join(", ")} is a ` +
+      `byte-identical copy; also declaring ${extra.map((a) => a.name).join(", ")} ` +
+      `so \`compile\` keeps it in sync.`,
+  );
+  const added = extra.map((a) => shortHarness(a.name));
+  return { harnesses: [...chosen.harnesses, ...added], basis: chosen.basis };
+}
+
+/** The harnesses that read a byte-identical copy of the instruction file and
+ * are not declared yet; none when a sync tool owns the copy. */
+function undeclaredCopyReaders(
+  cwd: string,
+  harnesses: readonly string[],
+): readonly (typeof ADAPTERS)[number][] {
+  const mirror = detectInstructionMirror(cwd);
+  if (mirror?.kind !== "identical-content" || detectSyncTools(cwd).length > 0)
+    return [];
+  const declared = new Set(harnesses.map((h) => getAdapter(h)?.name));
+  return ADAPTERS.filter(
+    (a) =>
+      mirror.files.includes(a.layout.instructionFile) && !declared.has(a.name),
+  );
+}
+
 /** Print the project-detection summary line(s). */
 function printDetection(
   detected: DetectedProject,
@@ -6993,7 +7081,7 @@ async function setup(args: string[]): Promise<void> {
   const detected = detectProject();
   // Refuses (exit 2) before anything is written when it may not choose (#1025).
   const chosen = await initHarnesses(parsed, prompted);
-  const { harnesses } = chosen;
+  const { harnesses } = withMirrorHarness(process.cwd(), chosen);
   printDetection(detected, harnesses, chosen.basis);
 
   // Files actually written, accumulated for an honest commit hint.
