@@ -22,6 +22,7 @@ import {
 } from "./audit-report.js";
 import type { CategoryScore } from "./audit-score.js";
 import { groupLine } from "./core/finding-groups.js";
+import { PRINTED_RINGS } from "./score-core.js";
 import type { Recommendation } from "./optimize.js";
 import { scanPlugin } from "./scan.js";
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -133,12 +134,15 @@ sharedSuite("ring badges", (adapter) => {
     const md = renderAuditPrSummary(headReport(adapter), { kind: "none" });
     const url = (key: string): string =>
       new RegExp(`!\\[${key}[^\\]]*\\]\\(([^)]+)\\)`).exec(md)?.[1] ?? "";
-    // Structure 70 is a C, Truthfulness 100 an A: different bands, different colours.
-    expect(url("Structure").endsWith("-yellow")).toBe(true);
-    expect(url("Truthfulness").endsWith("-brightgreen")).toBe(true);
-    expect(url("Tested").endsWith("-lightgrey")).toBe(true);
-    // A dash in the value would end the badge's label segment early.
-    expect(url("Tested")).not.toMatch(/\(advisory\)/);
+    // Guards: a printed ring coloured by anything but its own summed number.
+    // Wiring sums Truthfulness 100, Triggering 90 and Structure 70: 100 − 40 = 60, a D.
+    expect(url("Wiring").endsWith("-orange")).toBe(true);
+    // Safety 82 is a B: a different band, a different colour.
+    expect(url("Safety").endsWith("-green")).toBe(true);
+    // Guards: an ungraded ring taking a band colour.
+    expect(url("Coverage").endsWith("-lightgrey")).toBe(true);
+    // A raw parenthesis in the URL would end the markdown link early.
+    expect(url("Coverage")).not.toMatch(/\(not graded\)/);
   });
 });
 
@@ -154,16 +158,16 @@ sharedSuite("renderAuditPrSummary", (adapter) => {
     expect(md).toContain("74");
   });
 
-  it("lists the four graded rings, and marks the two advisory ones", () => {
+  it("lists the graded rings as a person reads them, and marks Coverage as not graded", () => {
     const md = renderAuditPrSummary(headReport(adapter), { kind: "none" });
-    for (const key of ["Truthfulness", "Triggering", "Structure", "Safety"]) {
-      expect(lineFor(md, key)).not.toBe("");
-      expect(lineFor(md, key)).not.toContain("advisory");
+    // Guards: the comment naming rings other than the terminal does (R2).
+    for (const p of PRINTED_RINGS.filter((r) => !r.advisory)) {
+      expect(lineFor(md, p.label)).not.toBe("");
+      expect(lineFor(md, p.label)).not.toContain("not graded");
     }
-    expect(lineFor(md, "Tested")).toContain("advisory");
-    expect(lineFor(md, "Evaluated")).toContain("advisory");
+    expect(lineFor(md, "Coverage")).toContain("not graded");
     // A ring this run never measured is not printed as a number.
-    expect(lineFor(md, "Evaluated")).toContain("not measured");
+    expect(lineFor(md, "Coverage")).toContain("not measured");
   });
 
   it("shows the three fixes worth the most points, best first", () => {
@@ -205,8 +209,10 @@ sharedSuite("renderAuditPrSummary — the PR base", (adapter) => {
   it("with a base, shows each ring's change and the overall change", () => {
     const md = renderAuditPrSummary(headReport(adapter), BASE);
     expect(lineFor(md, "Safety")).toContain("90 → 82 ▼");
-    expect(lineFor(md, "Structure")).toContain("60 → 70 ▲");
-    expect(lineFor(md, "Truthfulness")).not.toMatch(/[▲▼]/);
+    // Guards: a printed ring's base read from one ring instead of the sum of
+    // its rings (base Wiring 100 − 0 − 10 − 40 = 50, head 60).
+    expect(lineFor(md, "Wiring")).toContain("50 → 60 ▲");
+    expect(lineFor(md, "Coverage")).not.toMatch(/[▲▼]/);
     expect(md).toContain("85 → 74 ▼");
     expect(md).toContain("B → C");
   });
@@ -387,7 +393,7 @@ sharedSuite(
         { kind: "none" },
       );
       const lines = md.split("\n");
-      const title = lines.find((l) => l.includes("**Structure**")) ?? "";
+      const title = lines.find((l) => l.includes("**Wiring**")) ?? "";
       expect(title).toContain("first");
       expect(lines.filter((l) => l.includes("second"))).toHaveLength(1);
       expect(title).not.toContain("second");
