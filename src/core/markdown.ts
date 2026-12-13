@@ -34,9 +34,8 @@ const require = createRequire(import.meta.url); /**
  * both correct and what the eager version did.
  */
 type MarkdownItCtor = typeof import("markdown-it").default;
-type MarkdownItParser = InstanceType<MarkdownItCtor>;
-const MarkdownIt = (): MarkdownItCtor =>
-  require("markdown-it") as MarkdownItCtor;
+type MarkdownItParser = Readonly<InstanceType<MarkdownItCtor>>;
+const MarkdownIt = () => require("markdown-it") as MarkdownItCtor;
 
 // One reusable parser; parse() is stateless across calls.
 let mdCached: MarkdownItParser | null = null;
