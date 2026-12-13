@@ -1937,6 +1937,36 @@ function lintKindResolver(
   return (path, content) => kindOf(rel(path), content);
 }
 
+/**
+ * Whether `lint` may ask an instruction file for a spec: only when `init` would
+ * adopt it (#907). `gatherInstructionFiles` is the ONE walk `init` and `audit`
+ * read; it skips fixture folders (`isFixturePath`) and collapses a byte-identical
+ * CLAUDE.md⇄AGENTS.md copy. Lint walked its own list, so it demanded a spec for
+ * a file `init` had just told the user not to spec, and the CI workflow `init`
+ * writes failed on its first push. A symlink keeps lint's own answer: the
+ * mirror story for it already agrees (its target is the file adopted).
+ */
+function instructionSpecOwed(
+  root: string,
+  excludes: ExcludeSet,
+): (path: string) => boolean {
+  const gathered = new Set(
+    gatherInstructionFiles(
+      root,
+      defaultAdapter.layout.instructionFile,
+      excludes,
+    ).map((f) => f.path),
+  );
+  return (path) => {
+    const abs = resolve(root, path);
+    return (
+      gathered.has(relative(root, abs)) ||
+      !existsSync(abs) ||
+      lstatSync(abs).isSymbolicLink()
+    );
+  };
+}
+
 /** Validate each file's spec presence; returns the number of error lines printed. */
 function validateSpecs(
   root: string,
@@ -1948,6 +1978,7 @@ function validateSpecs(
   const specRuleAt = (path: string) =>
     rules.severityAt("require-instructions-spec", path);
   const kindOf = lintKindResolver(root, config, (p) => specRuleAt(p) !== false);
+  const owesSpec = instructionSpecOwed(root, excludeSet(root, config.exclude));
   let errors = 0;
   for (const filePath of filePaths) {
     const fullPath = resolve(root, filePath);
@@ -1988,7 +2019,9 @@ function validateSpecs(
       // rest as configured — validate reads only these two per file.
       rules: {
         ...rulesConfig,
-        "require-instructions-spec": specRuleAt(filePath),
+        "require-instructions-spec": owesSpec(filePath)
+          ? specRuleAt(filePath)
+          : false,
         "require-skill-spec": rules.severityAt("require-skill-spec", filePath),
       },
     });
@@ -6878,6 +6911,40 @@ async function initHarnesses(
   return stopRun(EXIT.cannotRun);
 }
 
+/**
+ * The harnesses `init` declares, plus the one that reads a byte-identical copy
+ * of the instruction file (#907). `compile` keeps such a copy in sync only for a
+ * declared harness (`writeInstructionMirrors`), and `init` tells the user the
+ * copy is a mirror that needs no spec; without the declaration the first
+ * compile leaves the copy stale and `lint` then asks it for a spec. A sync tool
+ * owns the copy instead, and an explicit `--harness=` stays as typed.
+ */
+function withMirrorHarness(
+  cwd: string,
+  harnesses: readonly string[],
+  basis: string,
+): string[] {
+  const mirror = detectInstructionMirror(cwd);
+  if (
+    basis === "--harness=" ||
+    mirror?.kind !== "identical-content" ||
+    detectSyncTools(cwd).length > 0
+  )
+    return [...harnesses];
+  const declared = new Set(harnesses.map((h) => getAdapter(h)?.name));
+  const extra = ADAPTERS.filter(
+    (a) =>
+      mirror.files.includes(a.layout.instructionFile) && !declared.has(a.name),
+  );
+  if (extra.length === 0) return [...harnesses];
+  console.log(
+    `Note: ${mirror.files.join(" and ")} are byte-identical copies; also ` +
+      `declaring ${extra.map((a) => a.name).join(", ")} so \`compile\` keeps ` +
+      `the copy in sync.`,
+  );
+  return [...harnesses, ...extra.map((a) => shortHarness(a.name))];
+}
+
 /** Print the project-detection summary line(s). */
 function printDetection(
   detected: DetectedProject,
@@ -6993,7 +7060,11 @@ async function setup(args: string[]): Promise<void> {
   const detected = detectProject();
   // Refuses (exit 2) before anything is written when it may not choose (#1025).
   const chosen = await initHarnesses(parsed, prompted);
-  const { harnesses } = chosen;
+  const harnesses = withMirrorHarness(
+    process.cwd(),
+    chosen.harnesses,
+    chosen.basis,
+  );
   printDetection(detected, harnesses, chosen.basis);
 
   // Files actually written, accumulated for an honest commit hint.

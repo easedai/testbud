@@ -415,3 +415,48 @@ test("#765: `lint <file>` judges a pointer by the whole repo, as plain `lint` do
     assert.deepEqual(lintSpecFindings(s), ["AGENTS.md"]);
   });
 });
+
+/** Run the built CLI in the scratch repo, as a user would, with no `--harness=`. */
+function run(s: Scratch, args: readonly string[]): string {
+  return execFileSync(process.execPath, [CLI, ...args], {
+    cwd: s.root,
+    encoding: "utf-8",
+    stdio: ["pipe", "pipe", "pipe"],
+    timeout: 120000,
+    env: { ...process.env, HOME: s.home, PATH: s.bin, CI: "1" },
+  });
+}
+
+test("#907: a byte-identical AGENTS.md copy — lint agrees with init before and after the first compile", () => {
+  withScratch((s) => {
+    mkdirSync(join(s.root, ".git"));
+    const text = "# Project\n\nRun tests with npm test.\n";
+    writeFileSync(join(s.root, "CLAUDE.md"), text);
+    writeFileSync(join(s.root, "AGENTS.md"), text);
+    const out = run(s, ["init", "--no-install", "--no-plugin"]);
+    // Guards: init specs the copy once, as its mirror note says.
+    assert.deepEqual(specsUnder(s.root), ["CLAUDE.md.spec.ts"], out);
+    // Guards: the CI workflow init writes is green on its first push.
+    assert.deepEqual(lintSpecFindings(s), []);
+    run(s, ["compile"]);
+    // Guards: compile keeps the copy byte-identical, so it still owes no spec.
+    assert.equal(read(s.root, "AGENTS.md"), read(s.root, "CLAUDE.md"));
+    assert.deepEqual(lintSpecFindings(s), []);
+  });
+});
+
+test("#907: a hand-written CLAUDE.md in a fixture folder — init skips it and lint does not ask it for a spec", () => {
+  withScratch((s) => {
+    mkdirSync(join(s.root, ".git"));
+    writeFileSync(join(s.root, "CLAUDE.md"), "# Root\n\nRun tests.\n");
+    mkdirSync(join(s.root, "examples", "web"), { recursive: true });
+    writeFileSync(
+      join(s.root, "examples", "web", "CLAUDE.md"),
+      "# Web\n\nUse pnpm.\n",
+    );
+    init(s, ["--no-plugin"]);
+    // Guards: one walk — the file init does not adopt is not demanded by lint.
+    assert.deepEqual(specsUnder(s.root), ["CLAUDE.md.spec.ts"]);
+    assert.deepEqual(lintSpecFindings(s), []);
+  });
+});

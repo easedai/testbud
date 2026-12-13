@@ -15,6 +15,7 @@ import {
   frontmatterList,
   loadFrontmatter,
   loadedFields,
+  parseYamlBlock,
   yaml,
   type FrontmatterLeniency,
   type FrontmatterLoadRules,
@@ -355,4 +356,16 @@ test("loadedFields: a dropped block still salvages for diagnostics", () => {
   // Guards: a dropped block is marked malformed, so a score asks the verdict and a diagnostic reads the salvage.
   assert.equal(fields.malformed, true);
   assert.deepEqual(frontmatterList(fields, "tools"), ["Read"]);
+});
+
+test("a multi-document block is rejected with js-yaml's reason, never a crash (#1187)", () => {
+  // Guards: js-yaml throws this error with no `mark`; reading its line crashed audit and lint.
+  const r = parseYamlBlock("name: a\n...\nb: 1");
+  assert.equal(r.kind, "rejected");
+  assert.match(r.kind === "rejected" ? r.reason : "", /single document/);
+  // Guards: the file-level reader reports it malformed instead of throwing.
+  assert.equal(
+    readFrontmatter("---\nname: a\n...\nb: 1\n---\n").malformed,
+    true,
+  );
 });
