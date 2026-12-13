@@ -1,9 +1,12 @@
 /**
  * The first screen of a plain `audit` (`src/audit-first-screen.ts`): what is
- * held here is that it leaves nothing behind silently. Every alert the scan
- * raised (a loader warning, an over-budget instruction file) is a line of it
- * (R4), and the footer counts the fixes it does not show and names where they
- * are (R5). Which fixes it picks is `audit-fix-first.test.ts`.
+ * held here is that it leaves nothing behind silently and speaks plainly. A
+ * severe alert (an over-budget instruction file) is a line of it, every other
+ * alert is counted on one line naming `--verbose` (R4), the footer counts the
+ * fixes it does not show and names where they are (R5), a fix carries no ring
+ * or "Note" prefix, and the grade's arithmetic is left to `--verbose`. Which
+ * fixes it picks is `audit-fix-first.test.ts`; their words are
+ * `audit-fix-brief.test.ts`.
  */
 import { expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -12,23 +15,27 @@ import { tmpdir } from "node:os";
 import { formatFirstScreen } from "./audit-first-screen.js";
 import { fixFirst, fixSlots } from "./audit-fix-first.js";
 import { buildAuditReport } from "./audit-report.js";
-import { auditScore } from "./audit-score.js";
+import {
+  auditScore,
+  formatAuditScore,
+  gradeDerivation,
+} from "./audit-score.js";
 import { applyRules, gradedView } from "./core/apply-rules.js";
 import { defaultSeverities } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
-import { auditAlerts, scanPlugin } from "./scan.js";
+import { auditAlertList, scanPlugin, type AuditAlert } from "./scan.js";
 import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 /**
- * R4: an alert is never left to `--verbose`. A real scan of a directory whose
+ * R4: an alert never vanishes silently. A real scan of a directory whose
  * instruction file is over the harness's budget and which declares an MCP
  * config (a loader warning on every harness).
  */
 sharedSuite("the first screen keeps every alert", (adapter) => {
-  it("a loader warning and an over-budget instruction file both print", () => {
+  it("an over-budget instruction file prints, a loader warning is counted", () => {
     const { layout, dialect } = adapter;
     const dir = mkdtempSync(join(tmpdir(), "testbud-first-screen-"));
     try {
@@ -52,21 +59,100 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
           testbudVersion: "0.0.0-test",
         }),
         scan: gradedView(scan),
-        alerts: auditAlerts(scan),
+        alerts: auditAlertList(scan),
         fullReport: null,
       });
       // The fixture is what it claims: a warning and a budget overrun.
       expect(scan.warnings.length).toBeGreaterThan(0);
       const over = scan.instructionWeight?.overBy ?? 0;
       expect(over).toBeGreaterThan(0);
-      // Guards: a loader warning only `--verbose` prints (R4).
-      for (const w of scan.warnings) expect(out).toContain(w);
+      // Guards: a loader warning dropped from the first screen without a count (R4).
+      const counted = auditAlertList(scan).filter((a) => a.shown === "counted");
+      expect(counted.length).toBeGreaterThanOrEqual(scan.warnings.length);
+      expect(pointerOf(out)).toContain(String(counted.length));
       // Guards: the over-budget figure only `--verbose` prints (R4).
       expect(out).toContain(over.toLocaleString("en-US"));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+/** The one line that counts the alerts left to `--verbose`, if any. */
+const pointerOf = (out: string): string | undefined =>
+  out.split("\n").find((l) => l.includes("--verbose") && l.includes("ℹ"));
+
+/** A first screen over a report with these graded findings. */
+function screenOf(
+  r: ReturnType<typeof reportWith>,
+  alerts: readonly AuditAlert[] = [],
+): string {
+  return formatFirstScreen({
+    name: "repo",
+    report: {
+      score: auditScore(r),
+      inventory: {
+        skills: 3,
+        agents: 0,
+        hooks: 2,
+        commands: 0,
+        mcp: false,
+        untested: 0,
+      },
+    },
+    scan: r,
+    alerts,
+    fullReport: null,
+  });
+}
+
+it("alerts: a severe one keeps its line, the rest are one counted pointer", () => {
+  const r = reportWith([]);
+  const alerts: readonly AuditAlert[] = [
+    { line: "⚠ severe thing", shown: "own-line" },
+    { line: "⚠ loader note one", shown: "counted" },
+    { line: "ℹ loader note two", shown: "counted" },
+  ];
+  const out = screenOf(r, alerts);
+  // Guards: a severe alert folded away (R4).
+  expect(out).toContain("⚠ severe thing");
+  // Guards: a minor alert printed in full, spending the first screen.
+  expect(out).not.toContain("loader note one");
+  // Guards: minor alerts vanishing with no pointer to where they are (R4).
+  expect(pointerOf(out)).toContain("2 notes");
+  // Guards: a pointer printed when nothing was folded away.
+  expect(pointerOf(screenOf(r, alerts.slice(0, 1)))).toBeUndefined();
+});
+
+it("speaks plainly: no ring or Note prefix, counts by kind, zero counts left out", () => {
+  const r = reportWith([
+    FINDINGS["trifecta-unit"](2),
+    FINDINGS["trifecta-session"](1),
+    FINDINGS["dead-tool"](1),
+  ]);
+  const out = screenOf(r);
+  const items = out.split("\n").filter((l) => /^ {2}\d+\. /.test(l));
+  expect(items.length).toBeGreaterThan(0);
+  // Guards: the "Safety:" / "Note:" prefix jargon on a fix.
+  for (const l of items)
+    expect(l).not.toMatch(/^ {2}\d+\. (Wiring|Safety|Note):/);
+  // Guards: "units" instead of the kind the finding is about.
+  for (const l of items) expect(l).not.toMatch(/\bunits?\b/);
+  expect(out).toContain("2 skills can leak secrets");
+  // Guards: the Safety row counting "units" rather than skills.
+  expect(out).toContain("2 of 3 skills can read data");
+  // Guards: a zero count in the inventory line.
+  expect(out).not.toMatch(/\b0 (agents|commands)\b/);
+});
+
+it("the grade's arithmetic is in --verbose, not on the first screen", () => {
+  const r = reportWith([FINDINGS["trifecta-unit"](2)]);
+  const derivation = gradeDerivation(auditScore(r));
+  expect(derivation).not.toBeNull();
+  // Guards: the derivation line back on the first screen.
+  expect(screenOf(r)).not.toContain(derivation ?? "");
+  // Guards: the derivation lost from the full report too.
+  expect(formatAuditScore(auditScore(r))).toContain(derivation ?? "");
 });
 
 it("the footer counts the fixes left out and names where they are", () => {

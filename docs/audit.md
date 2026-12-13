@@ -21,40 +21,51 @@ opens it in your browser.
 A plain `audit` prints a short first screen:
 
 ```
-testbud audit · my-repo
-  D  64/100   1 skill · 1 agent · 0 hooks · 0 commands
-     = 100 − 26 Wiring − 10 Safety
+testbud audit · my-repo                                D  64/100
+  2 skills · 1 agent
+────────────────────────────────────────────────────────────────
 
-  Wiring          74  ⚠ 1 skill with no usable description (can't trigger) (+2 more issues)
-  Safety          90  ⚠ 1 skill or subagent with all three tools open
-  Coverage            ○ 0 of 2 tested · evals not measured   (not graded)
+  Wiring      74  ⚠ 1 skill with no usable description (can't trigger)
+  Safety      90  ⚠ 2 skills inherit every tool, so they can leak data
+  Coverage     –  ○ 0 of 3 tested · evals not measured   not graded
+
+  ℹ 1 note, not graded · run with --verbose
 
 Fix first
-  1. Wiring: Tool "Bassh" matches no known name — the subagent never gets it. Did you mean "Bash"?
-     → In "reviewer", change the tool "Bassh" to "Bash" — as written it isn't a real tool, so it's dropped and the agent can't use it.
-     reviewer
-  2. Safety: no `disallowed-tools:` line, so every session tool is inherited
-     → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake
-     release
-  3. Wiring: 1 instruction import naming a file that is not there (missing, or wrong letter case)
-  +1 more finding — .testbud/report/testbud-report.html or --verbose
+  1. reviewer asks for "Bassh", which is not a real tool
+     → use "Bash"
+
+  2. 2 skills inherit every tool because they have no `disallowed-tools:` line
+     → add `disallowed-tools: WebFetch, WebSearch, Bash`
+       release, x
+
+  3. 1 instruction import naming a file that is not there (missing, or wrong letter case)
+
+  +1 more · full report: .testbud/report/testbud-report.html · or run with --verbose
+
+ℹ Executing checks run only interactively · for automation: https://github.com/zernie/testbud/blob/main/docs/harness-testing.md
 ```
 
-- **The grade** and what was read, then the arithmetic behind the grade.
+- **The title with the grade** at its right, then what was read (zero counts
+  are left out).
 - **One row per printed ring** with one status phrase: Wiring, Safety, and
   Coverage, which is not graded and is drawn muted (`○`).
-- **Every alert**: a file the harness will not load, an instruction file over its
-  size budget, findings of rule groups that are not graded. An alert is never
-  left for `--verbose`.
-- **Fix first**: the three fixes to make first. A fix that caps the grade comes
-  first, then each charged finding by its cost; no kind of finding takes a second
-  place before every kind has one. The footer counts the rest and says where
-  they are.
-- Where the full report is, the share link, and how to run the checks that
-  execute.
+- **The alerts**: a severe one keeps a line of its own (nothing was read, an
+  instruction file over its size budget, frontmatter the harness drops, the
+  findings of a rule group you turned on). The rest, such as loader warnings,
+  share one line that counts them and points at `--verbose`. No alert vanishes
+  without a count.
+- **Fix first**: the three fixes to make first, each said plainly: who it is
+  about (a count of agents or skills), why it matters, and the edit. A fix that
+  caps the grade comes first, then each charged finding by its cost. No kind of
+  finding takes a second place before every kind has one. The footer counts the
+  rest and names the full report.
+- A one-line hint when the checks that execute were skipped, and the share
+  link.
 
 `--verbose` prints the full text report instead: every finding of every ring,
-the inventory, the effect surface and the full fix list. `--json` and
+the grade's arithmetic, the inventory, the effect surface, the full fix list,
+this machine's sandbox, and the full note on the skipped checks. `--json` and
 `--format=md` are unchanged by it.
 
 ## When to run it
@@ -132,7 +143,7 @@ Averaging would let one broken ring hide behind three clean ones. Summing does
 not. The rings are the breakdown of where the points went: each graded ring is
 100 minus what its own findings cost, so the points the four rings lost always
 add up to the points the grade lost, and so do Wiring and Safety, since
-Wiring's cost is the sum of its rings' costs. The line under the grade shows that sum:
+Wiring's cost is the sum of its rings' costs. `--verbose` shows that sum under the grade:
 
 ```
 Harness health: C (72/100)
@@ -170,8 +181,8 @@ Three rules sit on top of the sum:
   inside `.claude-plugin/` means something will silently not run. One such
   finding among many clean surfaces would otherwise still score an A, so the
   score cannot go above 89 while it stands. The ring holding it keeps its own
-  number (so the rings still add up) and shows `◑`; when the cap binds, the line
-  under the grade says so: `= 100 − 8 Wiring = 92, capped at 89 (a dead
+  number (so the rings still add up) and shows `◑`; when the cap binds, the
+  `--verbose` line under the grade says so: `= 100 − 8 Wiring = 92, capped at 89 (a dead
 surface in Wiring)`. Folders no harness reads never cap: a sync tool's
   source folder is read by nothing on purpose. They cost points only when the
   repo has nothing a harness does read; beside a surface one reads they are

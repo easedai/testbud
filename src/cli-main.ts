@@ -189,7 +189,7 @@ import {
 import {
   scanPlugin,
   formatScanReport,
-  auditAlerts,
+  auditAlertList,
   handWrittenHookMessage,
   hookScriptMissingMessage,
   staleHookMessage,
@@ -231,6 +231,8 @@ import { unresolvedDeclaredRoots } from "./core/surface-discovery.js";
 import {
   decideExecute,
   formatExecuteSkip,
+  formatExecuteSkipHint,
+  type ExecuteSkipReason,
   staleMeasureWarning,
   type ExecuteDecision,
 } from "./scan-trigger-suggest.js";
@@ -11656,11 +11658,12 @@ function openBestEffort(file: string): void {
     .catch(() => undefined);
 }
 
-/** The line naming the HTML report: the full report's line, or the first screen's. */
-function wroteHtmlLine(path: string, verbose: boolean): string {
-  return verbose
-    ? `\n✓ Wrote ${path} — open it for the full report`
-    : `\nFull report: ${path}`;
+/**
+ * Print the line naming the HTML report, under `--verbose` only. The first
+ * screen prints none: its footer already names the file (`fullReportPath`).
+ */
+function announceHtml(path: string, verbose: boolean): void {
+  if (verbose) console.log(`\n✓ Wrote ${path} — open it for the full report`);
 }
 
 /**
@@ -11678,7 +11681,7 @@ function writeAuditHtml(
   try {
     mkdirSync(outDir, { recursive: true });
     writeFileSync(htmlPath, renderAuditHtml(report));
-    console.log(wroteHtmlLine(shownPath(htmlPath), how.verbose));
+    announceHtml(shownPath(htmlPath), how.verbose);
     // Great DX: pop the report open in the browser for a human at a TTY (the
     // `lighthouse --view` behaviour). `--no-open` suppresses it; an agent / CI
     // run (no TTY) never spawns a browser.
@@ -11905,21 +11908,33 @@ async function resolveExecution(
   decision: ExecuteDecision,
   json: boolean,
   access: ModelAccess,
-): Promise<{ execute: boolean; note: string | null }> {
-  if (decision.kind === "skip")
-    return {
-      execute: false,
-      note: json ? null : formatExecuteSkip(decision.reason),
-    };
+): Promise<{ execute: boolean; note: string | null; hint: string | null }> {
+  if (decision.kind === "skip") return skipped(decision.reason, json);
   // ask — prompt on this run; only a no is remembered (a remembered yes would
   // run the next audit with nobody asked).
   const answer = await askOnce(buildExecuteDisclosure(s, access));
   const yes = /^y(es)?$/i.test(answer); // default NO (executes your hooks / servers)
-  if (yes) return { execute: true, note: null };
+  if (yes) return { execute: true, note: null, hint: null };
   rememberAuditDecline();
+  const note =
+    "  Skipped (remembered — delete `audit.measure` from .testbudrc.json to be asked again).";
+  return { execute: false, note, hint: note };
+}
+
+/** A skipped run's notes: the full one for `--verbose`, the one-line hint for the first screen; none for JSON. */
+function skipped(
+  reason: ExecuteSkipReason,
+  json: boolean,
+): {
+  readonly execute: false;
+  readonly note: string | null;
+  readonly hint: string | null;
+} {
+  if (json) return { execute: false, note: null, hint: null };
   return {
     execute: false,
-    note: "  Skipped (remembered — delete `audit.measure` from .testbudrc.json to be asked again).",
+    note: formatExecuteSkip(reason),
+    hint: formatExecuteSkipHint(reason),
   };
 }
 
@@ -13040,7 +13055,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
                 name: basename(root),
                 report: readReport,
                 scan: gradedView(report),
-                alerts: auditAlerts(report),
+                alerts: auditAlertList(report),
                 fullReport: fullReport === null ? null : shownPath(fullReport),
               },
               paint,
@@ -13086,12 +13101,11 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // that isn't shipped, so it lives in the testbud testing API.)
         // `surfaces` + `execDecision` were resolved above (the ring needed them);
         // this only turns an `ask` into a prompt and remembers a no.
-        const { execute, note: execNote } = await resolveExecution(
-          surfaces,
-          execDecision,
-          quiet,
-          modelAccess,
-        );
+        const {
+          execute,
+          note: execNote,
+          hint: execHint,
+        } = await resolveExecution(surfaces, execDecision, quiet, modelAccess);
         // Consent is settled: route the prose rules; the live catalog loads only
         // when THIS run executes. Feeds the JSON report, artifacts, the rule map.
         // The rule map is an experimental, unscored preview, so it rides the
@@ -13127,7 +13141,9 @@ async function runVerb(argv: readonly string[]): Promise<void> {
           return host === undefined ? routed : withAuditHost(routed, host);
         };
         const auditReport = assemble(false);
-        if (host !== undefined && !quiet)
+        // The machine's sandbox is not the repo's: the full report says it,
+        // the first screen leaves it out (the JSON carries it either way).
+        if (host !== undefined && !quiet && verbose)
           console.log("\n" + formatHostSandboxLine(host.sandbox));
         if (json) {
           console.log(JSON.stringify(auditReport, null, 2));
@@ -13270,7 +13286,9 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // Codex is not a follow-up, so there is nothing to defer.
         // The loud read-vs-run nudge for a headless / remembered-no skip — printed
         // AFTER the report so the deterministic read leads.
-        if (execNote) console.log(execNote);
+        // The first screen keeps it to one short line (`formatExecuteSkipHint`).
+        const skipNote = verbose ? execNote : execHint;
+        if (skipNote) console.log(skipNote);
         // The final report folds in the adoptability preview (when the model-gated
         // tier ran) so the written HTML/JSON carry it; a deterministic read omits it.
         const writtenReport = firingMeasured ? assemble(true) : auditReport;

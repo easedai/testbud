@@ -87,6 +87,8 @@ const agentWith =
           tool: `T${String(i)}`,
           server: `s${String(i)}`,
           suggestion: "X",
+          verdict: "unrecognised",
+          message: `${field} T${String(i)}`,
         })),
       },
     ],
@@ -106,6 +108,11 @@ const trifecta =
         problem: `${cause} problem`,
         edit: `${cause} edit`,
         message: `${cause} problem → ${cause} edit`,
+        legs: { private: ["Bash"], untrusted: ["WebFetch"], exfil: ["Bash"] },
+        fix:
+          cause === "unit"
+            ? { kind: "remove-shell", shell: "Bash" }
+            : { kind: "declare-tools" },
       },
     })),
   });

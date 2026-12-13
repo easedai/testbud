@@ -116,6 +116,24 @@ export function formatExecuteSkip(reason: ExecuteSkipReason): string | null {
 }
 
 /**
+ * {@link formatExecuteSkip} as the one short line the first screen of `audit`
+ * prints: what was not run, and where automation goes instead (the docs URL
+ * stays reachable without `--verbose`). Null for `nothing`.
+ */
+export function formatExecuteSkipHint(
+  reason: ExecuteSkipReason,
+): string | null {
+  switch (reason) {
+    case "nothing":
+      return null;
+    case "headless":
+      return `\nℹ Executing checks run only interactively · for automation: ${HARNESS_TESTING_DOCS_URL}`;
+    case "remembered-no":
+      return "\nℹ Executing checks are off (`audit.measure` in .testbudrc.json)";
+  }
+}
+
+/**
  * A starter `--prompts` file (the real `TriggerPromptSet` shape: bare skill name
  * → `{ prompts, irrelevant }`). One entry per triggerable skill, with TODO
  * placeholders the user replaces with real requests.

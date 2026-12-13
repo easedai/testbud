@@ -8,12 +8,18 @@
  * Pure: the scan and its score in, slots out. The first screen
  * (`audit-first-screen.ts`) renders them.
  */
-import { sortBy, uniqueBy } from "remeda";
+import { sortBy, unique, uniqueBy } from "remeda";
 import type { AuditReport } from "./audit-report.js";
 import { groupFindings } from "./core/finding-groups.js";
+import {
+  deadToolBrief,
+  termBrief,
+  trifectaBrief,
+  type Brief,
+} from "./audit-fix-brief.js";
 import type { GradedView } from "./core/apply-rules.js";
 import type { ScanReport } from "./scan.js";
-import { explainScore } from "./score-explainer.js";
+import { explainScore, type ScoreExplanation } from "./score-explainer.js";
 import {
   deductionLine,
   GRADED_RINGS,
@@ -28,12 +34,20 @@ import {
 /** How many fixes the first screen shows before it counts the rest. */
 export const FIX_FIRST_SHOWN = 3;
 
-/** What a slot says: the problem, the edit when one is known, the units it names. */
+/**
+ * What a slot says: the problem, the edit when one is known, the units it
+ * names, and the `brief` the first screen prints (`audit-fix-brief.ts`): the
+ * same fix in plain words, or the same text when there is nothing shorter.
+ */
 interface SlotBody {
   readonly problem: string;
   readonly edit: string | null;
   readonly names: readonly string[];
+  readonly brief: Brief;
 }
+
+/** A body whose brief is its own text: nothing shorter is known. */
+const asIs = (b: Omit<SlotBody, "brief">): SlotBody => ({ ...b, brief: b });
 
 /**
  * One thing to fix. A `graded` slot belongs to a row the grade charges and
@@ -50,23 +64,48 @@ export type FixSlot =
 type TrifectaFinding = ScanReport["trifectaFindings"][number];
 
 /** A trifecta finding's row: the session's (inherited or fenced) or the units'. */
-const sessionCause = (t: TrifectaFinding): boolean =>
+export const sessionCause = (t: TrifectaFinding): boolean =>
   t.finding.cause === "session" || t.finding.cause === "fence";
+
+/** The key two findings share when they say the same problem and edit. */
+const sayKey = (t: TrifectaFinding): string =>
+  JSON.stringify([t.finding.problem, t.finding.edit]);
 
 /** The trifecta findings of one row, grouped by problem and edit. */
 function trifectaBodies(
   r: GradedView<ScanReport>,
   session: boolean,
 ): readonly SlotBody[] {
-  return groupFindings(
-    r.trifectaFindings
-      .filter((t) => sessionCause(t) === session)
-      .map((t) => ({
-        name: t.name,
-        problem: t.finding.problem,
-        edit: t.finding.edit,
-      })),
-  );
+  const row = r.trifectaFindings.filter((t) => sessionCause(t) === session);
+  return uniqueBy(row, sayKey).map((first) => {
+    const members = uniqueBy(
+      row.filter((t) => sayKey(t) === sayKey(first)),
+      (t) => t.name,
+    );
+    const names = members.map((t) => t.name);
+    const { problem, edit, fix } = first.finding;
+    const kinds = members.map((t) => t.kind);
+    return {
+      problem,
+      edit,
+      names,
+      brief: trifectaBrief({ names, kinds, fix, edit }),
+    };
+  });
+}
+
+/**
+ * The brief of a dead tool name's explanation: the agent's own issue, found by
+ * identity (its agent's name and the issue's message are the explanation's
+ * surface and cause), said by `deadToolBrief`.
+ */
+function deadToolBriefOf(
+  r: GradedView<ScanReport>,
+  e: ScoreExplanation,
+): Brief | null {
+  const agent = r.agents.find((a) => a.name === e.surface);
+  const issue = agent?.toolIssues.find((t) => t.message === e.cause);
+  return issue === undefined ? null : deadToolBrief(e.surface, issue);
 }
 
 /** A row's explanations, when they name every finding it counts. */
@@ -76,7 +115,11 @@ function explainedBodies(
 ): readonly SlotBody[] {
   return explainScore(r)
     .filter((e) => e.deduction === id)
-    .map((e) => ({ problem: e.cause, edit: e.fix, names: [e.surface] }));
+    .map((e) => {
+      const body = asIs({ problem: e.cause, edit: e.fix, names: [e.surface] });
+      const brief = id === "dead-tool" ? deadToolBriefOf(r, e) : null;
+      return brief === null ? body : { ...body, brief };
+    });
 }
 
 /** A graded row's slots: its groups, or its label when nothing names its findings. */
@@ -90,7 +133,7 @@ function rowBodies(
       : explainedBodies(r, d.id);
   return bodies.length > 0
     ? bodies
-    : [{ problem: deductionLine(d), edit: null, names: [] }];
+    : [asIs({ problem: deductionLine(d), edit: null, names: [] })];
 }
 
 /** Where a row sits in the headline's order (`reportDeductions`). */
@@ -121,22 +164,36 @@ function chargedRows(
 function grouped(
   items: readonly { readonly name: string; readonly problem: string }[],
 ): readonly SlotBody[] {
-  return groupFindings(items.map((i) => ({ ...i, edit: "" }))).map((g) => ({
-    problem: g.problem,
-    edit: null,
-    names: g.names,
-  }));
+  return groupFindings(items.map((i) => ({ ...i, edit: "" }))).map((g) =>
+    asIs({ problem: g.problem, edit: null, names: g.names }),
+  );
+}
+
+type VocabularyNote = NonNullable<ScanReport["vocabularyNotes"]>[number];
+
+/**
+ * The notes about one tool name, grouped by message: the agents that list it
+ * are the names, and the brief says the name and its replacement in plain
+ * words. A note with no tool of its own (a hook event, a group of conditional
+ * tools) keeps its message.
+ */
+function vocabularyBodies(
+  notes: readonly VocabularyNote[],
+): readonly SlotBody[] {
+  return uniqueBy(notes, (n) => n.message).map((first) => {
+    const same = notes.filter((n) => n.message === first.message);
+    const names = unique(same.map((n) => n.where));
+    const body = { problem: first.message, edit: null, names };
+    if (first.term === undefined) return asIs(body);
+    const units = unique(same.map((n) => n.term?.unit ?? n.where));
+    return { ...body, brief: termBrief({ term: first.term, units }) };
+  });
 }
 
 /** The scan's ungraded notes: unvouched names, delegation risks, long descriptions. */
 function scanNotes(r: GradedView<ScanReport>): readonly SlotBody[] {
   return [
-    ...grouped(
-      (r.vocabularyNotes ?? []).map((n) => ({
-        name: n.where,
-        problem: n.message,
-      })),
-    ),
+    ...vocabularyBodies(r.vocabularyNotes ?? []),
     ...grouped(
       r.delegationTrifecta.map((d) => ({
         name: d.finding.name,
@@ -160,7 +217,7 @@ function noteBodies(
   const advisories = score.categories
     .filter((c) => GRADED_RINGS.some((k) => k === c.key))
     .flatMap((c) => c.advisoryFindings ?? [])
-    .map((problem) => ({ problem, edit: null, names: [] }));
+    .map((problem) => asIs({ problem, edit: null, names: [] }));
   return [...scanNotes(r), ...advisories];
 }
 

@@ -264,6 +264,8 @@ export interface TermIssue {
    * on not crying wolf.
    */
   readonly condition?: string;
+  /** The live name that replaced it, present only for a `retired` verdict that names one. */
+  readonly replacedBy?: string;
 }
 
 /**
@@ -367,6 +369,7 @@ function retiredIssue(
     message:
       `${noun} "${term.name}" is a retired ${vocabKind} name ` +
       `(${term.evidence}): ${deadConsequence}. Remove it.${instead}`,
+    ...(term.replacedBy !== undefined ? { replacedBy: term.replacedBy } : {}),
   };
 }
 

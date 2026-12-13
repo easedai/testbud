@@ -1,28 +1,39 @@
 /**
  * The first screen of `testbud audit`: what a person sees without asking for
- * more. The grade, one row per printed ring with one status phrase, the
- * alerts, the fixes worth doing first (`audit-fix-first.ts`), then one line
- * naming where the rest is. `--verbose` prints the full report instead.
+ * more. The title with the grade at its right, what the harness ships, one
+ * row per printed ring with one status phrase, the severe alerts and a count
+ * of the rest, the fixes worth doing first (`audit-fix-first.ts`, worded by
+ * `audit-fix-brief.ts`), then one line naming where the rest is. `--verbose`
+ * prints the full report instead, the grade's arithmetic included.
  *
- * Nothing leaves this screen silently: every alert the scan raised is a line
- * here, and the fixes not shown are counted in the footer, which names where
- * they are. The rings read as their printed names (`PRINTED_RINGS`); the JSON
- * keeps the six keys.
+ * Nothing leaves this screen silently: a severe alert is a line here, every
+ * other alert is counted on one line that names `--verbose`, and the fixes not
+ * shown are counted in the footer, which names where they are. The rings read
+ * as their printed names (`PRINTED_RINGS`); the JSON keeps the six keys.
  *
- * Pure: the report, the scan and the alert lines in, text out.
+ * Plain text that reads the same with no colour and through a pipe: a thin
+ * rule under the title, aligned columns, a blank line between fixes, and the
+ * secondary lines muted through `paint`.
+ *
+ * Pure: the report, the scan and the alerts in, text out.
  */
 import { sort } from "remeda";
 import type { AuditReport } from "./audit-report.js";
 import {
   bandTone,
-  gradeDerivation,
   INSTRUCTIONS_ONLY_NOTE,
   printedBandScore,
   printedRings,
   type CategoryScore,
   type PrintedRingScore,
 } from "./audit-score.js";
-import { fixFirst, fixSlots, type FixSlot } from "./audit-fix-first.js";
+import {
+  fixFirst,
+  fixSlots,
+  sessionCause,
+  type FixSlot,
+} from "./audit-fix-first.js";
+import { unitCount, unitNoun } from "./audit-fix-brief.js";
 import {
   byCost,
   deductionCount,
@@ -32,85 +43,101 @@ import {
   ringDeductions,
   type Deduction,
 } from "./score-core.js";
-import { namesLine } from "./core/finding-groups.js";
-import type { ScanReport } from "./scan.js";
+import type { AuditAlert, ScanReport } from "./scan.js";
 import type { GradedView } from "./core/apply-rules.js";
 import { plain, type Paint } from "./term-render.js";
 
+/** The screen's width: the title's grade sits at its right, the rule spans it. */
+const WIDTH = 64;
+
+/** How many of a fix's units are named before the rest are counted. */
+const NAMES_SHOWN = 2;
+
 type GradedPrinted = Extract<PrintedRingScore, { readonly advisory: false }>;
 
-/** `1 note` / `2 notes`: a count and its noun. */
-const counted = (n: number, one: string, many: string): string =>
-  `${String(n)} ${n === 1 ? one : many}`;
+/** `a, b, +7 more`: the first names, then how many are left. */
+function namesShown(names: readonly string[]): string {
+  const rest = names.length - NAMES_SHOWN;
+  const more = rest > 0 ? [`+${String(rest)} more`] : [];
+  return [...names.slice(0, NAMES_SHOWN), ...more].join(", ");
+}
 
-/** One slot as numbered lines: where it reads, the problem, the edit, the units. */
+/** One fix as numbered lines: the problem, the edit, the units it lists. */
 function slotLines(s: FixSlot, i: number, paint: Paint): readonly string[] {
-  const where =
-    s.kind === "graded" ? paint("bad", s.ring) : paint("muted", "Note");
-  const edit = s.edit === null ? [] : [`     ${paint("fix", "→")} ${s.edit}`];
-  const names =
-    s.names.length === 0
-      ? []
-      : [`     ${paint("muted", namesLine(s.names, " · "))}`];
-  return [`  ${String(i + 1)}. ${where}: ${s.problem}`, ...edit, ...names];
+  const { problem, edit, names } = s.brief;
+  const editLine = edit === null ? [] : [`     ${paint("fix", "→")} ${edit}`];
+  const nameLine =
+    names.length === 0 ? [] : [`       ${paint("muted", namesShown(names))}`];
+  return [`  ${String(i + 1)}. ${problem}`, ...editLine, ...nameLine];
 }
 
-/** The footer: how many fixes are not shown, and where they are. */
+/** The footer: how many fixes are not shown, and where the rest is. */
 function footerLine(more: number, fullReport: string | null): string {
-  const where =
-    fullReport === null ? "run with --verbose" : `${fullReport} or --verbose`;
-  return `  +${counted(more, "more finding", "more findings")} — ${where}`;
+  const parts = [
+    ...(more > 0 ? [`+${String(more)} more`] : []),
+    ...(fullReport === null ? [] : [`full report: ${fullReport}`]),
+    fullReport === null ? "run with --verbose" : "or run with --verbose",
+  ];
+  return `  ${parts.join(" · ")}`;
 }
 
-/** The "Fix first" block, or the line that says there is nothing to fix. */
+/** The "Fix first" block, a blank line between fixes, or the line that says there is nothing to fix. */
 function fixFirstLines(
   slots: readonly FixSlot[],
   fullReport: string | null,
   paint: Paint,
 ): readonly string[] {
-  if (slots.length === 0) return [`${paint("good", "✓")} Nothing to fix.`];
   const { shown, more } = fixFirst(slots);
+  const footer = paint("muted", footerLine(more, fullReport));
+  if (slots.length === 0)
+    return [`${paint("good", "✓")} Nothing to fix.`, "", footer];
   return [
     "Fix first",
-    ...shown.flatMap((s, i) => slotLines(s, i, paint)),
-    ...(more > 0 ? [footerLine(more, fullReport)] : []),
+    ...shown.flatMap((s, i) => [...slotLines(s, i, paint), ""]),
+    footer,
   ];
 }
 
-/** `0 skills · 19 agents · 13 hooks`: what the harness ships. */
+/** `19 agents · 13 hooks`: what the harness ships, zero counts left out. */
 function inventoryLine(inv: AuditReport["inventory"]): string {
-  const count = (n: number, noun: string): string =>
-    `${String(n)} ${pluralizeLabel(n, noun)}`;
+  const counts: readonly (readonly [number, string])[] = [
+    [inv.skills, "skill(s)"],
+    [inv.agents, "agent(s)"],
+    [inv.hooks, "hook(s)"],
+    [inv.commands, "command(s)"],
+  ];
   return [
-    count(inv.skills, "skill(s)"),
-    count(inv.agents, "agent(s)"),
-    count(inv.hooks, "hook(s)"),
-    count(inv.commands, "command(s)"),
+    ...counts
+      .filter(([n]) => n > 0)
+      .map(([n, noun]) => `${String(n)} ${pluralizeLabel(n, noun)}`),
     ...(inv.mcp ? ["MCP"] : []),
   ].join(" · ");
 }
 
-/** The title, the grade, the inventory, and the arithmetic under the grade. */
+/** `left …… right`, the right part flush with the screen's edge. */
+function spread(left: string, right: string, paintRight: string): string {
+  const gap = Math.max(3, WIDTH - left.length - right.length);
+  return `${left}${" ".repeat(gap)}${paintRight}`;
+}
+
+/** The title with the grade at its right, what the harness ships, and a rule. */
 function headLines(
   name: string,
   report: Pick<AuditReport, "score" | "inventory">,
   paint: Paint,
 ): readonly string[] {
   const s = report.score;
-  const inv = paint("muted", inventoryLine(report.inventory));
   const title = `testbud audit · ${name}`;
-  if (s.grade === null)
-    return [title, `  not scored — ${notScoredLine(s.notScored)}   ${inv}`];
-  const derivation = gradeDerivation(s);
-  const grade = paint(
-    bandTone(s.overall),
-    `${s.grade}  ${String(s.overall)}/100`,
-  );
+  const inv = inventoryLine(report.inventory);
+  const right =
+    s.grade === null ? "not scored" : `${s.grade}  ${String(s.overall)}/100`;
+  const tone = s.grade === null ? "muted" : bandTone(s.overall);
   return [
-    title,
-    `  ${grade}   ${inv}`,
-    ...(derivation === null ? [] : [`     ${paint("muted", derivation)}`]),
-    ...(s.instructionsOnly ? [`     ${INSTRUCTIONS_ONLY_NOTE}`] : []),
+    spread(title, right, paint(tone, right)),
+    ...(inv === "" ? [] : [`  ${paint("muted", inv)}`]),
+    ...(s.grade === null ? [`  ${notScoredLine(s.notScored)}`] : []),
+    ...(s.instructionsOnly ? [`  ${INSTRUCTIONS_ONLY_NOTE}`] : []),
+    paint("muted", "─".repeat(WIDTH)),
   ];
 }
 
@@ -123,58 +150,72 @@ function allClear(p: GradedPrinted): string {
   switch (p.label) {
     case "Wiring":
       return p.members.some((c) => c.key === "Triggering" && c.score !== null)
-        ? "every file, tool, event, script and skill trigger works as named"
-        : "every file, tool, event and script works as named";
+        ? "every file, tool, script and skill trigger it names works"
+        : "every file, tool and script it names exists";
     case "Safety":
       return "nothing here can leak data through a prompt injection";
   }
 }
 
-/** The clean status: the all-clear, and the ungraded notes when there are any. */
-function cleanStatus(p: GradedPrinted, paint: Paint): string {
-  const notes = p.members.reduce(
-    (n, c) => n + (c.advisoryFindings?.length ?? 0),
-    0,
-  );
-  const noted =
-    notes === 0 ? "" : ` · ${counted(notes, "note", "notes")}, not graded`;
-  return `${paint("good", "✓")} ${allClear(p)}${noted}`;
+/** What a ring row needs beyond the ring: the scan, the inventory, the paint. */
+interface RowContext {
+  readonly scan: GradedView<ScanReport>;
+  readonly inventory: AuditReport["inventory"];
+  readonly paint: Paint;
 }
 
-/** The charged status: the costliest row, and how many other rows charge. */
+/** The noun for `n` of the units a trifecta row counts against: agents, skills, or both. */
+function inventoryNoun(n: number, inv: AuditReport["inventory"]): string {
+  if (inv.skills === 0) return unitNoun(n, n);
+  if (inv.agents === 0) return unitNoun(n, 0);
+  return "skills and agents";
+}
+
+/** The costliest charged row, said with who it is about: agents or skills, not units. */
+function topPhrase(top: Deduction, ctx: RowContext): string {
+  switch (top.id) {
+    case "trifecta-unit":
+      return `${deductionCount(top)} ${inventoryNoun(top.outOf ?? top.n, ctx.inventory)} can read data, browse, and run commands`;
+    case "trifecta-session": {
+      const kinds = ctx.scan.trifectaFindings
+        .filter(sessionCause)
+        .map((t) => t.kind);
+      const one = kinds.length === 1;
+      const tail = one
+        ? "inherits every tool, so it"
+        : "inherit every tool, so they";
+      return `${unitCount(kinds)} ${tail} can leak data`;
+    }
+    default:
+      return `${deductionCount(top)} ${pluralizeLabel(top.n, top.short ?? top.label)}`;
+  }
+}
+
+/** The charged status: the costliest row, said plainly, or the all-clear. */
 function chargedStatus(
   p: GradedPrinted,
-  charged: readonly Deduction[],
-  paint: Paint,
+  top: Deduction | undefined,
+  ctx: RowContext,
 ): string {
-  if (charged.length === 0) return cleanStatus(p, paint);
-  const [top, ...others] = charged;
+  const paint = ctx.paint;
+  if (top === undefined) return `${paint("good", "✓")} ${allClear(p)}`;
   const ok = (printedBandScore(p) ?? 0) >= 70;
   const glyph = paint(ok ? "warn" : "bad", ok ? "⚠" : "✗");
-  const rest =
-    others.length === 0
-      ? ""
-      : ` (+${counted(others.length, "more issue", "more issues")})`;
-  const what = pluralizeLabel(top.n, top.short ?? top.label);
-  return `${glyph} ${deductionCount(top)} ${what}${rest}`;
+  return `${glyph} ${topPhrase(top, ctx)}`;
 }
 
 /** A graded ring's status phrase: n/a, clean, or its costliest problem. */
-function gradedStatus(
-  p: GradedPrinted,
-  r: GradedView<ScanReport>,
-  paint: Paint,
-): string {
+function gradedStatus(p: GradedPrinted, ctx: RowContext): string {
   if (p.score === null)
-    return paint("muted", p.members[0]?.findings[0] ?? "nothing to assess");
-  const rings = ringDeductions(r);
+    return ctx.paint("muted", p.members[0]?.findings[0] ?? "nothing to assess");
+  const rings = ringDeductions(ctx.scan);
   const charged = sort(
     GRADED_RINGS.filter((k) => p.members.some((c) => c.key === k)).flatMap(
       (k) => rings[k].filter((d) => d.n > 0),
     ),
     byCost,
   );
-  return chargedStatus(p, charged, paint);
+  return chargedStatus(p, charged[0], ctx);
 }
 
 /** `X of T tested`, or the bare gap when no honest denominator exists. */
@@ -218,21 +259,36 @@ function coveragePhrase(
     .join(" · ");
 }
 
-/** One printed ring as one row: name, number, status. */
-function ringLine(
-  p: PrintedRingScore,
-  r: GradedView<ScanReport>,
-  paint: Paint,
-): string {
-  const name = p.label.padEnd(13);
+/** One printed ring as one row: name, number, status, in aligned columns. */
+function ringLine(p: PrintedRingScore, ctx: RowContext, paint: Paint): string {
+  const name = p.label.padEnd(10);
   // Coverage grades nothing, so it never takes a band colour: muted, ○.
   if (p.advisory) {
-    const phrase = `○ ${coveragePhrase(p.members, r)}   (not graded)`;
-    return `  ${name}       ${paint("muted", phrase)}`;
+    const phrase = `○ ${coveragePhrase(p.members, ctx.scan)}`;
+    return `  ${name} ${"–".padStart(3)}  ${paint("muted", phrase)}   ${paint("muted", "not graded")}`;
   }
-  const num = (p.score === null ? "n/a" : String(p.score)).padStart(4);
+  const num = (p.score === null ? "n/a" : String(p.score)).padStart(3);
   const tone = bandTone(printedBandScore(p));
-  return `  ${name} ${paint(tone, num)}  ${gradedStatus(p, r, paint)}`;
+  return `  ${name} ${paint(tone, num)}  ${gradedStatus(p, ctx)}`;
+}
+
+/** The severe alerts one line each, the rest counted on one line naming `--verbose`. */
+function alertLines(
+  alerts: readonly AuditAlert[],
+  paint: Paint,
+): readonly string[] {
+  const own = alerts.filter((a) => a.shown === "own-line");
+  const rest = alerts.length - own.length;
+  const pointer =
+    rest === 0
+      ? []
+      : [
+          paint(
+            "muted",
+            `ℹ ${String(rest)} ${rest === 1 ? "note" : "notes"}, not graded · run with --verbose`,
+          ),
+        ];
+  return [...own.map((a) => a.line), ...pointer].map((l) => `  ${l}`);
 }
 
 /** What the first screen is drawn from. */
@@ -241,8 +297,8 @@ export interface FirstScreenInput {
   readonly name: string;
   readonly report: Pick<AuditReport, "score" | "inventory">;
   readonly scan: GradedView<ScanReport>;
-  /** The scan's alert lines (`auditAlerts`), one each under the rings. */
-  readonly alerts: readonly string[];
+  /** The scan's alerts (`auditAlertList`): severe ones as lines, the rest counted. */
+  readonly alerts: readonly AuditAlert[];
   /** Where the full report is written, for the footer; `null` when none is. */
   readonly fullReport: string | null;
 }
@@ -253,12 +309,13 @@ export function formatFirstScreen(
   paint: Paint = plain,
 ): string {
   const { report, scan } = input;
-  const alerts = input.alerts.map((a) => `  ${a}`);
+  const ctx: RowContext = { scan, inventory: report.inventory, paint };
+  const alerts = alertLines(input.alerts, paint);
   return [
     ...headLines(input.name, report, paint),
     "",
     ...printedRings(report.score.categories).map((p) =>
-      ringLine(p, scan, paint),
+      ringLine(p, ctx, paint),
     ),
     ...(alerts.length === 0 ? [] : ["", ...alerts]),
     "",
