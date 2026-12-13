@@ -1125,6 +1125,37 @@ function inspectShellCommand(raw: string, root?: string): InspectedCommand {
   };
 }
 
+/** Hidden reasons with a phrase of their own, not "it hands a command to …". */
+const OWN_PHRASE: ReadonlySet<HiddenCommand["reason"]> = new Set([
+  "dynamic-program",
+  "dynamic-argument",
+  "unparsable",
+]);
+
+/** One clause per way the command is hidden, for the ask's reason. */
+function whyHidden(hidden: readonly HiddenCommand[]): readonly string[] {
+  const named = (pick: (h: HiddenCommand) => boolean): string =>
+    [...new Set(hidden.filter(pick).map((h) => `\`${h.runner}\``))].join(", ");
+  const program = named((h) => h.reason === "dynamic-program");
+  const argument = named((h) => h.reason === "dynamic-argument");
+  const handed = named((h) => !OWN_PHRASE.has(h.reason));
+  return [
+    hidden.some((h) => h.reason === "unparsable") &&
+      "the command does not parse as Bash",
+    handed && `it hands a command to ${handed}`,
+    program && `the program it runs is held in ${program}`,
+    argument &&
+      `${argument} gets words from an unquoted variable, which may be flags`,
+  ].filter((x): x is string => Boolean(x));
+}
+
+/** What the agent should do so the hook can read the command next time. */
+function cureFor(hidden: readonly HiddenCommand[]): string {
+  return hidden.every((h) => h.reason === "unparsable")
+    ? "Fix the shell syntax, so the hook can check it."
+    : "Run it as a plain command, with the program and its flags spelled out (or as `bash -c '<literal command>'`), so the hook can check it.";
+}
+
 /**
  * The gate's decision, unless it ALLOWED a command it could not fully read
  * (testbud#460): then an `ask` that names the program the command was handed
@@ -1142,22 +1173,9 @@ function askOnHidden(decision: Decision, cmd: InspectedCommand): Decision {
   if (decision.kind !== "allow" || !cmd.asked()) return decision;
   const hidden = cmd.hidden();
   if (hidden.length === 0) return decision;
-  const named = (pick: (h: HiddenCommand) => boolean): string =>
-    [...new Set(hidden.filter(pick).map((h) => `\`${h.runner}\``))].join(", ");
-  const program = named((h) => h.reason === "dynamic-program");
-  const argument = named((h) => h.reason === "dynamic-argument");
-  const handed = named(
-    (h) => h.reason !== "dynamic-program" && h.reason !== "dynamic-argument",
-  );
-  const why = [
-    handed && `it hands a command to ${handed}`,
-    program && `the program it runs is held in ${program}`,
-    argument &&
-      `${argument} gets words from an unquoted variable, which may be flags`,
-  ].filter(Boolean);
+  const why = whyHidden(hidden);
   return ask(
-    `testbud: the hook cannot see what this command does: ${why.join("; ")}. ` +
-      `Run it as a plain command, with the program and its flags spelled out (or as \`bash -c '<literal command>'\`), so the hook can check it.`,
+    `testbud: the hook cannot see what this command does: ${why.join("; ")}. ${cureFor(hidden)}`,
   );
 }
 

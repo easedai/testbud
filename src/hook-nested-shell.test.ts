@@ -87,6 +87,16 @@ describe.each(protocols)("%s", (_name, protocol) => {
     }
   });
 
+  // Guards: a command the parser rejects is not read as "no command" — bash
+  // runs a script line by line, so the lines before the broken one still run.
+  test("a command line the parser rejects is asked about, not allowed", () => {
+    for (const c of [`git push -f\nfi`, `echo $(( 1 + ; git push -f`]) {
+      const r = run(c);
+      assert.equal(r.blocked, false, c);
+      assert.equal(r.decision, "ask", c);
+    }
+  });
+
   test("a harmless inner command stays allowed", () => {
     const r = run(`bash -c 'ls'`);
     assert.equal(r.blocked, false);

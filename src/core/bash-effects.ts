@@ -1535,7 +1535,14 @@ export type HiddenReason =
   /** A nested string longer than {@link MAX_NESTED_LENGTH}. */
   | "too-large"
   /** A literal nested string the parser rejects. */
-  | "parse-error";
+  | "parse-error"
+  /**
+   * The command itself does not parse. Bash runs a script line by line, so the
+   * lines before a broken one still run (`git push -f` then a stray `fi`
+   * pushes); the command is not empty;
+   * {@link HiddenCommand.runner} is `""` because nothing handed it on.
+   */
+  | "unparsable";
 
 /** One place a command was handed on and could not be read. */
 export interface HiddenCommand {
@@ -1580,8 +1587,14 @@ const hiddenBy = (runner: string, reason: HiddenReason): Carried => ({
  */
 export function readShell(command: string): ShellReading {
   const file = parseOrNull(command);
-  return file ? readFile(file, 0) : EMPTY_READING;
+  return file ? readFile(file, 0) : UNPARSABLE_READING;
 }
+
+const UNPARSABLE_READING: ShellReading = {
+  effects: [],
+  inner: [],
+  hidden: [{ runner: "", reason: "unparsable" }],
+};
 
 const EMPTY_READING: ShellReading = { effects: [], inner: [], hidden: [] };
 
