@@ -67,4 +67,4 @@ examples/experimental-emit/records/emits.jsonl
 examples/experimental-emit/records/emitted.jsonl
 examples/experimental-emit/records/records-emit.jsonl
 vitest-report.json
-.vitest-reports/
+.vitest/

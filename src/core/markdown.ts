@@ -34,9 +34,8 @@ const require = createRequire(import.meta.url); /**
  * both correct and what the eager version did.
  */
 type MarkdownItCtor = typeof import("markdown-it").default;
-type MarkdownItParser = InstanceType<MarkdownItCtor>;
-const MarkdownIt = (): MarkdownItCtor =>
-  require("markdown-it") as MarkdownItCtor;
+type MarkdownItParser = Readonly<InstanceType<MarkdownItCtor>>;
+const MarkdownIt = () => require("markdown-it") as MarkdownItCtor;
 
 // One reusable parser; parse() is stateless across calls.
 let mdCached: MarkdownItParser | null = null;
@@ -433,7 +432,7 @@ function refsInInline(
   children: readonly {
     type: string;
     content: string;
-    attrGet: (n: string) => string | null;
+    attrGet: (n: string) => string | number | null;
   }[],
   line: number,
   out: MarkdownRef[],
@@ -450,7 +449,8 @@ function refsInInline(
     // taken and the alt is not descended into.
     const destAttr = DESTINATION_ATTR[child.type];
     const dest = destAttr === undefined ? null : child.attrGet(destAttr);
-    if (dest) out.push({ kind: "link", value: dest, line });
+    if (typeof dest === "string" && dest !== "")
+      out.push({ kind: "link", value: dest, line });
     else if (child.type === "code_inline" && linkDepth === 0)
       out.push({ kind: "code", value: child.content, line });
   }

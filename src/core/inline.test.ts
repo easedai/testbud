@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import MarkdownIt from "markdown-it";
+import MarkdownIt, { type Token } from "markdown-it";
 import {
   AUTHOR_MARKS,
   type MarkKind,
@@ -331,7 +331,6 @@ function isReferenceKind(kind: MarkKind): kind is ReferenceKind {
 }
 
 const parser = new MarkdownIt({ html: true });
-type Token = ReturnType<MarkdownIt["parse"]>[number];
 
 /** The `testbud:<kind>` a heading names, when its whole text is that code span. */
 function headingMark(inline: Token | undefined): string | null {

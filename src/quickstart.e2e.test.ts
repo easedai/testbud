@@ -49,7 +49,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, posix, resolve } from "node:path";
 import { Schema } from "effect";
 import { load } from "js-yaml";
-import MarkdownIt from "markdown-it";
+import MarkdownIt, { type Token } from "markdown-it";
 import ts from "typescript";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { leafCommands } from "./core/bash-effects.js";
@@ -87,8 +87,6 @@ type Argv = readonly string[];
 type Files = ReadonlyMap<string, string>;
 
 // ── the README ─────────────────────────────────────────────────────────────
-
-type Token = ReturnType<MarkdownIt["parse"]>[number];
 
 const README: readonly Token[] = new MarkdownIt().parse(
   readFileSync(join(ROOT, "README.md"), "utf-8"),
