@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -87,6 +89,11 @@ export const ENGINE_ALIAS_IDS: readonly string[] = ENGINE_MODULES.map(
   (m) => `@engine/${m}`,
 );
 
+/** Where `sh-syntax` is installed, resolved as Node would rather than assumed. */
+const SH_SYNTAX = dirname(
+  createRequire(import.meta.url).resolve("sh-syntax/package.json"),
+);
+
 export const aliases: Record<string, string> = {
   "@": fileURLToPath(new URL("./src", import.meta.url)),
   ...Object.fromEntries(
@@ -111,6 +118,13 @@ export const aliases: Record<string, string> = {
       import.meta.url,
     ),
   ),
+  // The shell parser's synchronous processor WITHOUT its browser entry, which
+  // top-level-awaits a 4 MB WASM fetch: imported from the shim, that await would
+  // hold the whole landing page until the download finished. The shim fetches
+  // the WASM itself, only when an audit runs (`loadShellParser`). Neither file
+  // is in the package's `exports`, so each is reached by its path.
+  "@sh-syntax/sync-processor": join(SH_SYNTAX, "lib/sync/processor.js"),
+  "@sh-syntax/sync-api": join(SH_SYNTAX, "lib/sync/api.js"),
   // The engine's lazy `createRequire(import.meta.url)("…")` loads (ES modules).
   "node:module": fileURLToPath(
     new URL("./src/lib/module-shim.ts", import.meta.url),

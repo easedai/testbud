@@ -20,6 +20,7 @@ import {
   type FetchOutcome,
 } from "@/demo/fetchRepo";
 import { runAudit } from "@/demo/runAudit";
+import { loadShellParser } from "@/lib/module-shim";
 import { readGrade, writeGrade, sweepGrades } from "@/demo/gradeCache";
 import { cn } from "@/lib/utils";
 
@@ -329,9 +330,20 @@ export function DemoAudit() {
     };
 
     const fetchAndGrade = (): void => {
-      void fetchRepo(slug, onProgress, controller.signal).then((outcome) => {
+      // The shell parser compiles while the repo downloads; the engine needs it
+      // before it grades (site/src/lib/module-shim.ts).
+      void Promise.all([
+        fetchRepo(slug, onProgress, controller.signal),
+        loadShellParser().then(
+          () => true,
+          () => false,
+        ),
+      ]).then(([outcome, parserReady]) => {
         if (runId.current !== id) return;
-        const settled = settleOutcome(outcome, slug);
+        const settled: TerminalView =
+          parserReady || outcome.kind !== "ok"
+            ? settleOutcome(outcome, slug)
+            : { k: "error", slug };
         const gradedAt = Date.now();
         // Cache only STABLE outcomes in L1 — a transient error/rate-limit must be
         // able to retry on the next submit, so the frame's "try again" works.

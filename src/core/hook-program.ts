@@ -948,7 +948,7 @@ function inspectShellCommand(raw: string, root?: string): InspectedCommand {
   // exists to ask about the command. Since #396 (a) a react declared for Bash
   // carries this view too, and most such reacts read only `e.response` ("the
   // command failed"). An eager parse would make every one of them load the shell
-  // parser (`mvdan-sh`, ~70–140 ms) on every Bash call for a value it never
+  // parser (`sh-syntax`) on every Bash call for a value it never
   // reads. `src/hook-runtime-graph.test.ts` pins both directions: a Bash react
   // that never asks does not load the parser; one that asks does. Memoized, so a
   // view parses at most once however many predicates a decision calls.

@@ -87,35 +87,17 @@
  */
 
 import { stripWrappers } from "./bash-effects.js";
-import { createRequire } from "node:module";
-// ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
-const require = createRequire(import.meta.url);
+import {
+  nodeType,
+  parseShell,
+  walk,
+  type ShNode,
+  type ShWord,
+} from "./shell-syntax.js";
 
-// mvdan-sh is a CJS package (GopherJS build) with no bundled TypeScript types —
-// the same require() `core/shell-vars.ts` and `core/bash-effects.ts` use, for
-// the same parser. The shared thing is the dependency, not the code: this module
+// The parse comes from `./shell-syntax.ts`, as for `shell-vars.ts` and
+// `bash-effects.ts`. The shared thing is the parse, not the code: this module
 // reads WORDS (expanding what it can), which neither of those two models.
-const _sh = require("mvdan-sh") as unknown;
-const sh = _sh as {
-  syntax: {
-    NewParser: () => { Parse: (src: string, name: string) => ShNode };
-    Walk: (node: ShNode, fn: (node: ShNode) => boolean) => void;
-    NodeType: (node: ShNode) => string;
-  };
-};
-
-/** Only the fields this module reads; not an exhaustive mvdan-sh node. */
-interface ShNode {
-  /** `*CallExpr`: the command's words. */
-  Args?: ShWord[];
-  /** `*Lit` / `*SglQuoted`: the literal text. */
-  Value?: string;
-  /** `*DblQuoted`: the parts inside the quotes. */
-  Parts?: ShNode[];
-  /** `*ParamExp`: the parameter, a `*Lit` whose `.Value` is the name. */
-  Param?: { Value?: string };
-}
-type ShWord = ShNode;
 
 /**
  * Programs whose job is to RUN A FILE named on their command line. Deliberately
@@ -270,12 +252,12 @@ export interface CommandFileRefs {
 
 /** A word's text with the variables we know expanded, or null when we cannot. */
 function wordText(
-  word: ShWord | undefined,
+  word: ShNode | undefined,
   values: Readonly<Record<string, string>>,
 ): string | null {
   let text = "";
   for (const part of word?.Parts ?? []) {
-    const kind = sh.syntax.NodeType(part);
+    const kind = nodeType(part);
     if (kind === "Lit" || kind === "SglQuoted") text += part.Value ?? "";
     else if (kind === "DblQuoted") {
       const inner = wordText(part, values);
@@ -423,15 +405,11 @@ export function commandFileRefs(
   command: string,
   values: Readonly<Record<string, string>> = {},
 ): CommandFileRefs {
-  let file: ShNode;
-  try {
-    file = sh.syntax.NewParser().Parse(command, "hook.sh");
-  } catch {
-    return { refs: [], parsed: false };
-  }
+  const parsed = parseShell(command);
+  if (parsed.kind === "syntax-error") return { refs: [], parsed: false };
   const refs = new Set<string>();
-  sh.syntax.Walk(file, (node) => {
-    const kind = sh.syntax.NodeType(node);
+  walk(parsed.file, (node) => {
+    const kind = nodeType(node);
     // 🔴 NEVER DESCEND INTO A SUBSTITUTION. `bash $(which guard.sh)` runs
     // `which`, which does not execute `guard.sh` — it prints where it lives. The
     // inner command's operands are the OUTER command's data, so reading them as

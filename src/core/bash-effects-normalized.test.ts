@@ -277,10 +277,10 @@ test("every leaf of a compound command keeps its OWN redirections", () => {
   assert.equal(byHead.get("tee")?.redirects.length, 0);
 });
 
-test("the mvdan redirect-op table is PINNED to the installed parser", () => {
-  // The op codes are numeric tokens with no public name mapping, so an mvdan-sh
-  // upgrade that renumbered one would silently reclassify a write as a read.
-  // Re-derive every entry from the parser itself: this fails LOUDLY instead.
+test("the redirect-op table is PINNED to the installed parser", () => {
+  // The op codes are numeric tokens, so a parser upgrade that renumbered one
+  // would silently reclassify a write as a read. Re-derive every entry from
+  // the parser itself: this fails LOUDLY instead.
   const expected: Record<string, boolean> = {
     ">": true,
     ">>": true,
@@ -301,7 +301,7 @@ test("the mvdan redirect-op table is PINNED to the installed parser", () => {
 });
 
 // --- the shell's own obfuscations resolve to the plain word ------------------
-// mvdan-sh keeps a backslash as written (`Lit("g\\it")`); the shell drops it.
+// The parser keeps a backslash as written (`Lit("g\\it")`); the shell drops it.
 // Found 2026-09-02 by a reader, not by the battery — the battery shares this
 // normalizer, so it could not (see bash-equivalents.ts).
 

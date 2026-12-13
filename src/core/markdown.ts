@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url); /**
  * containing a bare ``` line mis-toggles, and a `##` inside the block leaks out
  * as a real heading (demonstrated against `adopt`'s block splitter). Backed by
  * markdown-it (CommonMark) — the same "use the real parser, not regex"
- * discipline this repo already applies to Bash (mvdan-sh), code (ast-grep),
+ * discipline this repo already applies to Bash (sh-syntax), code (ast-grep),
  * YAML (js-yaml), and TOML (@iarna/toml). Markdown was the one structured format
  * still parsed by hand.
  *

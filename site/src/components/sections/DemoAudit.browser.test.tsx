@@ -7,7 +7,15 @@
  * true integration, not a mocked render. The result is the CLI's own printout in
  * a terminal, and its "Open the full report" link names the report it opens.
  */
-import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  it,
+  expect,
+  vi,
+} from "vitest";
 import {
   render,
   screen,
@@ -27,6 +35,10 @@ vi.mock("@/demo/fetchRepo", () => ({
 }));
 import { fetchRepo } from "@/demo/fetchRepo";
 import { clear } from "idb-keyval";
+import { loadShellParser } from "@/lib/module-shim";
+
+// The tests that call runAudit directly need the parser the demo awaits.
+beforeAll(() => loadShellParser());
 import { writeGrade } from "@/demo/gradeCache";
 import { runAudit } from "@/demo/runAudit";
 import { DemoAudit } from "./DemoAudit";

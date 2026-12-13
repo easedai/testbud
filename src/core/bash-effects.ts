@@ -1,6 +1,12 @@
-import { createRequire } from "node:module";
-// ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
-const require = createRequire(import.meta.url); /**
+import {
+  nodeType,
+  parseShell,
+  walk,
+  type ShNode,
+  type ShRedirect,
+  type ShWord,
+} from "./shell-syntax.js";
+/**
  * Deterministic, no-LLM Bash effect classifier.
  *
  * Classifies a Bash command string into a three-way verdict:
@@ -25,128 +31,45 @@ const require = createRequire(import.meta.url); /**
  * See `research/bash-effect-classification.md` for the full design rationale.
  */
 
-// mvdan-sh is a CJS package (GopherJS build) with no bundled TypeScript types.
-// The project compiles to CommonJS (Node16, no "type":"module"), so plain
-// require() works and is the idiomatic pattern here (see linters.ts).
-interface MvdanSyntax {
-  syntax: {
-    NewParser: () => { Parse: (src: string, name: string) => MvdanNode };
-    Walk: (node: MvdanNode, fn: (node: MvdanNode) => boolean) => void;
-    NodeType: (node: MvdanNode) => string;
-  };
-}
-
-/**
- * The parser is loaded ON FIRST PARSE, not at module load — `sh()` memoizes it.
- *
- * WHY, measured 2026-09-08 (Node 22.22.2, `tools/measure-hook-startup.mjs`):
- * `require("mvdan-sh")` is a GopherJS build and costs ~100 ms on top of a 42 ms
- * bare Node start. This module sits in the import graph of `core/hook-program.ts`
- * (and `core/hook-providers.ts`), which the compiled-hook RUNTIME loads on EVERY
- * matching tool call. Only a BASH predicate ever parses: `decideProgram` returns
- * `allow()` before building a `parseShellCommand` when the tool is not Bash, so a file
- * gate, an inject, a react or a stop gate never reaches this file's functions at
- * all — and used to pay ~100 ms per tool call for a parser it never called.
- *
- * The deferral is CLEAN because the boundary is real, not a trick: every entry
- * point here starts by parsing, so there is no path that touches `sh()` without
- * needing the parser. A bash gate still pays, and that cost is the work it asked
- * for. Do NOT hoist this back to a top-level `require` — `src/hook-runtime-graph.test.ts`
- * asserts `mvdan-sh` is absent from a non-Bash decision's module graph.
- */
-let _sh: MvdanSyntax | undefined;
-const sh = (): MvdanSyntax =>
-  (_sh ??= require("mvdan-sh") as unknown as MvdanSyntax);
-
-// Minimal structural types for the mvdan-sh AST nodes we inspect.
-// These are NOT exhaustive — only the fields we actually read are declared.
-interface MvdanNode {
-  // Stmt fields
-  Background?: boolean;
-  Redirs?: MvdanRedirect[];
-  Cmd?: MvdanNode;
-  Stmts?: MvdanNode[];
-  // CallExpr fields
-  Args?: MvdanWord[];
-  /** Leading `NAME=value` env-assignments prefixing a simple command. */
-  Assigns?: MvdanAssign[];
-  // BinaryCmd fields
-  Op?: number;
-  X?: MvdanNode;
-  Y?: MvdanNode;
-  // Word fields
-  Parts?: MvdanNode[];
-  // Lit / Param fields
-  Value?: string;
-  // ParamExp fields
-  Param?: MvdanNode;
-  /** Any of these set means an operator beyond a bare `$X` / `${X}`. */
-  Excl?: boolean;
-  Length?: boolean;
-  Width?: boolean;
-  /** The subscript of `${a[…]}`: a word, `@` for every element. */
-  Index?: MvdanNode;
-  Slice?: unknown;
-  Repl?: unknown;
-  Names?: unknown;
-  Exp?: unknown;
-  // Stmt fields
-  Negated?: boolean;
-  /** `$'…'` on a SglQuoted (ANSI-C), `$"…"` on a DblQuoted. */
-  Dollar?: boolean;
-}
-
-interface MvdanRedirect extends MvdanNode {
-  Op: number;
-  /** The explicit source fd (`2> f` → a Lit "2"); absent when omitted. */
-  N?: MvdanNode;
-  /** The redirection target word (`> f` → the word `f`). */
-  Word?: MvdanWord;
-}
-
-interface MvdanWord extends MvdanNode {
-  Parts: MvdanNode[];
-}
-
-/** A leading `NAME=value` assignment on a CallExpr (mvdan `*syntax.Assign`). */
-interface MvdanAssign {
-  /** The variable name (a `*Lit`); its `.Value` is the name string. */
-  Name?: MvdanNode;
-  /** The RHS word; absent for a naked `NAME=` (empty value). */
-  Value?: MvdanWord;
-}
+// The shell AST comes from `./shell-syntax.ts`, the one module that loads a
+// parser. It loads it on the FIRST parse, not at import: this module sits in the
+// import graph of `core/hook-program.ts`, which the compiled-hook runtime loads
+// on EVERY matching tool call, and only a Bash predicate ever parses —
+// `decideProgram` returns `allow()` before building a `parseShellCommand` when
+// the tool is not Bash. `src/hook-runtime-graph.test.ts` pins it.
 
 // ---------------------------------------------------------------------------
-// Redirect operator codes from mvdan-sh (empirically confirmed via probe).
-// Op values:
-//   54 = >   (RdrOut)      55 = >>  (AppOut)    60 = >|  (RdrClob)
-//   64 = &>  (RdrAll)      65 = &>> (AppAll)
-//   56 = <   (RdrIn — NOT a write)   59 = >&  (DplOut — NOT a file write)
-//   61 = <<  (Hdoc — input)          63 = <<< (HereStr — input)
+// Redirect operator codes from sh-syntax (its `RedirOperator`, confirmed by
+// parsing each operator). Op values:
+//   63 = >   (RdrOut)      64 = >>  (AppOut)    69 = >|  (ClbOut)
+//   74 = &>  (RdrAll)      76 = &>> (AppAll)
+//   65 = <   (RdrIn — NOT a write)   68 = >&  (DplOut — NOT a file write)
+//   71 = <<  (Hdoc — input)          73 = <<< (WordHdoc — input)
+// The zsh-only clobbers (70 `>>|`, 75 `&>|`, 77 `&>>|`) do not parse as Bash.
 // ---------------------------------------------------------------------------
 
-const WRITE_REDIR_OPS = new Set([54, 55, 60, 64, 65]);
+const WRITE_REDIR_OPS = new Set([63, 64, 69, 74, 76]);
 
 /**
  * Op code → the operator as WRITTEN, so a normalized leaf can REPORT the
  * redirection it carries instead of a bare number. Pinned by
  * `bash-effects-normalized.test.ts`, which re-derives every entry by parsing the
- * operator itself — an mvdan-sh upgrade that renumbers a token fails there
+ * operator itself — a parser upgrade that renumbers a token fails there
  * LOUDLY instead of silently misclassifying a write as a read.
  */
 const REDIR_OP_NAMES: ReadonlyMap<number, string> = new Map([
-  [54, ">"],
-  [55, ">>"],
-  [56, "<"],
-  [57, "<>"],
-  [58, "<&"],
-  [59, ">&"],
-  [60, ">|"],
-  [61, "<<"],
-  [62, "<<-"],
-  [63, "<<<"],
-  [64, "&>"],
-  [65, "&>>"],
+  [63, ">"],
+  [64, ">>"],
+  [65, "<"],
+  [66, "<>"],
+  [67, "<&"],
+  [68, ">&"],
+  [69, ">|"],
+  [71, "<<"],
+  [72, "<<-"],
+  [73, "<<<"],
+  [74, "&>"],
+  [76, "&>>"],
 ]);
 
 // ---------------------------------------------------------------------------
@@ -319,26 +242,26 @@ function classifySed(staticArgs: readonly string[]): BashEffect {
 // ---------------------------------------------------------------------------
 
 /** Returns the static string value of a Word iff it is a single Lit part. */
-function getLiteral(word: MvdanWord | undefined): string | null {
+function getLiteral(word: ShWord | undefined): string | null {
   if (!word?.Parts || word.Parts.length !== 1) return null;
   const part = word.Parts[0];
   if (!part) return null;
-  if (sh().syntax.NodeType(part) === "Lit") return part.Value ?? null;
+  if (nodeType(part) === "Lit") return part.Value ?? null;
   return null;
 }
 
 /** Like getLiteral but also unwraps a single-Lit DblQuoted word. */
-function getLiteralDeep(word: MvdanWord | undefined): string | null {
+function getLiteralDeep(word: ShWord | undefined): string | null {
   if (!word?.Parts || word.Parts.length !== 1) return null;
   const p = word.Parts[0];
   if (!p) return null;
-  const t = sh().syntax.NodeType(p);
+  const t = nodeType(p);
   if (t === "Lit") return p.Value ?? null;
   if (t === "DblQuoted") {
-    const inner = p as MvdanWord;
+    const inner = p as ShWord;
     if (!inner.Parts || inner.Parts.length !== 1) return null;
     const ip = inner.Parts[0];
-    if (!ip || sh().syntax.NodeType(ip) !== "Lit") return null;
+    if (!ip || nodeType(ip) !== "Lit") return null;
     return ip.Value ?? null;
   }
   return null;
@@ -371,7 +294,7 @@ function combine(a: BashEffect, b: BashEffect): BashEffect {
 // ---------------------------------------------------------------------------
 
 /** Collect static (literal) arg strings from a CallExpr's args, skipping i=0 (head). */
-function staticCallArgs(args: MvdanWord[]): string[] {
+function staticCallArgs(args: readonly ShWord[]): string[] {
   const result: string[] = [];
   for (let i = 1; i < args.length; i++) {
     const lit = getLiteralDeep(args[i]);
@@ -381,7 +304,7 @@ function staticCallArgs(args: MvdanWord[]): string[] {
 }
 
 /** Resolve the head of a CallExpr to a static string, or null if dynamic. */
-function resolveHead(args: MvdanWord[]): string | null {
+function resolveHead(args: readonly ShWord[]): string | null {
   const headWord = args[0];
   if (!headWord) return null;
   return getLiteral(headWord);
@@ -412,7 +335,7 @@ function classifyFlagSensitive(
 }
 
 /** Classify a single CallExpr node (one simple command). */
-function classifyCall(node: MvdanNode): BashEffect {
+function classifyCall(node: ShNode): BashEffect {
   const args = node.Args;
   if (!args || args.length === 0) return "side-effecting";
 
@@ -433,7 +356,7 @@ function classifyCall(node: MvdanNode): BashEffect {
 // ---------------------------------------------------------------------------
 
 /** Classify a Stmt node (handles redirections and background). */
-function classifyStmt(stmt: MvdanNode): BashEffect {
+function classifyStmt(stmt: ShNode): BashEffect {
   if (stmt.Background === true) return "undecidable";
   if (stmt.Redirs) {
     for (const r of stmt.Redirs) {
@@ -446,8 +369,8 @@ function classifyStmt(stmt: MvdanNode): BashEffect {
 }
 
 /** Classify a Cmd node (the typed command inside a Stmt). */
-function classifyCmd(cmd: MvdanNode): BashEffect {
-  const t = sh().syntax.NodeType(cmd);
+function classifyCmd(cmd: ShNode): BashEffect {
+  const t = nodeType(cmd);
 
   switch (t) {
     case "CallExpr":
@@ -467,7 +390,7 @@ function classifyCmd(cmd: MvdanNode): BashEffect {
 }
 
 /** Classify a BinaryCmd (pipe / && / ||). */
-function classifyBinaryCmd(cmd: MvdanNode): BashEffect {
+function classifyBinaryCmd(cmd: ShNode): BashEffect {
   const xVerdict = cmd.X ? classifyStmt(cmd.X) : "side-effecting";
   const yVerdict = cmd.Y ? classifyStmt(cmd.Y) : "side-effecting";
   // For a pipe where the right side is a shell-escape, that already returns
@@ -476,7 +399,7 @@ function classifyBinaryCmd(cmd: MvdanNode): BashEffect {
 }
 
 /** Classify a list of Stmt nodes (Subshell/Block body or top-level File). */
-function classifyStmtList(stmts: MvdanNode[] | undefined): BashEffect {
+function classifyStmtList(stmts: readonly ShNode[] | undefined): BashEffect {
   if (!stmts || stmts.length === 0) return "read-only";
   let result: BashEffect = "read-only";
   for (const s of stmts) {
@@ -491,11 +414,11 @@ function classifyStmtList(stmts: MvdanNode[] | undefined): BashEffect {
 // ---------------------------------------------------------------------------
 
 /** Returns true if the AST contains a ProcSubst node anywhere. */
-function hasProcSubst(root: MvdanNode): boolean {
+function hasProcSubst(root: ShNode): boolean {
   let found = false;
-  sh().syntax.Walk(root, (node) => {
+  walk(root, (node) => {
     if (found) return false;
-    if (sh().syntax.NodeType(node) === "ProcSubst") {
+    if (nodeType(node) === "ProcSubst") {
       found = true;
       return false;
     }
@@ -517,13 +440,8 @@ function hasProcSubst(root: MvdanNode): boolean {
  * for a command it cannot fully prove read-only.
  */
 export function classifyBashCommand(command: string): BashEffect {
-  let file: MvdanNode;
-  try {
-    file = sh().syntax.NewParser().Parse(command, "cmd.sh");
-  } catch {
-    // mvdan-sh throws a Go error object (not an Error instance) on parse failure.
-    return "undecidable";
-  }
+  const file = parseOrNull(command);
+  if (!file) return "undecidable";
   // Pre-pass: detect ProcSubst (process substitution) anywhere in the AST.
   if (hasProcSubst(file)) return "undecidable";
   return classifyStmtList(file.Stmts);
@@ -549,15 +467,11 @@ export function isReadOnlyBash(command: string): boolean {
  * native `Bash(git:*)` glob (issue #30519) and a hand-written `grep` both miss.
  */
 export function leafCommands(command: string): string[][] {
-  let file: MvdanNode;
-  try {
-    file = sh().syntax.NewParser().Parse(command, "cmd.sh");
-  } catch {
-    return [];
-  }
+  const file = parseOrNull(command);
+  if (!file) return [];
   const out: string[][] = [];
-  sh().syntax.Walk(file, (node) => {
-    if (sh().syntax.NodeType(node) === "CallExpr" && node.Args) {
+  walk(file, (node) => {
+    if (nodeType(node) === "CallExpr" && node.Args) {
       const argv = node.Args.map((w) => getLiteral(w)).filter(
         (s): s is string => s !== null,
       );
@@ -646,7 +560,7 @@ export interface NormalizedLeaf {
   /**
    * Command-level env-assignments that apply to THIS leaf, keyed by variable
    * name → static value (empty string for a naked `NAME=`). Populated from both
-   * the mvdan leading `CallExpr.Assigns` (`PIP_INDEX_URL=… pip install …`) AND
+   * the leading `CallExpr.Assigns` (`PIP_INDEX_URL=… pip install …`) AND
    * the `NAME=value` words consumed by an `env` wrapper (`env NPM_CONFIG_REGISTRY=… npm i`).
    *
    * These carry supply-chain / behavior-altering configuration (`PIP_INDEX_URL`,
@@ -933,14 +847,14 @@ export function flagAliases(
  * — such a word can't be soundly reduced to a literal operation token.
  */
 function normalizeParts(
-  parts: readonly MvdanNode[] | undefined,
+  parts: readonly ShNode[] | undefined,
   inDoubleQuotes = false,
   unescape = false,
 ): string | null {
   if (!parts) return null;
   let out = "";
   for (const p of parts) {
-    const t = sh().syntax.NodeType(p);
+    const t = nodeType(p);
     if (t === "Lit") {
       out += unescape
         ? unescapeLit(p.Value ?? "", inDoubleQuotes)
@@ -948,7 +862,7 @@ function normalizeParts(
     } else if (t === "SglQuoted") {
       out += p.Value ?? "";
     } else if (t === "DblQuoted") {
-      const inner = normalizeParts((p as MvdanWord).Parts, true, unescape);
+      const inner = normalizeParts((p as ShWord).Parts, true, unescape);
       if (inner === null) return null;
       out += inner;
     } else if (t === "ParamExp") {
@@ -963,7 +877,7 @@ function normalizeParts(
 }
 
 /**
- * Resolve the backslashes a shell removes before it runs a word. mvdan-sh keeps
+ * Resolve the backslashes a shell removes before it runs a word. The parser keeps
  * them as written (`g\it` parses as `Lit("g\\it")`), yet `sh -c 'g\it --version'`
  * runs git: outside quotes a backslash makes the next character literal and is
  * itself dropped; inside double quotes it does so only before `$`, `` ` ``, `"`, `\\`
@@ -1172,10 +1086,9 @@ const isKnown = (w: string): boolean => !w.includes(DYNAMIC_WORD);
  * is `[NAME=VALUE]… [COMMAND [ARG]…]`, so the word is still an assignment the
  * wrapper table consumes, not an unknown command (Codex on #497).
  */
-function dynamicSlot(word: Readonly<MvdanWord>): string {
+function dynamicSlot(word: Readonly<ShWord>): string {
   const first = word.Parts[0];
-  const lit =
-    first && sh().syntax.NodeType(first) === "Lit" ? (first.Value ?? "") : "";
+  const lit = first && nodeType(first) === "Lit" ? (first.Value ?? "") : "";
   const name = /^[A-Za-z_][A-Za-z0-9_]*=/.exec(lit);
   return name ? `${name[0]}${DYNAMIC_WORD}` : DYNAMIC_WORD;
 }
@@ -1185,7 +1098,7 @@ function dynamicSlot(word: Readonly<MvdanWord>): string {
  * the wrapper table. `at` is how many words the table dropped off the front,
  * so `words[at]` is the program and `words.slice(at + 1)` its own arguments.
  */
-function resolveWords(words: readonly Readonly<MvdanWord>[]): {
+function resolveWords(words: readonly Readonly<ShWord>[]): {
   readonly probe: readonly string[];
   readonly resolved: readonly string[];
   readonly at: number;
@@ -1292,10 +1205,10 @@ export function stripWrappers(argv: readonly string[]): {
  *
  * Each leaf also carries its REDIRECTIONS ({@link LeafRedirect}), which live on
  * the enclosing `Stmt` rather than the `CallExpr` — walking CallExprs alone
- * dropped them, hiding the file a command writes. Every CallExpr in the mvdan AST
+ * dropped them, hiding the file a command writes. Every CallExpr in the AST
  * IS a `Stmt.Cmd`, so iterating statements finds exactly the same leaves.
  *
- * Purely additive: reuses the same mvdan-sh parse, changes nothing above. Parse
+ * Purely additive: reuses the same parse, changes nothing above. Parse
  * failure → []. A leaf with a dynamic head is skipped (can't be normalized).
  *
  * @internal Not on any entry since v53 (#518); the primitive `runs()` and `touches()` match over.
@@ -1338,7 +1251,7 @@ export type ShellEffect =
  * (`> f`, which still creates the file). A leaf carries only the redirections of
  * its own statement, so reading writes off the leaves dropped every one of those
  * shapes. Here every statement's redirections are effects of their own, whatever
- * its command is — mvdan keeps each redirection on a `Stmt`, so no shape is
+ * its command is — the parser keeps each redirection on a `Stmt`, so no shape is
  * enumerated and a construct bash adds later is covered too. Order: statements
  * as the walk meets them, each one's leaf before its redirections. Parse
  * failure → `[]`.
@@ -1348,27 +1261,24 @@ export function shellEffects(command: string): readonly ShellEffect[] {
   return file ? statements(file).flatMap(stmtEffects) : [];
 }
 
-/** The command parsed, or `null` — mvdan-sh throws a Go error object on bad input. */
-function parseOrNull(src: string): MvdanNode | null {
-  try {
-    return sh().syntax.NewParser().Parse(src, "cmd.sh");
-  } catch {
-    return null;
-  }
+/** The command parsed, or `null` when the parser cannot read it. */
+function parseOrNull(src: string): ShNode | null {
+  const parsed = parseShell(src);
+  return parsed.kind === "ok" ? parsed.file : null;
 }
 
 /** Every statement of a parsed command, in walk order. */
-function statements(file: Readonly<MvdanNode>): readonly MvdanNode[] {
-  const out: MvdanNode[] = [];
-  sh().syntax.Walk(file, (node) => {
-    if (sh().syntax.NodeType(node) === "Stmt") out.push(node);
+function statements(file: Readonly<ShNode>): readonly ShNode[] {
+  const out: ShNode[] = [];
+  walk(file, (node) => {
+    if (nodeType(node) === "Stmt") out.push(node);
     return true;
   });
   return out;
 }
 
 /** One statement's effects: its simple command, then its redirections. */
-function stmtEffects(stmt: Readonly<MvdanNode>): readonly ShellEffect[] {
+function stmtEffects(stmt: Readonly<ShNode>): readonly ShellEffect[] {
   const redirs = stmt.Redirs ?? [];
   const leaf = stmt.Cmd ? normalizeCallExpr(stmt.Cmd, redirs) : null;
   return [
@@ -1389,7 +1299,7 @@ function stmtEffects(stmt: Readonly<MvdanNode>): readonly ShellEffect[] {
 }
 
 /** {@link subcommandUnknown} over a simple command's words, wrappers resolved, slots kept. */
-function leafSubcommandUnknown(words: readonly Readonly<MvdanWord>[]): boolean {
+function leafSubcommandUnknown(words: readonly Readonly<ShWord>[]): boolean {
   const { resolved } = resolveWords(words);
   return subcommandUnknown(normalizeHead(resolved[0] ?? ""), resolved.slice(1));
 }
@@ -1406,9 +1316,9 @@ function leafSubcommandUnknown(words: readonly Readonly<MvdanWord>[]): boolean {
  * word per element even when quoted. `$HOME` is canonicalized to `~` by the
  * normalizer, and `$((…))` yields digits, so neither counts.
  */
-function splitsWords(word: Readonly<MvdanWord>): boolean {
+function splitsWords(word: Readonly<ShWord>): boolean {
   return (word.Parts ?? []).some((p) => {
-    const t = sh().syntax.NodeType(p);
+    const t = nodeType(p);
     if (t === "CmdSubst") return true;
     if (t === "ParamExp") return p.Param?.Value !== "HOME";
     return t === "DblQuoted" && (p.Parts ?? []).some(expandsToMany);
@@ -1421,14 +1331,14 @@ function splitsWords(word: Readonly<MvdanWord>): boolean {
  * A leaf exists only for a CallExpr, whose `Args` are words.
  */
 function programArgs(
-  words: readonly Readonly<MvdanWord>[],
-): readonly Readonly<MvdanWord>[] {
+  words: readonly Readonly<ShWord>[],
+): readonly Readonly<ShWord>[] {
   return words.slice(resolveWords(words).at + 1);
 }
 
 /** `$@` or `${a[@]}`: one word per element, quoted or not. */
-function expandsToMany(p: Readonly<MvdanNode>): boolean {
-  if (sh().syntax.NodeType(p) !== "ParamExp") return false;
+function expandsToMany(p: Readonly<ShNode>): boolean {
+  if (nodeType(p) !== "ParamExp") return false;
   const index = p.Index?.Parts ?? [];
   return (
     p.Param?.Value === "@" || (index.length === 1 && index[0]?.Value === "@")
@@ -1598,7 +1508,7 @@ const UNPARSABLE_READING: ShellReading = {
 
 const EMPTY_READING: ShellReading = { effects: [], inner: [], hidden: [] };
 
-function readFile(file: Readonly<MvdanNode>, depth: number): ShellReading {
+function readFile(file: Readonly<ShNode>, depth: number): ShellReading {
   const stmts = statements(file);
   const nested = stmts.map((st) => followCarried(st, depth));
   return {
@@ -1612,10 +1522,9 @@ function readFile(file: Readonly<MvdanNode>, depth: number): ShellReading {
 }
 
 /** Read one statement's hand-off: parse a literal string, or say why not. */
-function followCarried(stmt: Readonly<MvdanNode>, depth: number): ShellReading {
+function followCarried(stmt: Readonly<ShNode>, depth: number): ShellReading {
   const call = stmt.Cmd;
-  const c =
-    call && sh().syntax.NodeType(call) === "CallExpr" ? carriedBy(call) : NONE;
+  const c = call && nodeType(call) === "CallExpr" ? carriedBy(call) : NONE;
   if (c.kind === "none") return EMPTY_READING;
   if (c.kind === "hidden") return { ...EMPTY_READING, hidden: [c.hidden] };
   const hide = (reason: HiddenReason): ShellReading => ({
@@ -1659,7 +1568,7 @@ function underDirectory(e: ShellEffect, dir: string | null): ShellEffect {
  * (`$G push`, `sudo $CMD`) names no program at all, so it is hidden: whatever it
  * holds could be the command the gate was written to block.
  */
-function carriedBy(call: Readonly<MvdanNode>): Carried {
+function carriedBy(call: Readonly<ShNode>): Carried {
   const words = call.Args ?? [];
   const { probe, resolved, at } = resolveWords(words);
   const wrapped = wrapperHides(probe, at);
@@ -1724,7 +1633,7 @@ function wrapperHides(probe: readonly string[], at: number): string | null {
 function shellCarries(
   shell: string,
   args: readonly string[],
-  argWords: readonly Readonly<MvdanWord>[],
+  argWords: readonly Readonly<ShWord>[],
 ): Carried {
   if (args.length === 2 && args[0] === "-c") {
     const text = literalText(argWords[1]);
@@ -1749,7 +1658,7 @@ function shellCarries(
 /** `eval A B …` runs its literal arguments joined by spaces. */
 function evalCarries(
   args: readonly string[],
-  argWords: readonly Readonly<MvdanWord>[],
+  argWords: readonly Readonly<ShWord>[],
 ): Carried {
   if (args.length === 0) return NONE;
   if (args[0]?.startsWith("-")) return hiddenBy("eval", "shell-options");
@@ -1766,15 +1675,15 @@ function evalCarries(
  * `~` on purpose — a string re-parsed as CODE needs the bytes the inner shell
  * reads.
  */
-function literalText(word: Readonly<MvdanWord> | undefined): string | null {
+function literalText(word: Readonly<ShWord> | undefined): string | null {
   const parts = (word?.Parts ?? []).map((p) => literalPart(p, false));
   return word && parts.every((t): t is string => t !== null)
     ? parts.join("")
     : null;
 }
 
-function literalPart(p: Readonly<MvdanNode>, inDq: boolean): string | null {
-  switch (sh().syntax.NodeType(p)) {
+function literalPart(p: Readonly<ShNode>, inDq: boolean): string | null {
+  switch (nodeType(p)) {
     case "Lit":
       return unescapeLit(p.Value ?? "", inDq);
     case "SglQuoted":
@@ -1802,15 +1711,15 @@ function literalPart(p: Readonly<MvdanNode>, inDq: boolean): string | null {
  * PATH a word names can use neither behaviour — `$CLAUDE_PROJECT_DIR/.claude/hooks/x.sh`
  * has to survive as written, because a file resolver matches it by suffix.
  */
-function sourceParts(parts: readonly MvdanNode[] | undefined): string | null {
+function sourceParts(parts: readonly ShNode[] | undefined): string | null {
   if (!parts) return null;
   let out = "";
   for (const p of parts) {
-    const t = sh().syntax.NodeType(p);
+    const t = nodeType(p);
     if (t === "Lit" || t === "SglQuoted") {
       out += p.Value ?? "";
     } else if (t === "DblQuoted") {
-      const inner = sourceParts((p as MvdanWord).Parts);
+      const inner = sourceParts((p as ShWord).Parts);
       if (inner === null) return null;
       out += inner;
     } else if (t === "ParamExp") {
@@ -1865,14 +1774,10 @@ function sourceParts(parts: readonly MvdanNode[] | undefined): string | null {
  * Parse failure → `[]`.
  */
 export function leafArgvSource(command: string): string[][] {
-  let file: MvdanNode;
-  try {
-    file = sh().syntax.NewParser().Parse(command, "cmd.sh");
-  } catch {
-    return [];
-  }
+  const file = parseOrNull(command);
+  if (!file) return [];
   const out: string[][] = [];
-  const emit = (node: MvdanNode): void => {
+  const emit = (node: ShNode): void => {
     if (!node.Args?.length) return;
     const argv = node.Args.map((w) => sourceParts(w.Parts) ?? "");
     // `command -v x` DESCRIBES x; it does not run it. Without this the wrapper
@@ -1888,13 +1793,13 @@ export function leafArgvSource(command: string): string[][] {
   };
   // Both return TRUE when control provably does not continue past this node in
   // the ENCLOSING shell — the list stops there.
-  const stmts = (list: readonly MvdanNode[] | undefined): boolean => {
+  const stmts = (list: readonly ShNode[] | undefined): boolean => {
     for (const st of list ?? []) if (descend(st)) return true;
     return false;
   };
-  const descend = (node: MvdanNode | undefined): boolean => {
+  const descend = (node: ShNode | undefined): boolean => {
     if (!node) return false;
-    switch (sh().syntax.NodeType(node)) {
+    switch (nodeType(node)) {
       case "Stmt":
         // `cmd &` runs in a background SUBSHELL, so a terminator inside it never
         // reaches this shell (measured: `exit 0 & ./x.sh` runs `./x.sh`).
@@ -1903,8 +1808,8 @@ export function leafArgvSource(command: string): string[][] {
         emit(node);
         return terminates(node);
       case "BinaryCmd":
-        // `&&` (10) and `||` (11) short-circuit, so only X is certain; a
-        // PIPELINE (`|` 12, `|&` 13) runs both sides.
+        // `&&` (11) and `||` (12) short-circuit, so only X is certain; a
+        // PIPELINE (`|` 13, `|&` 14) runs both sides.
         if (node.Op === PIPE_OP || node.Op === PIPE_ALL_OP) {
           descend(node.X);
           descend(node.Y);
@@ -1961,7 +1866,7 @@ export function leafArgvSource(command: string): string[][] {
  *    this rule would most easily get wrong, and the measurement above is why it
  *    does not. The exec'd program itself is emitted as a leaf like any other.
  */
-function terminates(call: MvdanNode): boolean {
+function terminates(call: ShNode): boolean {
   const head = call.Args?.[0] ? getLiteral(call.Args[0]) : null;
   if (head === "exit" || head === "return") return true;
   // `exec` with at least one more word. A word that is only an option
@@ -1982,14 +1887,14 @@ function terminates(call: MvdanNode): boolean {
  * no terminator answers `false`, so `if …; then echo warn; fi; bash hooks/x.sh`
  * still attributes the hook.
  */
-function mayTerminate(node: MvdanNode): boolean {
+function mayTerminate(node: ShNode): boolean {
   let found = false;
-  sh().syntax.Walk(node, (n) => {
+  walk(node, (n) => {
     if (found) return false;
     // A function BODY is not executed where it is written, so a `return`/`exit`
     // inside one says nothing about control here.
-    if (sh().syntax.NodeType(n) === "FuncDecl") return false;
-    if (sh().syntax.NodeType(n) === "CallExpr" && terminates(n)) found = true;
+    if (nodeType(n) === "FuncDecl") return false;
+    if (nodeType(n) === "CallExpr" && terminates(n)) found = true;
     return !found;
   });
   return found;
@@ -2049,12 +1954,12 @@ function inspectsOnly(argv: readonly string[]): boolean {
   return false;
 }
 
-/** `BinaryCmd.Op` for `|` and `|&` — the two that run BOTH sides. */
-const PIPE_OP = 12;
-const PIPE_ALL_OP = 13;
+/** `BinaryCmd.Op` for `|` and `|&` — the two that run BOTH sides (sh-syntax `BinCmdOperator`). */
+const PIPE_OP = 13;
+const PIPE_ALL_OP = 14;
 
 /** Normalize a Stmt's redirections into {@link LeafRedirect}s (source order). */
-function normalizeRedirects(redirs: readonly MvdanRedirect[]): LeafRedirect[] {
+function normalizeRedirects(redirs: readonly ShRedirect[]): LeafRedirect[] {
   return redirs.map((r) => {
     const fd = Number(r.N?.Value);
     return {
@@ -2067,7 +1972,7 @@ function normalizeRedirects(redirs: readonly MvdanRedirect[]): LeafRedirect[] {
 }
 
 /** Collect a CallExpr's leading `NAME=value` env-assignments into a name→value map. */
-function collectAssigns(node: MvdanNode): Map<string, string | null> {
+function collectAssigns(node: ShNode): Map<string, string | null> {
   const assigns = new Map<string, string | null>();
   for (const a of node.Assigns ?? []) {
     const name = a.Name?.Value;
@@ -2084,11 +1989,10 @@ function collectAssigns(node: MvdanNode): Map<string, string | null> {
  * wraps it) to a {@link NormalizedLeaf}, or null if it isn't one / has a dynamic head.
  */
 function normalizeCallExpr(
-  node: MvdanNode,
-  redirs: readonly MvdanRedirect[],
+  node: ShNode,
+  redirs: readonly ShRedirect[],
 ): NormalizedLeaf | null {
-  if (sh().syntax.NodeType(node) !== "CallExpr" || !node.Args?.length)
-    return null;
+  if (nodeType(node) !== "CallExpr" || !node.Args?.length) return null;
   const headRaw = normalizeParts(node.Args[0]?.Parts, false, true);
   if (headRaw === null) return null; // dynamic head → not normalizable
   const rawHead = normalizeHead(headRaw);
@@ -2122,7 +2026,7 @@ function normalizeCallExpr(
   const head = normalizeHead(stripped.argv[0] ?? rawHead);
   const args = stripped.argv.slice(1).filter(isKnown);
 
-  // Command-level assignments: mvdan leading `CallExpr.Assigns` plus any
+  // Command-level assignments: the leading `CallExpr.Assigns` plus any
   // `NAME=value` words an `env` wrapper consumed on the way to the real command.
   const assigns = collectAssigns(node);
   for (const [k, v] of stripped.envAssigns) assigns.set(k, v);

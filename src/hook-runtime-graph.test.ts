@@ -5,8 +5,8 @@
  * run-program` LOADS is a user-visible cost, not an implementation detail. The
  * whole fix was a set of lazy boundaries: the CLI verb barrel behind the
  * dispatcher shim (`src/cli.ts`), `@iarna/toml` behind its two serialize sites
- * (`core/hook-program.ts`, `hook-install.ts`), `mvdan-sh` behind the first parse
- * (`core/bash-effects.ts`), and the adapter registry behind the react role
+ * (`core/hook-program.ts`, `hook-install.ts`), `sh-syntax` behind the first parse
+ * (`core/shell-syntax.ts`), and the adapter registry behind the react role
  * (`hook-runtime.ts`). Each of those is one convenient top-level `import` away
  * from being undone, silently, by someone who has no reason to suspect the file
  * they are editing is on a hot path.
@@ -27,8 +27,8 @@
  * BOTH DIRECTIONS ARE ASSERTED, because an "is absent" test that can only ever
  * pass is worth nothing:
  *
- *   file gate → `mvdan-sh` ABSENT   (it never parses a command)
- *   bash gate → `mvdan-sh` PRESENT  (it does, and that cost is the work it asked for)
+ *   file gate → `sh-syntax` ABSENT   (it never parses a command)
+ *   bash gate → `sh-syntax` PRESENT  (it does, and that cost is the work it asked for)
  *   `--help`  → `cli-main.js` PRESENT (the shim did not accidentally orphan the verbs)
  *
  * Harness scope (`test-both-harnesses`): ONE run covers both. Nothing here
@@ -194,9 +194,9 @@ describe("hook-runtime module graph", () => {
       FILE_EVENT,
     );
     expect(
-      has(graph, "mvdan-sh"),
-      "a file gate pulled mvdan-sh. It never inspects a command, so it must " +
-        "not pay for the parser — core/bash-effects.ts requires it on first " +
+      has(graph, "sh-syntax"),
+      "a file gate pulled sh-syntax. It never inspects a command, so it must " +
+        "not pay for the parser — core/shell-syntax.ts requires it on first " +
         "parse, not at module load.",
     ).toBe(false);
   });
@@ -208,7 +208,7 @@ describe("hook-runtime module graph", () => {
       ["hook-runtime", "run-program", BASH_GATE],
       BASH_EVENT,
     );
-    expect(has(graph, "mvdan-sh")).toBe(true);
+    expect(has(graph, "sh-syntax")).toBe(true);
     expect(has(graph, "cli-main.js")).toBe(false);
   });
 
@@ -257,8 +257,8 @@ export default experimental_defineReact({
       BASH_POST,
     );
     expect(
-      has(graph, "mvdan-sh"),
-      "a Bash react that reads only e.response pulled mvdan-sh. The react's " +
+      has(graph, "sh-syntax"),
+      "a Bash react that reads only e.response pulled sh-syntax. The react's " +
         "ShellCommand must parse on the first predicate call, not when the event " +
         "is built (core/hook-program.ts parseShellCommand).",
     ).toBe(false);
@@ -276,7 +276,7 @@ export default experimental_defineReact({
       ],
       BASH_POST,
     );
-    expect(has(graph, "mvdan-sh")).toBe(true);
+    expect(has(graph, "sh-syntax")).toBe(true);
   });
 });
 
