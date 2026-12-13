@@ -736,25 +736,27 @@ and a self-contained **HTML report**. It's a local report, not a CI step (CI use
 [`lint`](#lint-files)).
 
 ```
-testbud audit · notes
-  A  90/100   2 skills · 0 agents · 0 hooks · 0 commands
-     = 100 − 10 Safety
+testbud audit · notes                                  A  90/100
+  2 skills
+────────────────────────────────────────────────────────────────
 
-  Wiring         100  ✓ every file, tool, event, script and skill trigger works as named
-  Safety          90  ⚠ 2 skills or subagents with all three tools open
-  Coverage            ○ 0 of 2 tested · evals not measured   (not graded)
+  Wiring     100  ✓ every file, tool, script and skill trigger it names works
+  Safety      90  ⚠ 2 skills inherit every tool, so they can leak data
+  Coverage     –  ○ 0 of 2 tested · evals not measured   not graded
 
 Fix first
-  1. Safety: no `disallowed-tools:` line, so every session tool is inherited
-     → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake
-     changelog · release-notes
+  1. 2 skills inherit every tool because they have no `disallowed-tools:` line
+     → add `disallowed-tools: WebFetch, WebSearch, Bash`
+       changelog, release-notes
 
-Full report: .testbud/report/testbud-report.html
+  full report: .testbud/report/testbud-report.html · or run with --verbose
+
+ℹ Executing checks run only interactively · for automation: https://github.com/zernie/testbud/blob/main/docs/harness-testing.md
 ```
 
 (A real run on a two-skill plugin. The two skills inherit every session tool,
-which costs 10 points on Safety and in the headline; the line under the grade
-shows that sum. Wiring groups the Truthfulness, Structure and Triggering rings.
+which costs 10 points on Safety and in the headline; `--verbose` shows that
+sum under the grade. Wiring groups the Truthfulness, Structure and Triggering rings.
 Coverage groups Tested and Evaluated and is never graded. `--verbose` prints
 every ring, every finding and the inventory: [what each part of the screen
 is](audit.md#what-it-prints).)

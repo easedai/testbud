@@ -31,6 +31,7 @@ import {
   scoredIssues,
   advisoryIssues,
   disallowedToolIssues,
+  type ToolIssue,
 } from "./core/tool-contract.js";
 import type { HookEventIssue } from "./core/hook-events.js";
 import { editDistance } from "./core/edit-distance.js";
@@ -111,6 +112,7 @@ import type {
   ScanDelegationFinding,
   ScanReport,
   VocabularyNote,
+  VocabularyNoteTerm,
 } from "./scan.js";
 
 // The scalar fields scan reads from a skill/agent `---` block, via the shared
@@ -1714,6 +1716,21 @@ function agentRoleOf(md: string, dialect: HarnessDialect): AgentRole {
  * noise is what this whole change exists to stop producing. Unrecognised names
  * stay one-per-tool — each carries its own did-you-mean.
  */
+/** The note's tool as data, when the note is about one retired or unknown name. */
+function noteTerm(
+  agent: ScanAgent,
+  i: ToolIssue,
+): Pick<VocabularyNote, "term"> {
+  if (i.verdict !== "retired" && i.verdict !== "unrecognised") return {};
+  const term: VocabularyNoteTerm = {
+    unit: agent.name,
+    tool: i.tool,
+    verdict: i.verdict,
+    ...(i.replacedBy !== undefined ? { replacedBy: i.replacedBy } : {}),
+  };
+  return { term };
+}
+
 function groupAgentToolNotes(agent: ScanAgent): VocabularyNote[] {
   const notes = advisoryIssues(agent.toolNotes ?? []);
   const byCondition = new Map<string, string[]>();
@@ -1725,7 +1742,7 @@ function groupAgentToolNotes(agent: ScanAgent): VocabularyNote[] {
       byCondition.set(i.condition, at);
       continue;
     }
-    out.push({ where: agent.path, message: i.message });
+    out.push({ where: agent.path, message: i.message, ...noteTerm(agent, i) });
   }
   for (const [condition, tools] of byCondition)
     out.push({

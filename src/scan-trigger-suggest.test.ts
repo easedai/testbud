@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import {
   decideExecute,
   formatExecuteSkip,
+  formatExecuteSkipHint,
   HARNESS_TESTING_DOCS_URL,
   scaffoldTriggerPrompts,
   staleMeasureWarning,
@@ -110,6 +111,22 @@ describe("formatExecuteSkip", () => {
     const note = formatExecuteSkip("remembered-no");
     expect(note).toContain("audit.measure");
     expect(note).not.toContain("--measure`");
+  });
+});
+
+describe("formatExecuteSkipHint (the first screen's one line)", () => {
+  it.each(["headless", "remembered-no"] as const)("%s is one line", (r) => {
+    const hint = formatExecuteSkipHint(r) ?? "";
+    // Guards: the first screen's hint growing back into a paragraph.
+    expect(hint.trim().split("\n")).toHaveLength(1);
+  });
+
+  it("headless keeps the testing-API docs reachable without --verbose", () => {
+    // Guards: the harness-testing URL gone from the default output.
+    expect(formatExecuteSkipHint("headless")).toContain(
+      HARNESS_TESTING_DOCS_URL,
+    );
+    expect(formatExecuteSkipHint("nothing")).toBeNull();
   });
 });
 

@@ -346,6 +346,23 @@ export interface VocabularyNote {
   /** Where it was found — a hook event key, or an agent's path. */
   readonly where: string;
   readonly message: string;
+  /**
+   * The one tool name the note is about, as data, so a short view can say it in
+   * its own words instead of cutting `message`. Present only on a per-tool
+   * agent note whose name is retired or unknown; absent on a hook event note
+   * and on a group of conditional tools.
+   */
+  readonly term?: VocabularyNoteTerm;
+}
+
+/** The tool name a {@link VocabularyNote} is about, and the agent that lists it. */
+export interface VocabularyNoteTerm {
+  /** The agent's name (`ScanAgent.name`). */
+  readonly unit: string;
+  readonly tool: string;
+  readonly verdict: "retired" | "unrecognised";
+  /** The live name that replaced a retired one, when the vocabulary names one. */
+  readonly replacedBy?: string;
 }
 
 export interface ScanTrifectaFinding {
@@ -2014,26 +2031,53 @@ export function formatScanReport(
 }
 
 /**
+ * One alert, and how the first screen of `audit` shows it. `own-line`: a
+ * severe one keeps a line of its own (nothing was read, an instruction file
+ * over its budget, frontmatter whose fields are dropped), since each changes
+ * what the grade means; so does an ungraded group's count, a short line about
+ * rules the user turned on. `counted`: the rest (loader warnings, a deprecated
+ * `keyFiles`, frontmatter the harness reads anyway) share one count line
+ * there and are printed in full under `--verbose`.
+ */
+export interface AuditAlert {
+  readonly line: string;
+  readonly shown: "own-line" | "counted";
+}
+
+/**
  * The report's ALERTS: lines about the repo as a whole, not one unit and not
  * inventory — the empty-machine warning, an always-loaded budget overrun, a
  * file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
- * unparsable frontmatter, and how much each ungraded group found. `audit`
- * prints them one line each under its rings by default; the full report
- * (`formatScanReport`, `--verbose`) prints the same facts in place.
+ * unparsable frontmatter, and how much each ungraded group found. The full
+ * report (`formatScanReport`, `--verbose`) prints the same facts in place.
  */
-export function auditAlerts(r: FilteredScan<ScanReport>): readonly string[] {
+export function auditAlertList(
+  r: FilteredScan<ScanReport>,
+): readonly AuditAlert[] {
+  const own = (line: string): AuditAlert => ({ line, shown: "own-line" });
+  const counted = (line: string): AuditAlert => ({ line, shown: "counted" });
+  const frontmatter = (
+    kind: FrontmatterParseIssue["kind"],
+  ): readonly string[] =>
+    malformedFrontmatterNotes(
+      r.malformedFrontmatter.filter((i) => i.kind === kind),
+    ).filter((l) => l !== "");
   return [
-    ...(isEmptyMachine(r) ? [NOTHING_READ] : []),
-    ...budgetAlerts(r),
-    ...(r.deprecatedKeyFiles ?? []).map(
-      (f) => `⚠ ${f.path}: ${keyFilesCost(f)}`,
+    ...(isEmptyMachine(r) ? [own(NOTHING_READ)] : []),
+    ...budgetAlerts(r).map(own),
+    ...(r.deprecatedKeyFiles ?? []).map((f) =>
+      counted(`⚠ ${f.path}: ${keyFilesCost(f)}`),
     ),
-    ...r.warnings.map((x) => `⚠ ${x}`),
-    ...malformedFrontmatterNotes(r.malformedFrontmatter).filter(
-      (l) => l !== "",
-    ),
-    ...r.ungraded.flatMap(ungradedAlert),
+    ...r.warnings.map((x) => counted(`⚠ ${x}`)),
+    ...frontmatter("dropped").map(own),
+    ...frontmatter("loaded-lenient").map(counted),
+    ...r.ungraded.flatMap(ungradedAlert).map(own),
   ];
+}
+
+/** The alert lines of {@link auditAlertList}, in its order. */
+export function auditAlerts(r: FilteredScan<ScanReport>): readonly string[] {
+  return auditAlertList(r).map((a) => a.line);
 }
 
 /** The budget alerts: the always-loaded total, each limit, each on-demand file over. */

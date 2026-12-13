@@ -87,6 +87,8 @@ export interface ToolIssue {
    * same sentence per tool.
    */
   readonly condition?: string;
+  /** The live name that replaced it, present only for a `retired` verdict that names one. */
+  readonly replacedBy?: string;
   /** `"scored"` counts toward the grade; `"advisory"` never does. */
   readonly severity: IssueSeverity;
   /** A ready-to-show, actionable message. */
@@ -248,6 +250,7 @@ function toolIssue(
     kind: TOOL_ISSUE_KIND[verdict],
     suggestion: issue.suggestion,
     ...(issue.condition !== undefined ? { condition: issue.condition } : {}),
+    ...(issue.replacedBy !== undefined ? { replacedBy: issue.replacedBy } : {}),
     severity: issue.severity,
     message: issue.message,
   };
