@@ -433,7 +433,7 @@ function refsInInline(
   children: readonly {
     type: string;
     content: string;
-    attrGet: (n: string) => string | null;
+    attrGet: (n: string) => string | number | null;
   }[],
   line: number,
   out: MarkdownRef[],
@@ -450,7 +450,8 @@ function refsInInline(
     // taken and the alt is not descended into.
     const destAttr = DESTINATION_ATTR[child.type];
     const dest = destAttr === undefined ? null : child.attrGet(destAttr);
-    if (dest) out.push({ kind: "link", value: dest, line });
+    if (typeof dest === "string" && dest !== "")
+      out.push({ kind: "link", value: dest, line });
     else if (child.type === "code_inline" && linkDepth === 0)
       out.push({ kind: "code", value: child.content, line });
   }

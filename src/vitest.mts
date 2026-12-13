@@ -27,17 +27,22 @@ import type { Check } from "./check.js";
 
 expect.extend(testbudMatchers);
 
-declare module "@vitest/expect" {
-  interface Matchers<T = any> {
-    toHaveCreated(path: string): T;
-    toBlock(): T;
+// vitest 5 declares `Matchers` in `vitest` itself; a merged declaration must
+// repeat its type parameters exactly, and `R` is the assertion's return type.
+declare module "vitest" {
+  interface Matchers<
+    R extends void | Promise<void> = void | Promise<void>,
+    T = unknown,
+  > {
+    toHaveCreated(path: string): R;
+    toBlock(): R;
     toBeatBaseline(
       baseline: string,
       arm: string,
       metric: string,
       by?: number,
-    ): T;
-    toPass(check: Check<any>): T;
-    toPassAll(checks: readonly Check<any>[]): T;
+    ): R;
+    toPass(check: Check<any>): R;
+    toPassAll(checks: readonly Check<any>[]): R;
   }
 }

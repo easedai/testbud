@@ -128,7 +128,7 @@ function refOfChild(
   const attr = DESTINATION_ATTR[child.type];
   const dest = attr === undefined ? null : child.attrGet(attr);
   const before = walk.words;
-  if (dest !== null && dest !== "")
+  if (typeof dest === "string" && dest !== "")
     return [
       {
         kind: "link",
