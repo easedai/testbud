@@ -1,6 +1,6 @@
 /**
  * Renders the README's terminal sample, `testbud-audit-terminal.png`, from a
- * real `testbud audit` run, and writes the plain text it drew beside it
+ * real `testbud audit --verbose` run, and writes the plain text it drew beside it
  * (`testbud-audit-terminal.txt`). Human-run; never in CI. Its test reruns the
  * audit and fails when that text no longer matches, so a change to the
  * audit's output cannot leave the picture stale.
@@ -8,7 +8,9 @@
  *   npm run build && node tools/render-audit-image.ts
  *
  * Steps: run the built CLI on `test/fixtures/lint-mixed-findings` with colour
- * forced on, keep the title, the graded rings' score rows, the grade line and its
+ * forced on and `--verbose` (the default first screen's status phrases run past
+ * 50 columns), keep the title, the graded printed rings' score rows (Wiring,
+ * Safety), the grade line and its
  * arithmetic (each under 50 columns, so the text stays readable on a phone with nothing
  * wrapped; the findings under each ring are left out), turn the ANSI colours into HTML with
  * `ansi-to-html`, and screenshot that in Chromium through Playwright.
@@ -65,7 +67,13 @@ export function runAudit(): string {
     });
     return execFileSync(
       process.execPath,
-      [resolve(ROOT, "dist/cli.js"), "audit", "--no-html", "--no-json"],
+      [
+        resolve(ROOT, "dist/cli.js"),
+        "audit",
+        "--no-html",
+        "--no-json",
+        "--verbose",
+      ],
       { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
   } finally {
@@ -125,7 +133,7 @@ function page(body: string): string {
   return `<html><body style="margin:0;background:transparent">
 <div id="t" style="display:inline-block;background:${p.bg};border-radius:10px;padding:0 0 18px;font:14px/1.5 'DejaVu Sans Mono',Menlo,monospace;color:${p.fg}">
 <div style="padding:10px 14px">${dot("#ff5f56")} ${dot("#ffbd2e")} ${dot("#27c93f")}</div>
-<pre style="margin:0;padding:0 22px;font:inherit"><span style="color:${p.gray}">$</span> npx testbud audit\n\n${body}</pre>
+<pre style="margin:0;padding:0 22px;font:inherit"><span style="color:${p.gray}">$</span> npx testbud audit --verbose\n\n${body}</pre>
 </div></body></html>`;
 }
 

@@ -22,6 +22,7 @@ npx testbud eval --update           # Record each named eval's result to a commi
 npx testbud eval --check            # Verify committed eval results against current inputs WITHOUT a model — the CI staleness gate
 npx testbud audit [dir]              # Lighthouse for your harness: category rings + fixes (a deterministic read); writes .testbud/report/testbud-report.html + .json
                                      # the executing checks (your hooks · live MCP · do skills FIRE?) run only interactively — a plain audit asks each run
+npx testbud audit --verbose          # The full text report: every finding, the inventory, the fix list (default: one short screen)
 npx testbud audit <dir> --no-html    # Skip writing testbud-report.html · --no-json skips the JSON artifact (both written by default)
 npx testbud audit <dir> --out=reports  # Write the report to a custom dir (CI upload) · --no-open skips auto-opening the HTML
 npx testbud audit <dir> --json       # Print the versioned AuditReport JSON to stdout (the upload/CI contract)
@@ -735,30 +736,28 @@ and a self-contained **HTML report**. It's a local report, not a CI step (CI use
 [`lint`](#lint-files)).
 
 ```
-Harness audit
+testbud audit · notes
+  A  90/100   2 skills · 0 agents · 0 hooks · 0 commands
+     = 100 − 10 Safety
 
-  ● Truthfulness   100  ██████████████████████
-  ● Triggering     100  ██████████████████████
-  ● Structure      100  ██████████████████████
-  ● Safety          90  ████████████████████░░
+  Wiring         100  ✓ every file, tool, event, script and skill trigger works as named
+  Safety          90  ⚠ 2 skills or subagents with all three tools open
+  Coverage            ○ 0 of 2 tested · evals not measured   (not graded)
 
-       ⚠ no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding)
-         → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake
-         changelog · release-notes
+Fix first
+  1. Safety: no `disallowed-tools:` line, so every session tool is inherited
+     → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake
+     changelog · release-notes
 
-  ● Tested          94  █████████████████████░  · advisory (not graded)
-       └ 2 surfaces with no testbud harness (deterministic, free)
-  ? Evaluated     not measured  · advisory (not graded)
-       └ 2 surfaces never measured with a real model
-       └ not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)
-
-Harness health: A (90/100)
-  = 100 − 10 Safety
+Full report: .testbud/report/testbud-report.html
 ```
 
 (A real run on a two-skill plugin. The two skills inherit every session tool,
 which costs 10 points on Safety and in the headline; the line under the grade
-shows that sum.)
+shows that sum. Wiring groups the Truthfulness, Structure and Triggering rings;
+Coverage groups Tested and Evaluated and is never graded. `--verbose` prints
+every ring, every finding and the inventory: [what each part of the screen
+is](audit.md#what-it-prints).)
 
 The six rings and how the grade is computed are on [the audit page](audit.md#the-six-rings); each ring is 0 to 100 and an n/a ring shows `n/a`, never a false 0. All six are **deterministic** (no execution), computed from files on disk.
 (The **executing** "do your hooks actually block?" disaster-battery is
@@ -1132,7 +1131,9 @@ report. (You _can_ pipe `audit --json` somewhere, but it's not a pass/fail gate.
 
 #### What `audit` prints: `--format=text|json|md`
 
-`--format=` picks what goes to stdout: `text` (the terminal report, the default),
+`--format=` picks what goes to stdout: `text` (the terminal report, the default:
+one screen with the grade, a row per printed ring, the alerts and the three
+fixes to make first; `--verbose` prints every finding instead),
 `json` (the versioned `AuditReport`, for a
 script) or `md` (Markdown: the PR-comment section below on one directory, the
 leaderboard table on several). `--json` and `--md` are its aliases. Asking for two
@@ -1143,8 +1144,8 @@ format (`--no-html` skips it).
 #### The PR-comment summary: `audit --format=md`
 
 On **one** directory, `--format=md` prints a short Markdown section instead of the
-terminal report: the grade and score, the four graded rings (the advisory ones
-marked), the three fixes worth the most points (or, with no fix list, the graded
+terminal report: the grade and score, a badge per printed ring (Wiring, Safety,
+and Coverage, which is not graded), the three fixes worth the most points (or, with no fix list, the graded
 rings' own findings), the rest in a collapsed list, and a closing line saying this
 was the headless read. It is what the [GitHub Action](github-action.md#audit-grade-in-prs)
 puts in the job summary and the sticky PR comment. Like `--json`, it writes no

@@ -1,9 +1,7 @@
 Harness audit
 
-  ● Truthfulness    92  ████████████████████░░
-  ● Triggering     100  ██████████████████████
-  ◑ Structure       85  ███████████████████░░░
+  ◑ Wiring          77  █████████████████░░░░░
   ● Safety          90  ████████████████████░░
 
 Harness health: D (67/100)
-  = 100 − 8 Truthfulness − 15 Structure − 10 Safety
+  = 100 − 23 Wiring − 10 Safety

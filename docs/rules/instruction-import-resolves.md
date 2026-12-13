@@ -7,8 +7,8 @@ line where the token is written, from the same detector (`unresolvedImports` in
 `src/core/instruction-imports.ts`).
 
 Default: `"warn"`. In the `structural` group, so `testbud:recommended` raises it
-to `"error"`. It costs points in the audit's **Truthfulness** ring, for imports
-written in committed files.
+to `"error"`. It costs points in the audit's **Truthfulness** ring (printed under
+Wiring), for imports written in committed files.
 
 ## What it flags
 
