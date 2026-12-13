@@ -133,3 +133,44 @@ it("the Coverage row never invents a denominator and never reads as failing", ()
   expect(row).toContain("○");
   expect(row).not.toMatch(/[✗⚠]/);
 });
+
+it("the Coverage row keeps the placement-only caveat when no run is on record", () => {
+  const base = {
+    ...reportWith([]),
+    evaluable: 2,
+    untested: 0,
+    untestedHarness: 0,
+  };
+  const row = (scan: typeof base & { coverageEvidence?: unknown }) =>
+    formatFirstScreen({
+      name: "repo",
+      report: {
+        score: auditScore(scan),
+        inventory: {
+          skills: 2,
+          agents: 0,
+          hooks: 0,
+          commands: 0,
+          mcp: false,
+          untested: 0,
+        },
+      },
+      scan,
+      alerts: [],
+      fullReport: null,
+    })
+      .split("\n")
+      .find((l) => l.trimStart().startsWith("Coverage"));
+  const placed = {
+    ...base,
+    coverageEvidence: { executed: 0, colocated: 2, configured: 0 },
+  };
+  const ran = {
+    ...base,
+    coverageEvidence: { executed: 1, colocated: 1, configured: 0 },
+  };
+  // Guards: coverage by file placement alone reading as plain "tested" (Codex on #1209).
+  expect(row(placed)).toMatch(/placement only/);
+  // Guards: the caveat printed once any run exists, as the Tested ring stays quiet then.
+  expect(row(ran)).not.toMatch(/placement only/);
+});

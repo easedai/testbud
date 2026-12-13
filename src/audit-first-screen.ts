@@ -177,9 +177,8 @@ function gradedStatus(
   return chargedStatus(p, charged, paint);
 }
 
-/** `X of T tested`, or what stands in for a number. */
-function testedText(c: CategoryScore, r: GradedView<ScanReport>): string {
-  if (c.score === null) return "nothing to test (n/a)";
+/** `X of T tested`, or the bare gap when no honest denominator exists. */
+function testedTally(r: GradedView<ScanReport>): string {
   const total = r.evaluable ?? 0;
   const gap = r.untestedHarness ?? r.untested;
   // `evaluable` counts what an eval could reach; a repo whose untested surfaces fall
@@ -187,6 +186,17 @@ function testedText(c: CategoryScore, r: GradedView<ScanReport>): string {
   if (total >= gap && total > 0)
     return `${String(total - gap)} of ${String(total)} tested`;
   return gap > 0 ? `${String(gap)} untested` : "all tested";
+}
+
+/** The tally, with the Tested ring's placement-only caveat (audit-score.ts) when no run is on record. */
+function testedText(c: CategoryScore, r: GradedView<ScanReport>): string {
+  if (c.score === null) return "nothing to test (n/a)";
+  const ev = r.coverageEvidence;
+  const placementOnly =
+    ev !== undefined && ev.executed === 0 && ev.colocated > 0;
+  return placementOnly
+    ? `${testedTally(r)} (by file placement only, no run on record)`
+    : testedTally(r);
 }
 
 /** `X of T evaluated`, `evals not measured`, or `evals n/a`: three states kept apart. */
