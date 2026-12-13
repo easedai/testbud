@@ -6,7 +6,7 @@
  *   `src/cli.ts`                  the verb barrel, behind the dispatcher shim
  *   `src/core/hook-program.ts`    `@iarna/toml`, behind its serialize site
  *   `src/hook-install.ts`         `@iarna/toml`, behind the other one
- *   `src/core/bash-effects.ts`    `mvdan-sh`, behind the first parse
+ *   `src/core/shell-syntax.ts`    `sh-syntax`, behind the first parse
  *   `src/hook-runtime.ts`         the adapter registry, behind the react role
  *   `src/core/adapter.ts`         the harness-test DRIVER, behind a thunk
  *
@@ -90,6 +90,17 @@
  * "Cannot read properties of undefined (reading 'runs')". The asking row costs
  * what a Bash gate costs — the parser, which is the work it asked for — and the
  * response-only row did not move, because the view parses on first use.
+ *
+ * Measured 2026-12-13, Node 22.23.5, this container, --runs=40, two
+ * interleaved rounds (round 1 / round 2) — #1199. BEFORE is b97bdd0 on
+ * `mvdan-sh` (GopherJS); AFTER loads `sh-syntax/sync` (WASM). Baseline
+ * `node -e ''` 18 / 19 ms before, 22 / 19 ms after:
+ *
+ *   row                                           before        →  after
+ *   require the parser (after: + one parse)        71 /  74 ms  →   60 /  66 ms
+ *   bash gate                                      96 / 103 ms  →   81 /  77 ms
+ *   bash react, asks e.command.runs()             120 / 117 ms  →   86 /  86 ms
+ *   file gate, inject, react, response-only react  no change (they never parse)
  *
  * 🔴 THE REACT ROW DID NOT EXIST UNTIL 2026-09-19, and that is the lesson worth
  * keeping. React is the ONLY role that resolves an adapter; a file gate and an
@@ -261,7 +272,6 @@ try {
     "./dist/entries/hook.js",
     "./dist/cli.js",
     "@iarna/toml",
-    "mvdan-sh",
     // The registry the react role resolves an adapter through. Priced as its own
     // row because an adapter used to HOLD its harness-test driver, and a driver
     // drags in the conformance suite, the compiler and a native `.node`.
@@ -269,6 +279,12 @@ try {
   ]) {
     row(`require ${mod}`, timeSpawn(["-e", `require(${JSON.stringify(mod)})`]));
   }
+  // The shell parser, priced as a Bash predicate pays it: the load AND the first
+  // parse, since the WASM runtime starts on the first call.
+  row(
+    "require sh-syntax/sync + one parse",
+    timeSpawn(["-e", 'require("sh-syntax/sync").parse("true")']),
+  );
 
   console.log("\nE2E — a real `hook-runtime run-program`, by hook role:");
   // The bash gate is the shipped dogfood artifact, so this row prices the guard

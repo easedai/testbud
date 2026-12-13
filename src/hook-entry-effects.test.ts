@@ -40,7 +40,10 @@ const ENTRY = resolve(SRC, "entries", "hook.ts");
 /** The non-relative modules the entry's graph may import statically. */
 const STATIC_MODULES: ReadonlySet<string> = new Set(["node:crypto"]);
 /** The packages the graph may load lazily, each by a literal specifier. */
-const LAZY_PACKAGES: ReadonlySet<string> = new Set(["mvdan-sh", "@iarna/toml"]);
+const LAZY_PACKAGES: ReadonlySet<string> = new Set([
+  "sh-syntax/sync",
+  "@iarna/toml",
+]);
 /** Globals that reach the loader or the OS without an import. */
 const AMBIENT: ReadonlySet<string> = new Set([
   "process",

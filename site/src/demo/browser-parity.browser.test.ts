@@ -21,12 +21,15 @@
  * reachable state, and the instruction above is true again for every way this
  * test can fail. See site/vite.engine-stamp.ts.
  */
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { runAudit } from "./runAudit";
+import { loadShellParser } from "@/lib/module-shim";
 import files from "@fixtures/sample-repo.files.json";
 import expected from "./__fixtures__/sample-repo.expected.json";
 
 describe("browser audit parity (browser === Node)", () => {
+  // The engine needs the shell parser compiled before it runs, as the demo does.
+  beforeAll(() => loadShellParser());
   it("produces the identical AuditReport in-browser as Node does", () => {
     const got = runAudit(files as Record<string, string>, "acme/widgets");
     expect(

@@ -1803,10 +1803,7 @@
   },
   "src/core/bash-effects.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    },
-    "boundaries/dependencies": {
-      "count": 1
+      "count": 3
     },
     "complexity": {
       "count": 8
@@ -1815,13 +1812,13 @@
       "count": 9
     },
     "functional/no-let": {
-      "count": 16
+      "count": 12
     },
     "functional/no-loop-statements": {
       "count": 16
     },
     "functional/prefer-immutable-types": {
-      "count": 40
+      "count": 14
     },
     "max-depth": {
       "count": 2
@@ -1834,9 +1831,6 @@
     },
     "max-statements": {
       "count": 8
-    },
-    "no-restricted-syntax": {
-      "count": 1
     },
     "sonarjs/cognitive-complexity": {
       "count": 13
@@ -1933,12 +1927,6 @@
     }
   },
   "src/core/command-files.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
-    "boundaries/dependencies": {
-      "count": 1
-    },
     "complexity": {
       "count": 2
     },
@@ -1946,13 +1934,13 @@
       "count": 2
     },
     "functional/no-let": {
-      "count": 4
+      "count": 3
     },
     "functional/no-loop-statements": {
       "count": 2
     },
     "functional/prefer-immutable-types": {
-      "count": 7
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
@@ -3986,32 +3974,28 @@
       "count": 2
     }
   },
+  "src/core/shell-syntax.ts": {
+    "boundaries/dependencies": {
+      "count": 1
+    }
+  },
   "src/core/shell-vars.test.ts": {
     "local/no-harness-names": {
       "count": 2
     }
   },
   "src/core/shell-vars.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
-    "boundaries/dependencies": {
-      "count": 1
-    },
     "complexity": {
       "count": 2
     },
     "functional/immutable-data": {
       "count": 5
     },
-    "functional/no-let": {
-      "count": 1
-    },
     "functional/no-loop-statements": {
       "count": 3
     },
     "functional/prefer-immutable-types": {
-      "count": 12
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 2
@@ -4024,9 +4008,6 @@
     },
     "sonarjs/concise-regex": {
       "count": 2
-    },
-    "sonarjs/no-invariant-returns": {
-      "count": 1
     }
   },
   "src/core/short-flags-per-command.test.ts": {

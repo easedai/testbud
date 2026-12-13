@@ -150,10 +150,18 @@ const NO_EAGER_TYPESCRIPT = {
 
 /** The shell parser and the modules that wrap it — out of reach outside PARSES_SHELL. */
 const NO_SHELL_PARSER = {
-  paths: [{ name: "mvdan-sh", message: NEVER_PARSE_HOOK_LINES }],
+  paths: [
+    { name: "sh-syntax", message: NEVER_PARSE_HOOK_LINES },
+    { name: "sh-syntax/sync", message: NEVER_PARSE_HOOK_LINES },
+  ],
   patterns: [
     {
-      group: ["**/bash-effects.js", "**/command-files.js", "**/shell-vars.js"],
+      group: [
+        "**/shell-syntax.js",
+        "**/bash-effects.js",
+        "**/command-files.js",
+        "**/shell-vars.js",
+      ],
       message: NEVER_PARSE_HOOK_LINES,
     },
   ],
@@ -804,8 +812,9 @@ export default [
   // regex over the raw manifest in a file the old five-file list did not name
   // (#283, #443). So the shell parser is out of reach for ALL of src/, and the
   // modules that legitimately parse shell are named below with their reason.
-  // `require("mvdan-sh")` is not an import: the three modules that load it are
-  // themselves listed patterns, so nothing outside the list can reach them.
+  // `require("sh-syntax/sync")` is not an import: the one module that loads it,
+  // core/shell-syntax.ts, is itself a listed pattern, so nothing outside the
+  // list can reach it.
   // Restates the option sets above: flat config replaces a rule's options.
   {
     files: ["src/**/*.ts"],

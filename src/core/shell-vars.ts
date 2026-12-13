@@ -1,6 +1,6 @@
-import { createRequire } from "node:module";
-// ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
-const require = createRequire(import.meta.url); /**
+import { nodeType, parseShell, walk, type ShNode } from "./shell-syntax.js";
+
+/**
  * Which environment variables a shell command actually DEPENDS ON — the
  * parser-backed answer to "would this command run the same program here?".
  *
@@ -42,10 +42,9 @@ const require = createRequire(import.meta.url); /**
  * subshell, function-body, backgrounded, conditional or pipelined assignment
  * excuses nothing at all. Where dominance is not provable, the read stands.
  *
- * It does NOT reach into `bash-effects.ts` for the parse: that module's `sh`
- * handle and node types are private to it, and its types model EFFECTS
+ * It does NOT reach into `bash-effects.ts`: that module models EFFECTS
  * (redirections, wrapper heads, flag tables) rather than expansions. The shared
- * thing is the dependency, not the code — both `require("mvdan-sh")`.
+ * thing is the parse, `./shell-syntax.ts`, not the code.
  *
  * CONSERVATIVE, ON PURPOSE, IN ONE DIRECTION. Over-reporting a dependency costs
  * a hook its measurement (the caller says so and names the variable);
@@ -62,39 +61,6 @@ const require = createRequire(import.meta.url); /**
  * `$1` / `$@` / `$?` are never reads: they are positional and special
  * parameters, not environment the caller could set.
  */
-
-// mvdan-sh is a CJS package (GopherJS build) with no bundled TypeScript types —
-// the same require() `core/bash-effects.ts` uses, for the same parser.
-const _sh = require("mvdan-sh") as unknown;
-const sh = _sh as {
-  syntax: {
-    NewParser: () => { Parse: (src: string, name: string) => ShNode };
-    Walk: (node: ShNode, fn: (node: ShNode) => boolean) => void;
-    NodeType: (node: ShNode) => string;
-  };
-};
-
-/** Only the fields this module reads; not an exhaustive mvdan-sh node. */
-interface ShNode {
-  /** `*Assign`: the variable name, a `*Lit` whose `.Value` is the name. */
-  Name?: { Value?: string };
-  /** `*ParamExp`: the parameter, a `*Lit` whose `.Value` is the name. */
-  Param?: { Value?: string };
-  /** `*CallExpr`: the command's words, and its leading `NAME=value` prefixes. */
-  Args?: unknown[];
-  Assigns?: ShNode[];
-  /** `*File`: the script's top-level statement list. */
-  Stmts?: ShNode[];
-  /** `*Stmt`: the command it runs, and whether `&` detached it. */
-  Cmd?: ShNode;
-  Background?: boolean;
-  /** `*DeclClause`: which declaring keyword it is (`export`, `local`, …). */
-  Variant?: { Value?: string };
-  /** Every node carries its source position; `Offset()` is the byte index. */
-  Pos: () => { Offset: () => number };
-  /** …and the offset just past its last byte, which is where it takes effect. */
-  End: () => { Offset: () => number };
-}
 
 /** A `$NAME` / `${NAME}` reference — not `$(…)`, `$1` or `$@`. */
 const VAR_REF = /\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g;
@@ -125,13 +91,9 @@ function scanRefs(command: string): string[] {
  *
  * @param command - the shell command, exactly as the hook registers it.
  */
-/** A node's byte offset in the source, or `null` when the binding withholds it. */
+/** A node's byte offset in the source, or `null` when the parser withholds it. */
 function offsetOf(node: ShNode): number | null {
-  try {
-    return node.Pos().Offset();
-  } catch {
-    return null;
-  }
+  return node.Start ?? null;
 }
 
 /**
@@ -153,11 +115,7 @@ function offsetOf(node: ShNode): number | null {
  * larger one, so it is excused. Both directions are pinned in the tests.
  */
 function endOfOrNull(node: ShNode): number | null {
-  try {
-    return node.End().Offset();
-  } catch {
-    return null;
-  }
+  return node.End ?? null;
 }
 
 /**
@@ -216,7 +174,7 @@ const PERSISTING_DECLARATIONS: ReadonlySet<string> = new Set([
 function persistingAssigns(file: ShNode): Map<number, number> {
   // start offset → the offset its binding takes effect at (see endOfOrNull).
   const unconditional = new Map<number, number>();
-  const take = (node: ShNode): void => {
+  const take = (node: Pick<ShNode, "Start" | "End">): void => {
     const at = offsetOf(node);
     const effective = endOfOrNull(node);
     // A binding whose extent the parser withheld cannot be shown to dominate
@@ -228,14 +186,14 @@ function persistingAssigns(file: ShNode): Map<number, number> {
     if (stmt.Background === true) continue;
     const cmd = stmt.Cmd;
     if (!cmd) continue;
-    const kind = sh.syntax.NodeType(cmd);
+    const kind = nodeType(cmd);
     // `export NAME=value` is a DeclClause, not a CallExpr — a separate node for
     // the same persisting, unconditional statement. Its `Args` ARE the `Assign`
     // nodes, so walking it reaches exactly them.
     if (kind === "DeclClause") {
       if (!PERSISTING_DECLARATIONS.has(cmd.Variant?.Value ?? "")) continue;
-      sh.syntax.Walk(cmd, (node) => {
-        if (node && sh.syntax.NodeType(node) === "Assign") take(node);
+      walk(cmd, (node) => {
+        if (nodeType(node) === "Assign") take(node);
         return true;
       });
       continue;
@@ -251,19 +209,16 @@ function persistingAssigns(file: ShNode): Map<number, number> {
 }
 
 export function shellVarReads(command: string): ShellVarReads {
-  let file: ShNode;
-  try {
-    file = sh.syntax.NewParser().Parse(command, "hook.sh");
-  } catch {
+  const parsed = parseShell(command);
+  if (parsed.kind === "syntax-error")
     return { reads: scanRefs(command), parsed: false };
-  }
+  const file = parsed.file;
   const unconditional = persistingAssigns(file);
   const assignedAt = new Map<string, number>();
   const reads: string[] = [];
   const seen = new Set<string>();
-  sh.syntax.Walk(file, (node) => {
-    if (!node) return true;
-    const kind = sh.syntax.NodeType(node);
+  walk(file, (node) => {
+    const kind = nodeType(node);
     const at = offsetOf(node);
     if (kind === "Assign") {
       const name = node.Name?.Value;
@@ -288,7 +243,7 @@ export function shellVarReads(command: string): ShellVarReads {
         // "first" means it has FINISHED, because `MODE="$MODE"` expands its RHS
         // before it binds the name (see {@link endOfOrNull}).
         const assigned = assignedAt.get(name);
-        // `at === null` means the binding withheld the position: excuse nothing.
+        // `at === null` means the parser withheld the position: excuse nothing.
         if (assigned === undefined || at === null || assigned > at) {
           seen.add(name);
           reads.push(name);

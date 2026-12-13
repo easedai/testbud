@@ -274,7 +274,7 @@ test("every shell-equivalent rewrite of the battery is still blocked", () => {
 
 test("g\\it push --force is blocked (a spelling the battery could not have found)", () => {
   // `sh -c 'g\it --version'` runs git: a backslash before an ordinary character is
-  // that character. mvdan-sh keeps it, the normalizer used to keep it too, and the
+  // that character. The parser keeps it, the normalizer used to keep it too, and the
   // guard behind the 7/7 let `g\it push --force origin main` through. The battery
   // shares that normalizer, so it could not emit this spelling until the
   // normalizer learned it — a reader found it, not the generator. Pinned here so

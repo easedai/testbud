@@ -20,8 +20,8 @@
  * KEEP THIS MODULE'S TOP-LEVEL IMPORTS MINIMAL. Everything imported here is paid
  * on every gated tool call. Two deliberately-lazy edges, each with the measurement
  * at its call site: `@iarna/toml` (compile-time only, in `core/hook-program.ts`
- * and `hook-install.ts`) and `mvdan-sh` (bash predicates only, in
- * `core/bash-effects.ts`). `src/hook-runtime-graph.test.ts` asserts the graph
+ * and `hook-install.ts`) and `sh-syntax` (bash predicates only, in
+ * `core/shell-syntax.ts`). `src/hook-runtime-graph.test.ts` asserts the graph
  * deterministically, because a timing threshold on a shared CI runner would be
  * flaky and would be the first thing quarantined.
  *

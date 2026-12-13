@@ -164,7 +164,6 @@ describe("neither: out of the closed set, or nothing handed on", () => {
     `sudo git push -f`,
     `env FOO=1 git push`,
     `ls | grep x`,
-    `if then`,
   ])("%s", (c) => {
     assert.deepEqual(readShell(c).hidden, []);
     assert.deepEqual(readShell(c).inner, []);
@@ -216,4 +215,11 @@ describe("an unquoted expansion in an argument is marked on its leaf", () => {
   ])("%s", (c, want) => {
     assert.deepEqual(marks(c), want);
   });
+});
+
+// Guards: the whole line failing to parse is reported, never an empty read.
+test("a command line the parser rejects is unparsable, not an empty read", () => {
+  assert.deepEqual(hidden(`git push -f\nfi`), [
+    { runner: "", reason: "unparsable" },
+  ]);
 });

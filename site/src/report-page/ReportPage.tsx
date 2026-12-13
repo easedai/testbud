@@ -5,6 +5,7 @@ import { normalizeSlug } from "@/lib/deeplink";
 import { FEATURED } from "@/demo/featured";
 import { fetchRepo, type FetchOutcome } from "@/demo/fetchRepo";
 import { runAudit } from "@/demo/runAudit";
+import { loadShellParser } from "@/lib/module-shim";
 import { readGrade, writeGrade } from "@/demo/gradeCache";
 import { CachedBadge } from "@/components/CachedBadge";
 
@@ -79,6 +80,12 @@ async function gradeLive(slug: string, signal: AbortSignal): Promise<State> {
   if (outcome.kind !== "ok") {
     if (outcome.kind === "no-harness") void writeGrade({ k: "empty", slug });
     return { k: "missing", why: missingOf(outcome), slug };
+  }
+  try {
+    await loadShellParser();
+  } catch {
+    // The page's own error state, not an endless "Grading…".
+    return { k: "missing", why: "error", slug };
   }
   const report = runAudit(outcome.files, slug);
   void writeGrade({ k: "report", slug, audit: report });

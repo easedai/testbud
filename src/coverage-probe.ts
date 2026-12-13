@@ -572,7 +572,7 @@ function interpretedScript(argv: readonly string[]): string | undefined {
  * hook that never ran — the same substitution this whole tier exists to remove,
  * activity taken for the property, only now manufactured by the attribution half
  * instead of the recording half. So the command is PARSED (`leafArgvSource`,
- * mvdan-sh) and only these positions count:
+ * the shell parser) and only these positions count:
  *
  *  - the leaf HEAD, when it is itself a script (`./hooks/x.sh`, `/abs/x.mjs`);
  *  - the first non-flag operand of an {@link INTERPRETERS} head (`bash x.sh`);
