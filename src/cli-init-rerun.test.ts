@@ -481,9 +481,8 @@ test("#907: an explicit --harness= is kept as typed even when AGENTS.md is a cop
     writeFileSync(join(s.root, "AGENTS.md"), text);
     init(s, ["--no-plugin"]);
     // Guards: the copy adds a harness only when the repo's files chose them.
-    assert.deepEqual(
-      Object.keys(jsonField(s.root, ".testbudrc.json", "harnesses") as object),
-      ["claude-code"],
-    );
+    const declared = jsonField(s.root, ".testbudrc.json", "harnesses");
+    assert.ok(typeof declared === "object" && declared !== null);
+    assert.deepEqual(Object.keys(declared), [getAdapter(CC)?.name]);
   });
 });
