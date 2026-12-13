@@ -13,6 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { formatFirstScreen } from "./audit-first-screen.js";
+import { wiringChecked } from "./audit-wiring-claim.js";
 import { fixFirst, fixSlots } from "./audit-fix-first.js";
 import { buildAuditReport } from "./audit-report.js";
 import {
@@ -259,4 +260,45 @@ it("the Coverage row keeps the placement-only caveat when no run is on record", 
   expect(row(placed)).toMatch(/placement only/);
   // Guards: the caveat printed once any run exists, as the Tested ring stays quiet then.
   expect(row(ran)).not.toMatch(/placement only/);
+});
+
+/**
+ * B1: the Wiring all-clear claims only the checks that ran. A real scan of an
+ * instruction file naming a missing prose path, an npm script and a shell
+ * script, none of which the Wiring ring checks.
+ */
+sharedSuite("the Wiring all-clear claims only what it checked", (adapter) => {
+  it("a missing prose path and npm script never read as `every file and script exists`", () => {
+    const { layout, dialect } = adapter;
+    const dir = mkdtempSync(join(tmpdir(), "testbud-all-clear-"));
+    try {
+      writeFileSync(
+        join(dir, layout.instructionFile),
+        "# Rules\n\nRun `npm run nope` and `scripts/lint.sh`; see src/main.ts.\n",
+      );
+      const scan = applyRules(
+        RULES,
+        RULE_GROUPS,
+        ruleResolver(defaultSeverities(RULES)),
+        scanPlugin(diskView(dir), layout, dialect),
+      );
+      const out = formatFirstScreen({
+        name: "repo",
+        report: buildAuditReport(scan, {
+          harness: layout.name,
+          testbudVersion: "0.0.0-test",
+        }),
+        scan: gradedView(scan),
+        alerts: auditAlertList(scan),
+        fullReport: null,
+      });
+      const clear = out.split("\n").find((l) => l.includes("✓"));
+      expect(clear).toBeDefined();
+      // Guards: an all-clear claiming files and scripts no check read (B1).
+      expect(clear).not.toMatch(/\bevery file\b|\bfile, tool\b|\band script\b/);
+      for (const noun of wiringChecked(scan)) expect(clear).toContain(noun);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -43,6 +43,7 @@ import {
   ringDeductions,
   type Deduction,
 } from "./score-core.js";
+import { wiringResolved } from "./audit-wiring-claim.js";
 import type { AuditAlert, ScanReport } from "./scan.js";
 import type { GradedView } from "./core/apply-rules.js";
 import { plain, type Paint } from "./term-render.js";
@@ -142,16 +143,17 @@ function headLines(
 }
 
 /**
- * What a clean graded ring says, in a stranger's words. Wiring names the
- * skill trigger only when a skill was read: with none there is nothing to
- * route, and saying it works would claim a check that never ran.
+ * What a clean graded ring says, in a stranger's words. Wiring names only the
+ * references its checks resolved, and the skill trigger only when a skill was
+ * read: saying more would claim a check that never ran.
  */
-function allClear(p: GradedPrinted): string {
+function allClear(p: GradedPrinted, ctx: RowContext): string {
   switch (p.label) {
     case "Wiring":
-      return p.members.some((c) => c.key === "Triggering" && c.score !== null)
-        ? "every file, tool, script and skill trigger it names works"
-        : "every file, tool and script it names exists";
+      return wiringResolved(
+        ctx.scan,
+        p.members.some((c) => c.key === "Triggering" && c.score !== null),
+      );
     case "Safety":
       return "nothing here can leak data through a prompt injection";
   }
@@ -198,7 +200,7 @@ function chargedStatus(
   ctx: RowContext,
 ): string {
   const paint = ctx.paint;
-  if (top === undefined) return `${paint("good", "✓")} ${allClear(p)}`;
+  if (top === undefined) return `${paint("good", "✓")} ${allClear(p, ctx)}`;
   const ok = (printedBandScore(p) ?? 0) >= 70;
   const glyph = paint(ok ? "warn" : "bad", ok ? "⚠" : "✗");
   return `${glyph} ${topPhrase(top, ctx)}`;

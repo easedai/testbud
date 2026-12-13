@@ -740,7 +740,7 @@ testbud audit · notes                                  A  90/100
   2 skills
 ────────────────────────────────────────────────────────────────
 
-  Wiring     100  ✓ every file, tool, script and skill trigger it names works
+  Wiring     100  ✓ every @-import, hook, tool name and MCP server it names resolves, and its skills can trigger
   Safety      90  ⚠ 2 skills inherit every tool, so they can leak data
   Coverage     –  ○ 0 of 2 tested · evals not measured   not graded
 
