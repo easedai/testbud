@@ -10,7 +10,12 @@ import assert from "node:assert/strict";
 
 import { check, judged } from "./check.js";
 import { runEvalWith, type AgentRunner, type EvalSpec } from "./eval.js";
-import { DEFAULT_ARM, shapeEvalSpec } from "./eval-spec-shape.js";
+import { EvalSpecRefusalError } from "./core/regression-case-entries.js";
+import {
+  DEFAULT_ARM,
+  regressionCasesOf,
+  shapeEvalSpec,
+} from "./eval-spec-shape.js";
 
 const INHERIT = {
   kind: "local",
@@ -146,5 +151,22 @@ test("`baseline` names one of the spec's `arms`; beside one arm, or naming no ar
   // The quiet half: a baseline that names an arm passes the boundary.
   assert.doesNotThrow(() =>
     shapeEvalSpec(loose({ arms, baseline: "off", ...scored })),
+  );
+});
+
+test("regressionCasesOf refuses a case spec the eval shape refuses, before reading its cases", () => {
+  const spec = {
+    task: "t",
+    checks: [check.tool("Bash")],
+    experimental_regressionCases: [{ id: "a", repo: "r" }],
+  };
+  // Guards: the case list is well-formed, so only the whole-spec shape (one scorer) can refuse it.
+  assert.throws(
+    () => regressionCasesOf(spec),
+    (e: unknown) =>
+      e instanceof EvalSpecRefusalError &&
+      e.message.includes(
+        "this spec has `checks` and `experimental_regressionCases`",
+      ),
   );
 });
