@@ -754,7 +754,7 @@ Full report: .testbud/report/testbud-report.html
 
 (A real run on a two-skill plugin. The two skills inherit every session tool,
 which costs 10 points on Safety and in the headline; the line under the grade
-shows that sum. Wiring groups the Truthfulness, Structure and Triggering rings;
+shows that sum. Wiring groups the Truthfulness, Structure and Triggering rings.
 Coverage groups Tested and Evaluated and is never graded. `--verbose` prints
 every ring, every finding and the inventory: [what each part of the screen
 is](audit.md#what-it-prints).)
