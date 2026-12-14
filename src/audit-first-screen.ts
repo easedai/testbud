@@ -272,7 +272,7 @@ function alertLines(
       : [
           paint(
             "muted",
-            `ℹ ${String(rest)} ${rest === 1 ? "note" : "notes"}, not graded · run with --verbose`,
+            `ℹ ${String(rest)} ${rest === 1 ? "tip, doesn't" : "tips, don't"} change your grade · run with --verbose`,
           ),
         ];
   return [...own.map((a) => a.line), ...pointer].map((l) => `  ${l}`);

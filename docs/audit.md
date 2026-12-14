@@ -29,7 +29,7 @@ testbud audit · my-repo                                D  64/100
   Safety      90  ⚠ 2 skills can leak data
   Coverage     –  ○ 0/3 have tests · evals not run
 
-  ℹ 1 note, not graded · run with --verbose
+  ℹ 1 tip, doesn't change your grade · run with --verbose
 
 Fix first
   1. reviewer asks for "Bassh", which is not a real tool
