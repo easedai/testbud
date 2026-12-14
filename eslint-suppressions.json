@@ -4979,14 +4979,8 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 4
     },
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 2
     },
     "sonarjs/no-alphabetical-sort": {
       "count": 3

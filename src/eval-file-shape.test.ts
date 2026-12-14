@@ -14,21 +14,27 @@
  *      promises, so a module that awaits nothing cannot have run one;
  *   2. no import of a paid runner at all — after the migration the paid subpath
  *      is not part of an eval file's vocabulary;
- *   3. a `defineEval({…})` default export declaring EXACTLY ONE measurement.
+ *   3. a `defineEval(…)` default export declaring EXACTLY ONE measurement, in
+ *      either spelling: `defineEval(measure.triggerRate({…}), { assert })` or
+ *      the object form `defineEval({ measureTriggerRate: {…}, assert })`.
  *
  * None is the whole property alone. (1) without (2) would pass a file that
  * called a runner and dropped the promise; (2) without (1) would pass a file
- * that awaited some other expensive thing; and (3) catches a typo'd key at test
- * time rather than at the moment somebody is trying to spend money.
+ * that awaited some other expensive thing; and (3) catches a typo'd kind —
+ * `measure.triggerRat(…)` or `measureTrigerRate:` — at test time rather than
+ * at the moment somebody is trying to spend money.
  */
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { globSync } from "glob";
 import ts from "typescript";
 
-import { EVAL_KINDS } from "./eval-define.js";
+import { EVAL_KINDS, type EvalKind } from "./eval-define.js";
+import { MEASURE_NAMES } from "./eval-measure.js";
 
 /** The runners that spend. An eval file must not name any of them. */
 const PAID = [
@@ -62,62 +68,103 @@ export function topLevelAwaits(sf: ts.SourceFile): string[] {
   return found;
 }
 
-/** Names imported from anywhere, as written. Pure. */
-export function importedNames(sf: ts.SourceFile): string[] {
-  const out: string[] = [];
-  for (const s of sf.statements) {
-    if (!ts.isImportDeclaration(s)) continue;
-    const b = s.importClause?.namedBindings;
-    if (b && ts.isNamedImports(b))
-      for (const e of b.elements) out.push(e.propertyName?.text ?? e.name.text);
-  }
-  return out;
+/** The import specifiers of a module, as `[imported, local]` pairs. Pure. */
+function importPairs(sf: ts.SourceFile): (readonly [string, string])[] {
+  return sf.statements.flatMap((s) => {
+    const b = ts.isImportDeclaration(s) ? s.importClause?.namedBindings : null;
+    return b && ts.isNamedImports(b)
+      ? b.elements.map(
+          (e) => [e.propertyName?.text ?? e.name.text, e.name.text] as const,
+        )
+      : [];
+  });
 }
 
-/** The `defineEval(…)` argument object of a default export, if there is one. */
-function defineEvalArg(sf: ts.SourceFile): ts.ObjectLiteralExpression | null {
+/** Names imported from anywhere, as written. Pure. */
+export function importedNames(sf: ts.SourceFile): string[] {
+  return importPairs(sf).map(([imported]) => imported);
+}
+
+/** The local name `measure` is bound to (`import { measure as m }`). Pure. */
+function measureLocal(sf: ts.SourceFile): string {
+  return importPairs(sf).find(([i]) => i === "measure")?.[1] ?? "measure";
+}
+
+/** What a statement default-exports, ESM or `.cjs`, if it exports anything. */
+function exported(s: ts.Statement): ts.Expression | null {
+  if (ts.isExportAssignment(s) && s.isExportEquals !== true)
+    return s.expression;
+  // `.cjs` files say `module.exports = defineEval(…)`.
+  if (ts.isExpressionStatement(s) && ts.isBinaryExpression(s.expression))
+    return s.expression.right;
+  return null;
+}
+
+/** The `defineEval(…)` call of a default export, if any. */
+function defineEvalCall(sf: ts.SourceFile): ts.CallExpression | null {
   for (const s of sf.statements) {
-    if (
-      ts.isExportAssignment(s) &&
-      s.isExportEquals !== true &&
-      ts.isCallExpression(s.expression) &&
-      s.expression.expression.getText() === "defineEval"
-    ) {
-      const a = s.expression.arguments[0];
-      return a && ts.isObjectLiteralExpression(a) ? a : null;
-    }
-    // `.cjs` files say `module.exports = defineEval({…})`.
-    if (
-      ts.isExpressionStatement(s) &&
-      ts.isBinaryExpression(s.expression) &&
-      ts.isCallExpression(s.expression.right) &&
-      s.expression.right.expression.getText() === "defineEval"
-    ) {
-      const a = s.expression.right.arguments[0];
-      return a && ts.isObjectLiteralExpression(a) ? a : null;
-    }
+    const e = exported(s);
+    if (e && ts.isCallExpression(e) && e.expression.getText() === "defineEval")
+      return e;
   }
   return null;
 }
 
-/** Does the module default-export a `defineEval(…)` call? Pure. */
+/** The member a `measure.<member>(…)` call names, or null for any other node. */
+function measureMember(
+  sf: ts.SourceFile,
+  n: ts.Node | undefined,
+): string | null {
+  if (!n || !ts.isCallExpression(n)) return null;
+  const callee = n.expression;
+  return ts.isPropertyAccessExpression(callee) &&
+    callee.expression.getText() === measureLocal(sf)
+    ? callee.name.text
+    : null;
+}
+
+/** The kind each `measure.*` member declares, from the runner's own table. */
+const KIND_OF_MEMBER: ReadonlyMap<string, EvalKind> = new Map(
+  EVAL_KINDS.map((k) => [MEASURE_NAMES[k], k]),
+);
+
+/**
+ * What a `defineEval` argument declares: a `measure.*` call names a member
+ * (a typo'd one is kept as written, so it fails "exactly one"); an object
+ * literal names the measurement keys among its properties. Pure.
+ */
+function declaredIn(sf: ts.SourceFile, n: ts.Node | undefined): string[] {
+  const member = measureMember(sf, n);
+  if (member !== null)
+    return [KIND_OF_MEMBER.get(member) ?? `measure.${member}`];
+  if (!n || !ts.isObjectLiteralExpression(n)) return [];
+  return n.properties
+    .map((pr) => pr.name?.getText().replace(/^["']|["']$/g, "") ?? "")
+    .filter((k) => (KINDS as readonly string[]).includes(k));
+}
+
+/** Does the module default-export a `defineEval(…)` of a literal or a `measure.*` call? Pure. */
 export function defaultExportsDefineEval(sf: ts.SourceFile): boolean {
-  return defineEvalArg(sf) !== null;
+  const first = defineEvalCall(sf)?.arguments[0];
+  return (
+    first !== undefined &&
+    (ts.isObjectLiteralExpression(first) || measureMember(sf, first) !== null)
+  );
 }
 
 /**
- * The measurement keys a `defineEval({…})` literal declares. Pure.
+ * The measurements a `defineEval(…)` default export declares, across both of
+ * its arguments: a measurement key or a second `measure.*` call among the hooks
+ * is a second measurement. A `measure.*` member that is not one of the three is
+ * returned as written (`measure.triggerRat`), never as a kind. Pure.
  *
  * Catching "exactly one" HERE and not only at run time is the point: a typo'd
- * `measureTrigerRate:` is a file the runner would call "declares nothing" — a
- * correct verdict, delivered at the moment somebody is trying to spend money.
+ * kind is a file the runner would refuse — a correct verdict, delivered at the
+ * moment somebody is trying to spend money.
  */
 export function declaredKeys(sf: ts.SourceFile): string[] {
-  const arg = defineEvalArg(sf);
-  if (arg === null) return [];
-  return arg.properties
-    .map((pr) => pr.name?.getText().replace(/^["']|["']$/g, "") ?? "")
-    .filter((n) => (KINDS as readonly string[]).includes(n));
+  const args = defineEvalCall(sf)?.arguments ?? [];
+  return args.slice(0, 2).flatMap((a) => declaredIn(sf, a));
 }
 
 /** The three measurements, mirrored from `EVAL_KINDS` (asserted below). */
@@ -126,6 +173,27 @@ const KINDS = [
   "measureTriggerRate",
   "measureSelectionMatrix",
 ] as const;
+
+/** Every property a file breaks, one line each; empty when it is a description. Pure. */
+export function shapeProblems(f: string, src: string): string[] {
+  const sf = parse(f, src);
+  const keys = declaredKeys(sf);
+  const paid = importedNames(sf).filter((n) =>
+    (PAID as readonly string[]).includes(n),
+  );
+  return [
+    defaultExportsDefineEval(sf)
+      ? ""
+      : `${f}: must \`export default defineEval(measure.<kind>(…))\``,
+    topLevelAwaits(sf).length === 0
+      ? ""
+      : `${f}: the module body awaits — importing this file does work`,
+    keys.length === 1 && keys.every((k) => k in MEASURE_NAMES)
+      ? ""
+      : `${f}: must declare EXACTLY one measurement (found ${JSON.stringify(keys)})`,
+    paid.length === 0 ? "" : `${f}: imports a paid runner (${paid.join(", ")})`,
+  ].filter((p) => p !== "");
+}
 
 const FILES = globSync("**/*.eval.{mjs,cjs,js,mts,cts,ts}", {
   ignore: ["node_modules/**", "dist/**"],
@@ -139,30 +207,7 @@ describe("every eval file in this repo describes its eval", () => {
   });
 
   test.each(FILES)("%s", (f) => {
-    const src = readFileSync(f, "utf8");
-    const sf = parse(f, src);
-    assert.ok(
-      defaultExportsDefineEval(sf),
-      `${f}: must \`export default defineEval({…})\``,
-    );
-    assert.deepEqual(
-      topLevelAwaits(sf),
-      [],
-      `${f}: the module body awaits — importing this file does work`,
-    );
-    assert.deepEqual(
-      declaredKeys(sf).length,
-      1,
-      `${f}: must declare EXACTLY one measurement (found ${JSON.stringify(declaredKeys(sf))})`,
-    );
-    const paid = importedNames(sf).filter((n) =>
-      (PAID as readonly string[]).includes(n),
-    );
-    assert.deepEqual(
-      paid,
-      [],
-      `${f}: imports a paid runner (${paid.join(", ")})`,
-    );
+    assert.deepEqual(shapeProblems(f, readFileSync(f, "utf8")), []);
     // Free, and the thing people should reach for instead of `import()`.
     execFileSync("node", ["--check", f], { stdio: "pipe" });
   });
@@ -185,7 +230,7 @@ describe("the gate fires on the shape it replaced", () => {
     // the entire point of moving the work into them.
     const good = parse(
       "x.eval.mjs",
-      `export default defineEval({ runEval: {}, assert: async (r) => { await check(r); } });\n`,
+      `export default defineEval(measure.outcome({}), { assert: async (r) => { await check(r); } });\n`,
     );
     assert.deepEqual(topLevelAwaits(good), []);
   });
@@ -204,7 +249,7 @@ describe("the gate fires on the shape it replaced", () => {
       importedNames(
         parse(
           "x.eval.mjs",
-          `import { defineEval, check } from "testbud";\nimport { assertRates } from "testbud/eval";\n`,
+          `import { defineEval, measure, check } from "testbud";\nimport { assertRates } from "testbud/eval";\n`,
         ),
       ).filter((n) => (PAID as readonly string[]).includes(n)),
       [],
@@ -221,11 +266,17 @@ describe("the gate fires on the shape it replaced", () => {
       ),
       false,
     );
+    for (const src of [
+      `export default defineEval({ runEval: {} });\n`,
+      `export default defineEval(measure.outcome({}));\n`,
+    ])
+      assert.equal(defaultExportsDefineEval(parse("x.eval.mjs", src)), true);
+    // A spec handed over bare is not a measurement.
     assert.equal(
       defaultExportsDefineEval(
-        parse("x.eval.mjs", `export default defineEval({ runEval: {} });\n`),
+        parse("x.eval.mjs", `export default defineEval(spec, {});\n`),
       ),
-      true,
+      false,
     );
   });
 });
@@ -236,27 +287,98 @@ test("the key list here mirrors the one the runner reads", () => {
   assert.deepEqual([...KINDS].sort(), [...EVAL_KINDS].sort());
 });
 
-test("the exactly-one check fires on a typo and on a double declaration", () => {
-  const one = parse(
-    "x.eval.mjs",
-    `export default defineEval({ runEval: {} });\n`,
-  );
-  assert.deepEqual(declaredKeys(one), ["runEval"]);
+test("the exactly-one check fires on a typo and on a double declaration, in the object form", () => {
+  const keys = (src: string, f = "x.eval.mjs") => declaredKeys(parse(f, src));
+  assert.deepEqual(keys(`export default defineEval({ runEval: {} });\n`), [
+    "runEval",
+  ]);
   // A typo is not a measurement — the file would declare nothing.
-  const typo = parse(
-    "x.eval.mjs",
-    `export default defineEval({ measureTrigerRate: {} });\n`,
+  assert.deepEqual(
+    keys(`export default defineEval({ measureTrigerRate: {} });\n`),
+    [],
   );
-  assert.deepEqual(declaredKeys(typo), []);
-  const two = parse(
-    "x.eval.mjs",
-    `export default defineEval({ measureTriggerRate: {}, runEval: {} });\n`,
+  assert.deepEqual(
+    keys(
+      `export default defineEval({ measureTriggerRate: {}, runEval: {} });\n`,
+    ),
+    ["measureTriggerRate", "runEval"],
   );
-  assert.deepEqual(declaredKeys(two), ["measureTriggerRate", "runEval"]);
   // `module.exports = defineEval({…})` — the .cjs spelling — is seen too.
-  const cjs = parse(
-    "x.eval.cjs",
-    `module.exports = defineEval({ measureTriggerRate: {} });\n`,
+  assert.deepEqual(
+    keys(`module.exports = defineEval({ measureTriggerRate: {} });\n`, "x.cjs"),
+    ["measureTriggerRate"],
   );
-  assert.deepEqual(declaredKeys(cjs), ["measureTriggerRate"]);
+});
+
+test("the exactly-one check reads the `measure.*` spelling, an alias included", () => {
+  const keys = (src: string) => declaredKeys(parse("x.eval.mjs", src));
+  for (const kind of EVAL_KINDS)
+    assert.deepEqual(
+      keys(`export default defineEval(measure.${MEASURE_NAMES[kind]}({}));\n`),
+      [kind],
+    );
+  assert.deepEqual(
+    keys(
+      `import { measure as m } from "testbud";\nexport default defineEval(m.triggerRate({}), { assert });\n`,
+    ),
+    ["measureTriggerRate"],
+  );
+});
+
+// --- planted files: each property still fails in the `measure.*` spelling -----
+
+describe("a planted bad file in the `measure.*` spelling fails the gate", () => {
+  const dir = mkdtempSync(join(tmpdir(), "testbud-eval-shape-"));
+  /** Write a file, read it back as the gate does: its problems and its kinds. */
+  const plant = (name: string, body: string) => {
+    const f = join(dir, name);
+    writeFileSync(f, `import { defineEval, measure } from "testbud";\n${body}`);
+    const src = readFileSync(f, "utf8");
+    return {
+      problems: shapeProblems(name, src).length,
+      keys: declaredKeys(parse(name, src)),
+    };
+  };
+
+  test("a correct file passes — the old gate refused every one", () => {
+    assert.deepEqual(
+      plant(
+        "good.eval.mjs",
+        `export default defineEval(measure.triggerRate({ prompts: [] }), { assert: () => {} });\n`,
+      ),
+      { problems: 0, keys: ["measureTriggerRate"] },
+    );
+  });
+
+  test("an unknown kind is caught at test time", () => {
+    // Guards: `measure.triggerRat(…)` would be an import-time TypeError otherwise.
+    assert.deepEqual(
+      plant(
+        "typo.eval.mjs",
+        `export default defineEval(measure.triggerRat({ prompts: [] }));\n`,
+      ),
+      { problems: 1, keys: ["measure.triggerRat"] },
+    );
+  });
+
+  test("a second measurement, as a hook key or a second call, is caught", () => {
+    for (const second of [`{ runEval: {} }`, `measure.outcome({ task: "t" })`])
+      assert.deepEqual(
+        plant(
+          "two.eval.mjs",
+          `export default defineEval(measure.triggerRate({ prompts: [] }), ${second});\n`,
+        ),
+        { problems: 1, keys: ["measureTriggerRate", "runEval"] },
+      );
+  });
+
+  test("a top-level await and a paid import are still caught", () => {
+    assert.deepEqual(
+      plant(
+        "spends.eval.mjs",
+        `import { paid_runEval, runEval } from "testbud/eval";\nawait paid_runEval({});\nexport default defineEval(measure.outcome({}));\n`,
+      ),
+      { problems: 2, keys: ["runEval"] },
+    );
+  });
 });
