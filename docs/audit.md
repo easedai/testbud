@@ -63,7 +63,7 @@ Fix first
   line under it says where: the file and line of the finding when the finding
   has one (a hook matcher, an `@`-import), the agents or skills it names, and,
   flush right, the rule that found it, whose page is `docs/rules/<rule>.md`.
-  A fix with no single place prints no file rather than a guessed one. A fix that
+  A fix spread over several places prints no file rather than a guessed one. A fix that
   caps the grade comes first, then each charged finding by its cost. No kind of
   finding takes a second place before every kind has one. The footer counts the
   rest and names the full report.

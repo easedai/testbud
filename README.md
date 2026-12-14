@@ -105,7 +105,7 @@ Run `npx testbud audit` in any repo. This is what it finds in one of testbud's o
 - ✗ **A hook never fires: matcher "Wrte" matches no tool** → use "Write"<br>`.claude/settings.json:4` · [`hook-matcher`](docs/rules/hook-matcher.md)
 - ✗ **CLAUDE.md imports a file that is not there:** @missing-notes.md<br>`CLAUDE.md:5` · [`instruction-import-resolves`](docs/rules/instruction-import-resolves.md)
 
-testbud checks your **harness**: the CLAUDE.md or AGENTS.md rules, skills, subagents and hooks steering your agent ([glossary](docs/README.md#glossary)). `audit` only reads your files, and needs no key or config file. It is built and tested on Claude Code; Codex support is [WIP (work in progress)](docs/harnesses.md#what-works-on-codex).
+testbud checks your **harness**: the CLAUDE.md or AGENTS.md rules, skills, subagents and hooks steering your agent ([glossary](docs/README.md#glossary)). `audit` only reads your files, and needs no key or config file. It is built and tested on Claude Code. Codex support is [WIP (work in progress)](docs/harnesses.md#what-works-on-codex).
 
 <p align="center">
   <a href="https://testbud.dev"><strong>▶ Grade any public repo live at testbud.dev</strong></a>, in your browser with nothing to install.
