@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
 import { llmsTxt } from "./vite.llms-txt";
+// Through Vite, not node:fs: the site's config swaps node:fs for the in-browser shim.
+import agentDoc from "../docs/for-agents.md?raw";
 
 describe("llmsTxt", () => {
   it("points a relative docs link at GitHub and leaves absolute links alone", () => {
@@ -13,13 +14,9 @@ describe("llmsTxt", () => {
   });
 
   it("leaves no relative link in the served agent doc", () => {
-    const doc = readFileSync(
-      new URL("../docs/for-agents.md", import.meta.url),
-      "utf-8",
-    );
     // Guards: a link added to docs/for-agents.md that llms.txt would serve broken.
     const hrefs = new MarkdownIt()
-      .parse(llmsTxt(doc), {})
+      .parse(llmsTxt(agentDoc), {})
       .flatMap((t) => t.children ?? [])
       .filter((c) => c.type === "link_open")
       .map((c) => String(c.attrGet("href") ?? ""));
