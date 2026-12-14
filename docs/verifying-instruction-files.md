@@ -1,6 +1,6 @@
 # Verifying your instruction files
 
-**`testbud lint` checks every reference in your CLAUDE.md against reality.** A dead file path, a missing script, a renamed symbol, or a linter rule that doesn't exist (or exists but is disabled) is caught before the agent trusts a stale claim and acts on it.
+**`testbud lint` checks every reference you mark in your CLAUDE.md against reality.** A dead file path, a missing script, a renamed symbol, or a linter rule that doesn't exist (or exists but is disabled) is caught before the agent trusts a stale claim and acts on it. A reference left as plain prose is not checked: a rule or script named in a sentence may be an example, a plan or another package's, so testbud checks only what you [mark](#inline-marks) or declare in a spec.
 
 > The [README](../README.md) has the 30-second pitch. This is the full guide. For the testing layer, see [Testing your harness](harness-testing.md).
 

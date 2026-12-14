@@ -5,7 +5,7 @@ Quick answers to the questions people ask before adopting testbud. The
 
 ## Isn't this just a markdown linter?
 
-No. A markdown linter checks _style_, heading levels, line length. testbud checks whether your instruction file is **true**: every file path, script, code symbol, and linter rule it names must actually **exist and be enabled**, resolved against your real repo and your real linter config.
+No. A markdown linter checks _style_, heading levels, line length. testbud checks whether your instruction file is **true**: every file path, script, code symbol, and linter rule you **mark** must actually **exist and be enabled**, resolved against your real repo and your real linter config. A mark is a one-line `testbud:` comment or a spec. Unmarked prose is not checked, because a name in a sentence can be an example or a plan.
 
 A renamed file or a disabled rule is caught before your agent ever acts on the stale claim. And that's just the Lint layer, testbud also **tests** your hooks/skills and **measures** whether a skill helps. See [verifying instruction files](verifying-instruction-files.md).
 
