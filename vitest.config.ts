@@ -41,6 +41,8 @@ export default defineConfig({
             "scripts/**/*.test.ts",
             // The README picture's regenerator, tested beside it.
             "tools/**/*.test.ts",
+            // The site's build helpers (llms.txt), tested beside them; its UI tests run in a browser.
+            "site/vite.*.test.ts",
             // The repo's own ESLint rules, tested beside the rule they check.
             "eslint-rules/**/*.test.ts",
             // The lint config shared with paperlint, tested beside it.

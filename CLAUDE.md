@@ -1,4 +1,4 @@
-<!-- testbud:sha256:8b42c462a30b911a compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:b05185d91b1aaf19 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -244,7 +244,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Great Agent Flow
 
-**Guidance only** — An agent handed 'install testbud and test my skills' must succeed from the README alone, without friction. [Details](docs/contributing/rules.md#great-agent-flow)
+**Guidance only** — An agent handed 'install testbud and test my skills' must succeed by following the README's first screen to the one agent doc it links (`docs/for-agents.md`), without friction. [Details](docs/contributing/rules.md#great-agent-flow)
 
 ### Install Enforcement Model
 
@@ -324,7 +324,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Readme Brevity
 
-**Guidance only** — README.md is the FRONT DOOR and a marketing asset, not a reference manual — it must land a WOW in the first screen for someone who already lives in agentic-coding tools (Claude Code, Codex, Cursor). [Details](docs/contributing/rules.md#readme-brevity)
+**Guidance only** — README.md is the FRONT DOOR, read at a glance: a human decides in one screen, so it holds the tagline, one picture of real `audit` output, short sections and links, and every detail lives in docs/. [Details](docs/contributing/rules.md#readme-brevity)
 
 ### Docs Quality
 

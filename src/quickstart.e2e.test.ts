@@ -8,12 +8,12 @@
  * the README's hero (the rule its "A rule nothing enforces" names, read from it, with ESLint's
  * config turning that rule off) and whose one subagent holds the lethal trifecta:
  *
- * - human: every `bash` fence of the section but the last. `audit` runs at a real terminal (a
- *   pty) with Enter pressed at every question, so every default is taken (npx's install yes,
- *   audit's consent no); `init` runs with no terminal, where the README says it never asks.
- * - agent: the last `bash` fence ("An AI agent doing this?"), then `compile`, the README's
- *   `lint`, the same `audit --json` again, and the README's `eject`, which must hand back the
- *   instruction file byte for byte under its one marker line.
+ * - human: every `bash` fence of the section. `audit` runs at a real terminal (a pty) with
+ *   Enter pressed at every question, so every default is taken (npx's install yes, audit's
+ *   consent no); `init` runs with no terminal, where the README says it never asks.
+ * - agent: the first `bash` fence of docs/for-agents.md, the one agent doc the README links, then
+ *   `compile`, the README's `lint`, the same `audit --json` again, and the README's `eject`,
+ *   which must hand back the instruction file byte for byte under its one marker line.
  * - ci-only: the README's `init --ci-only`, then `npm ci`, the frozen install every clone and
  *   every CI run of the repo does next.
  *
@@ -24,7 +24,7 @@
  *
  * TWO CELLS: `sandbox` (the machine as it is) and `no sandbox` (Linux: a PATH without
  * bubblewrap), where every command still exits 0 but `testbud test`, which exits 1 with the
- * line naming the fix, as the README's agent fence says. macOS cannot lose its sandbox (srt runs
+ * line naming the fix, as the agent doc's fence says. macOS cannot lose its sandbox (srt runs
  * /usr/bin/sandbox-exec by absolute path), so that cell is a named skip there, listed in
  * test/platform-skips/macos-quickstart.json.
  *
@@ -88,10 +88,13 @@ type Files = ReadonlyMap<string, string>;
 
 // ── the README ─────────────────────────────────────────────────────────────
 
-const README: readonly Token[] = new MarkdownIt().parse(
-  readFileSync(join(ROOT, "README.md"), "utf-8"),
-  {},
-);
+const md = new MarkdownIt({ html: true });
+const parseMd = (rel: string): readonly Token[] =>
+  md.parse(readFileSync(join(ROOT, rel), "utf-8"), {});
+
+const README = parseMd("README.md");
+/** The one agent doc the README links; the agent walk follows it. */
+const AGENT_DOC = parseMd("docs/for-agents.md");
 
 const isH2 = (t: Token): boolean => t.type === "heading_open" && t.tag === "h2";
 
@@ -147,11 +150,11 @@ const bareLint = (a: Argv): boolean => verbOf(a) === "lint" && a.length === 3;
 
 function quickStart(): QuickStart {
   const tokens = section("Quick start");
-  const fences = bashFences(tokens);
-  const agent = fences.at(-1) ?? assert.fail("the Quick start has no fence");
+  const agent =
+    bashFences(AGENT_DOC)[0] ?? assert.fail("docs/for-agents.md has no fence");
   const spans = codeSpans(tokens);
   return {
-    human: fences.slice(0, -1).flat(),
+    human: bashFences(tokens).flat(),
     agent,
     ciOnly: find(spans, "`init --ci-only`", (a) => a.includes("--ci-only")),
     eject: find(spans, "`eject`", (a) => verbOf(a) === "eject"),
@@ -164,15 +167,14 @@ function quickStart(): QuickStart {
 
 // ── the fixture ────────────────────────────────────────────────────────────
 
-/** The README hero, the first code span under "A rule nothing enforces": the instruction file
+/** The README hero, the code span of the "A rule nothing enforces" catch: the instruction file
  * states it, the fixture's ESLint config turns it off. */
 const HERO_RULE = ((): string => {
-  const at = README.findIndex((t) => t.content.startsWith("A rule nothing"));
-  const code = README.slice(at + 1).flatMap((t) => t.children ?? []);
-  const span = code.find((c) => c.type === "code_inline");
-  return at < 0 || !span
-    ? assert.fail("README.md has no hero rule")
-    : span.content;
+  const line = README.find(
+    (t) => t.type === "inline" && t.content.includes("A rule nothing enforces"),
+  );
+  const span = line?.children?.find((c) => c.type === "code_inline");
+  return span ? span.content : assert.fail("README.md has no hero rule");
 })();
 type Layout = HarnessAdapter["layout"];
 
@@ -448,7 +450,7 @@ const failed = (steps: readonly Step[]): readonly string[] =>
 
 /**
  * Where there is no sandbox, `testbud test` refuses the hook test init wrote: the
- * README's agent fence documents that exit 1, and the refusal opens with the line
+ * agent doc's fence documents that exit 1, and the refusal opens with the line
  * that names the fix (`preflightNoticeText`).
  */
 const refusesWithoutSandbox = (cell: Cell, r: Step): boolean =>
