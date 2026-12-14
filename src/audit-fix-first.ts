@@ -5,7 +5,10 @@
  * label, so every row the grade charges owns at least one slot. The slots not
  * shown are counted, never dropped: `shown.length + more` is every slot.
  *
- * Pure: the scan and its score in, slots out. The first screen
+ * A slot names where its finding is written and the rule that found it only
+ * when the finding carries them (`audit-fix-source.ts`).
+ *
+ * Pure: the scan, its score and the rule set in, slots out. The first screen
  * (`audit-first-screen.ts`) renders them.
  */
 import { sortBy, unique, uniqueBy } from "remeda";
@@ -17,6 +20,16 @@ import {
   trifectaBrief,
   type Brief,
 } from "./audit-fix-brief.js";
+import {
+  fromFinding,
+  importBodies,
+  matcherBodies,
+  ruleOf,
+  type FixScan,
+  type RuleIds,
+  type RuleOwner,
+  type SlotBody,
+} from "./audit-fix-source.js";
 import type { GradedView } from "./core/apply-rules.js";
 import type { ScanReport } from "./scan.js";
 import { explainScore, type ScoreExplanation } from "./score-explainer.js";
@@ -34,20 +47,12 @@ import {
 /** How many fixes the first screen shows before it counts the rest. */
 export const FIX_FIRST_SHOWN = 3;
 
-/**
- * What a slot says: the problem, the edit when one is known, the units it
- * names, and the `brief` the first screen prints (`audit-fix-brief.ts`): the
- * same fix in plain words, or the same text when there is nothing shorter.
- */
-interface SlotBody {
-  readonly problem: string;
-  readonly edit: string | null;
-  readonly names: readonly string[];
-  readonly brief: Brief;
-}
-
-/** A body whose brief is its own text: nothing shorter is known. */
-const asIs = (b: Omit<SlotBody, "brief">): SlotBody => ({ ...b, brief: b });
+/** A body of words alone whose brief is its own text: nothing shorter is known. */
+const asIs = (b: Pick<SlotBody, "problem" | "edit" | "names">): SlotBody => ({
+  ...b,
+  brief: b,
+  source: { kind: "words" },
+});
 
 /**
  * One thing to fix. A `graded` slot belongs to a row the grade charges and
@@ -75,6 +80,7 @@ const sayKey = (t: TrifectaFinding): string =>
 function trifectaBodies(
   r: GradedView<ScanReport>,
   session: boolean,
+  rule: RuleOwner,
 ): readonly SlotBody[] {
   const row = r.trifectaFindings.filter((t) => sessionCause(t) === session);
   return uniqueBy(row, sayKey).map((first) => {
@@ -90,6 +96,7 @@ function trifectaBodies(
       edit,
       names,
       brief: trifectaBrief({ names, kinds, fix, legs, edit }),
+      source: fromFinding(null, rule),
     };
   });
 }
@@ -116,21 +123,43 @@ function explainedBodies(
   return explainScore(r)
     .filter((e) => e.deduction === id)
     .map((e) => {
-      const body = asIs({ problem: e.cause, edit: e.fix, names: [e.surface] });
+      const body = {
+        ...asIs({ problem: e.cause, edit: e.fix, names: [e.surface] }),
+        source: fromFinding(null, { kind: "rule", id: e.detector }),
+      };
       const brief = id === "dead-tool" ? deadToolBriefOf(r, e) : null;
       return brief === null ? body : { ...body, brief };
     });
 }
 
+/** A row's own groups, by where its findings are itemised. */
+function groupBodies(
+  d: Deduction,
+  r: FixScan,
+  rules: RuleIds,
+): readonly SlotBody[] {
+  const rule: RuleOwner =
+    d.detector === undefined ? { kind: "none" } : ruleOf(rules, d.detector);
+  switch (d.id) {
+    case "trifecta-unit":
+    case "trifecta-session":
+      return trifectaBodies(r, d.id === "trifecta-session", rule);
+    case "dead-matcher":
+      return matcherBodies(r, rule);
+    case "import":
+      return importBodies(r, rule);
+    default:
+      return explainedBodies(r, d.id);
+  }
+}
+
 /** A graded row's slots: its groups, or its label when nothing names its findings. */
 function rowBodies(
   d: Deduction,
-  r: GradedView<ScanReport>,
+  r: FixScan,
+  rules: RuleIds,
 ): readonly SlotBody[] {
-  const bodies =
-    d.id === "trifecta-unit" || d.id === "trifecta-session"
-      ? trifectaBodies(r, d.id === "trifecta-session")
-      : explainedBodies(r, d.id);
+  const bodies = groupBodies(d, r, rules);
   return bodies.length > 0
     ? bodies
     : [asIs({ problem: deductionLine(d), edit: null, names: [] })];
@@ -183,8 +212,8 @@ function vocabularyBodies(
   return uniqueBy(notes, (n) => n.message).map((first) => {
     const same = notes.filter((n) => n.message === first.message);
     const names = unique(same.map((n) => n.where));
-    const body = { problem: first.message, edit: null, names };
-    if (first.term === undefined) return asIs(body);
+    const body = asIs({ problem: first.message, edit: null, names });
+    if (first.term === undefined) return body;
     const units = unique(same.map((n) => n.term?.unit ?? n.where));
     return { ...body, brief: termBrief({ term: first.term, units }) };
   });
@@ -224,14 +253,16 @@ function noteBodies(
 /**
  * Every fix the report holds, once each: the graded rows' slots first (a row
  * that caps the grade before one that does not, then the headline order),
- * then the notes. Two slots saying the same problem and edit are one.
+ * then the notes. Two slots saying the same problem and edit at the same
+ * place are one; the same words in two files are two.
  */
 export function fixSlots(
-  r: GradedView<ScanReport>,
+  r: FixScan,
   score: AuditReport["score"],
+  rules: RuleIds,
 ): readonly FixSlot[] {
   const graded = chargedRows(r).flatMap(({ ring, d }) =>
-    rowBodies(d, r).map(
+    rowBodies(d, r, rules).map(
       (b): FixSlot => ({ kind: "graded", ring, deduction: d.id, ...b }),
     ),
   );
@@ -239,7 +270,7 @@ export function fixSlots(
     (b): FixSlot => ({ kind: "note", ...b }),
   );
   return uniqueBy([...graded, ...notes], (s) =>
-    JSON.stringify([s.problem, s.edit]),
+    JSON.stringify([s.problem, s.edit, s.source]),
   );
 }
 

@@ -15,14 +15,13 @@
   ANTHROPIC_API_KEY or per-token billing: that detail lives in docs/evals.md
   ("The billed-to line"), where someone running an eval reads it.
 
-  HOOK = FELT PAIN, then breadth (founder direction 2026-07). Bold tagline is a
-  specific second-person pain: "You have a rule your agent follows half the time
-  — and no way to know which one." It's rhetorical (the reader's own uncertainty),
-  NOT an ecosystem stat — do NOT reintroduce a bare "%"/number in the tagline (the
-  doc mocks uncited stats: "'65% fewer tokens.' Says who?", so a fake stat up top
-  reads as hypocrisy). Dev-native CRAFT bait, NOT enterprise fear (OSS dev tool,
-  not a security product). The report-card + 5 rings RIGHT BELOW show the breadth
-  so the specific hook doesn't read as narrow.
+  HOOK = A REAL FINDING ON THE FIRST SCREEN (founder direction 2026-12-14). The
+  tagline names the category in a few words ("Tests for your CLAUDE.md, skills and
+  hooks."); right under it, two findings quoted from a real `audit` run, each with
+  its file:line and rule id. A phone reader sees what testbud catches before any
+  explanation. Security is not on the first screen; it stays the LAST proof. Never
+  a bare "%"/number in the tagline. A test keeps the quoted findings equal to the
+  real output.
 
   DEFINE "HARNESS" on first use (the load-bearing noun, used ~15×) — gloss it as
   "the CLAUDE.md/AGENTS.md rules, skills, subagents, and hooks steering your
@@ -98,12 +97,15 @@
 <h1 align="center">testbud</h1>
 
 <p align="center">
-  <strong>You have a rule your agent follows half the time, and no way to know which one.</strong>
+  <strong>Tests for your CLAUDE.md, skills and hooks.</strong>
 </p>
 
-<p align="center">
-  Check that your CLAUDE.md or AGENTS.md, skills and hooks are real, then test that they work.
-</p>
+Run `npx testbud audit` in any repo. This is what it finds in one of testbud's own test projects:
+
+- ✗ **A hook never fires: matcher "Wrte" matches no tool** → use "Write"<br>`.claude/settings.json:4` · [`hook-matcher`](docs/rules/hook-matcher.md)
+- ✗ **CLAUDE.md imports a file that is not there:** @missing-notes.md<br>`CLAUDE.md:5` · [`instruction-import-resolves`](docs/rules/instruction-import-resolves.md)
+
+testbud checks your **harness**: the CLAUDE.md or AGENTS.md rules, skills, subagents and hooks steering your agent ([glossary](docs/README.md#glossary)). `audit` only reads your files, and needs no key or config file. It is built and tested on Claude Code. Codex support is [WIP (work in progress)](docs/harnesses.md#what-works-on-codex).
 
 <p align="center">
   <a href="https://testbud.dev"><strong>▶ Grade any public repo live at testbud.dev</strong></a>, in your browser with nothing to install.
@@ -117,21 +119,9 @@
 
 ---
 
-Your **harness** is the CLAUDE.md or AGENTS.md rules, skills, subagents and hooks steering your agent ([glossary](docs/README.md#glossary)). Nobody checks it, and it breaks silently mid-task:
+**It's free, and AI is optional.** `audit` runs on your machine (macOS or Linux, Node 22.12+) with no AI and no tokens. If you want, testbud can also use AI to test your skills: `testbud eval`, or a check of whether your skills fire, which `audit` asks about first. That runs on the Claude or Codex subscription you already have.
 
-- A subagent is wired to a tool that doesn't exist.
-- Skills that look alike send your agent to the wrong one.
-- A helper can quietly read your secrets and send them out.
-
-testbud[^name] checks that every linter rule, file, script and tool your harness names exists and is switched on. It is built and tested on Claude Code, and Codex support is [WIP (work in progress)](docs/harnesses.md#what-works-on-codex). Run one read-only command in any repo. It doesn't need a key or a config file:
-
-```bash
-npx testbud audit
-```
-
-**It's free, and AI is optional.** `audit` only reads your files on your machine (macOS or Linux, Node 22.12+). No AI, no tokens. If you want, testbud can also use AI to test your skills: `testbud eval`, or a check of whether your skills fire, which `audit` asks about first. That runs on the Claude or Codex subscription you already have.
-
-Here's the score it gives one of testbud's own test projects ([how the grade works](docs/audit.md#how-the-grade-is-computed)):
+Here's the score it gives the same test project ([how the grade works](docs/audit.md#how-the-grade-is-computed)):
 
 <!-- Rendered from a real run by `node tools/render-audit-image.ts`; a test fails when the audit's output no longer matches it. -->
 <p align="center">
@@ -316,7 +306,5 @@ Start with the **[docs index](docs/README.md)**, grouped by what you're doing:
 ## License
 
 [MIT](LICENSE)
-
-[^name]: **testbud**: the watchmen of ancient Rome, who guarded the city (and fought its fires) by night. _Quis custodiet ipsos custodes?_, "who watches the watchmen?" (Juvenal, _Satire VI_).
 
 [^audit]: `audit` changes none of your files: it writes its report under `.testbud/`, which git ignores. Two deeper checks are optional and ask before they run: whether your MCP servers (which give the agent extra tools) really have the tools your files name, and whether your skills fire. A no is remembered in `.testbudrc.json` (`"audit": { "measure": false }`), the one file `audit` may add for you to commit. `init` then still runs the full setup.

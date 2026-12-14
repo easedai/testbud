@@ -154,6 +154,14 @@ export interface LoadedPlugin {
    */
   readonly hooksAsWritten?: unknown;
   /**
+   * The file {@link settings}' `hooks` block was read from, relative to the
+   * plugin root: the manifest, the hook file it names or the layout's hook
+   * convention file (`hooks/hooks.json`), or the project settings. Absent when
+   * `settings` holds no hooks. A finding about one registration names this
+   * file, never a guess at where hooks usually live.
+   */
+  readonly hooksFile?: string;
+  /**
    * The {@link files} keys only the PROJECT scope reads (the layout's
    * `userSurfaceRoot`, `.claude/` on Claude Code): the harness loads them for
    * whoever works in the repo, and no plugin install ships them. A file the
@@ -321,7 +329,7 @@ function readSettingsHooks(
 function readHooks(
   view: FileView,
   read: ManifestRead,
-): { readonly hooks: unknown; readonly shadowed: unknown } {
+): ReturnType<typeof chosenHooks> {
   return chosenHooks(hookBlocksOf(view.root, hookDiskOf(view), read));
 }
 
@@ -552,7 +560,7 @@ export function loadPlugin(
     layout,
     manifest: safeReadManifest(hookDiskOf(view), root, layout),
   };
-  const { hooks, shadowed } = readHooks(view, read);
+  const { hooks, file, shadowed } = readHooks(view, read);
   // Expand the plugin-root token to the real absolute path so the actual hook
   // scripts execute — we test the shipped wiring, not a reimplementation.
   const resolvedHooks = hooks
@@ -582,6 +590,7 @@ export function loadPlugin(
     warnings: pluginWarnings(view, surfaces, resolvedHooks, files, read),
     ...(shadowed === undefined ? {} : { shadowedSettingsHooks: shadowed }),
     ...(hooks ? { hooksAsWritten: hooks } : {}),
+    ...hooksFileKey(hooks, file),
     ...(surfaces.projectOnly.length > 0
       ? { projectOnly: surfaces.projectOnly }
       : {}),
@@ -688,15 +697,27 @@ export function loadPlugins(
   };
 }
 
-/** The hooks of the first load that has any, as run and as written. */
+/** The `hooksFile` key when hooks were loaded from `file`, or nothing — so the key is absent rather than `undefined`. */
+function hooksFileKey(
+  hooks: unknown,
+  file: string | undefined,
+): Pick<LoadedPlugin, "hooksFile"> {
+  return hooks && file !== undefined ? { hooksFile: file } : {};
+}
+
+/** The hooks of the first load that has any, as run and as written, and the file they came from. */
 function pickHooks(
   loads: readonly LoadedPlugin[],
-): Pick<LoadedPlugin, "settings" | "hooksAsWritten"> {
+): Pick<LoadedPlugin, "settings" | "hooksAsWritten" | "hooksFile"> {
   const hooked = loads.find((l) => l.settings.hooks !== undefined);
   if (hooked === undefined) return { settings: {} };
-  return hooked.hooksAsWritten === undefined
-    ? { settings: hooked.settings }
-    : { settings: hooked.settings, hooksAsWritten: hooked.hooksAsWritten };
+  return {
+    settings: hooked.settings,
+    ...(hooked.hooksAsWritten === undefined
+      ? {}
+      : { hooksAsWritten: hooked.hooksAsWritten }),
+    ...(hooked.hooksFile === undefined ? {} : { hooksFile: hooked.hooksFile }),
+  };
 }
 
 /** The `shadowedSettingsHooks` key of `load`, or nothing — so the key is absent rather than `undefined`. */

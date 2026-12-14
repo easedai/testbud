@@ -274,15 +274,19 @@ export function hookBlocks(
 }
 
 /**
- * The two fields the loader reports from a harness's blocks: the hooks it
- * chose (what a run executes) and the project settings those shadow.
+ * The fields the loader reports from a harness's blocks: the hooks it chose
+ * (what a run executes), the file it read them from, and the project settings
+ * those shadow.
  */
 export function chosenHooks(blocks: readonly HookBlock[]): {
   readonly hooks: unknown;
+  readonly file: string | undefined;
   readonly shadowed: unknown;
 } {
+  const loaded = blocks.find((b) => b.origin === "loaded");
   return {
-    hooks: blocks.find((b) => b.origin === "loaded")?.hooks,
+    hooks: loaded?.hooks,
+    file: loaded?.file,
     shadowed: blocks.find((b) => b.origin === "shadowed-settings")?.hooks,
   };
 }

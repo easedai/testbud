@@ -184,7 +184,15 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
     }),
     unclaimed: blanks("unclaimedSurfaces"),
     "hook-block": blanks("hookBlockFindings"),
-    "dead-matcher": blanks("hookMatcherFindings"),
+    "dead-matcher": (n) => ({
+      hookMatcherFindings: times(n, (i) => ({
+        event: "PreToolUse",
+        matcher: `m${String(i)}(`,
+        kind: "invalid-regex",
+        message: `matcher ${String(i)}`,
+        at: { path: "hooks.json", line: { kind: "line", line: i + 1 } },
+      })),
+    }),
   };
 
 /** A base holding an instruction file at `path` and nothing else a harness loads. */

@@ -1646,18 +1646,24 @@ export function collectHookBlockEntries(
   });
 }
 
-/** Extract (event, matcher) pairs from the normalized hook registrations. */
+/**
+ * The (event, matcher) pairs of the hook registrations read from `path`, each
+ * tagged with that file. One pair per (event, matcher, file): a matcher
+ * written twice in one file is one entry, and the same matcher in two files
+ * is two.
+ */
 export function collectHookMatchers(
   regs: readonly HookRegistration[],
+  path: string,
 ): HookMatcherEntry[] {
   const seen = new Set<string>();
   const out: HookMatcherEntry[] = [];
   for (const { event, matcher } of regs) {
     if (matcher === null) continue;
-    const key = `${event}\u0000${matcher}`;
+    const key = JSON.stringify([event, matcher, path]);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ event, matcher });
+    out.push({ path, event, matcher });
   }
   return out;
 }

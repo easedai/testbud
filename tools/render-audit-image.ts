@@ -55,7 +55,7 @@ const PALETTE = {
  * The audit's coloured terminal output on the fixture. It runs on a throwaway
  * copy, because `audit` writes its report and state under `.testbud/`.
  */
-export function runAudit(): string {
+export function runAudit(flags: readonly string[] = ["--verbose"]): string {
   const env: NodeJS.ProcessEnv = { ...process.env, FORCE_COLOR: "1" };
   delete env.NO_COLOR;
   const dir = mkdtempSync(join(tmpdir(), "testbud-readme-picture-"));
@@ -72,7 +72,7 @@ export function runAudit(): string {
         "audit",
         "--no-html",
         "--no-json",
-        "--verbose",
+        ...flags,
       ],
       { cwd: dir, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
