@@ -8,27 +8,40 @@
  * the site can import it, so the page still renders from a machine-written artifact
  * rather than a number somebody retyped.
  *
- * Refresh the measurement itself with:
- *   node dist/cli.js eval examples/harness/skill-trigger-rate.eval.mjs --trials=3 --update
+ * Each entry in LOCKS names the command that refreshes its measurement.
  */
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
-const LOCK = here(
-  "../../.testbud/eval-locks/superpowers-tdd-trigger-rate.lock.json",
-);
-const OUT = here(
-  "../src/components/sections/__fixtures__/tdd-trigger-rate.json",
-);
+const FIXTURES = here("../src/components/sections/__fixtures__");
 
-if (!existsSync(LOCK)) {
-  console.error(
-    `no eval lock at ${LOCK} — it is committed, so this means it was deleted. ` +
-      `Re-measure: node dist/cli.js eval examples/harness/skill-trigger-rate.eval.mjs --trials=3 --update`,
-  );
-  process.exit(1);
+/** Each committed lock the site renders, the fixture it becomes, and how to re-measure it. */
+const LOCKS = [
+  {
+    lock: "superpowers-tdd-trigger-rate",
+    out: "tdd-trigger-rate.json",
+    remeasure:
+      "node dist/cli.js eval examples/harness/skill-trigger-rate.eval.mjs --trials=3 --update",
+  },
+  {
+    lock: "claude-md-followed",
+    out: "claude-md-followed.json",
+    remeasure:
+      "node dist/cli.js eval site/src/snippets/claude-md.eval.ts --update",
+  },
+];
+
+mkdirSync(FIXTURES, { recursive: true });
+for (const { lock, out, remeasure } of LOCKS) {
+  const from = here(`../../.testbud/eval-locks/${lock}.lock.json`);
+  if (!existsSync(from)) {
+    console.error(
+      `no eval lock at ${from} — it is committed, so this means it was deleted. Re-measure: ${remeasure}`,
+    );
+    process.exit(1);
+  }
+  const to = `${FIXTURES}/${out}`;
+  copyFileSync(from, to);
+  console.log(`[gen-eval-fixture] ${from} → ${to}`);
 }
-mkdirSync(here("../src/components/sections/__fixtures__"), { recursive: true });
-copyFileSync(LOCK, OUT);
-console.log(`[gen-eval-fixture] ${LOCK} → ${OUT}`);

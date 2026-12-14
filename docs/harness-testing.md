@@ -42,6 +42,36 @@ checks cheapest first, from `testbud lint` to a real model:
 [instruction files](checking/instruction-files.md) ·
 [output styles](checking/output-styles.md).
 
+## What's covered today
+
+What a test and an eval can check today, by surface. This table is the one home for it; the README and testbud.dev link here. Claude Code is the reference adapter; the last row is Codex.
+
+| Surface                                                                   | Unit / static                           | Integration (no key)                     | Eval (real model)               |
+| ------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------- | ------------------------------- |
+| [Hooks](checking/hooks.md), Bash / SessionStart / Stop / UserPromptSubmit | ✅ logic                                | ✅ fires                                 | ✅                              |
+| [Hooks](checking/hooks.md), Edit / Write                                  | ✅ logic                                | ✅ fires (assert by effect)              | ✅                              |
+| [Hooks](checking/hooks.md), PreCompact / Notification / SessionEnd        | ✅ logic                                | — (mock can't trigger)                   | 🟡                              |
+| [Instruction file](checking/instruction-files.md) (CLAUDE.md / AGENTS.md) | ✅ refs                                 | 🟡 present, not behaviour                | ✅ behaviour                    |
+| [Skills](checking/skills.md)                                              | ✅ loads + description                  | ✅ resolves as a plugin extension        | ✅ activation                   |
+| [Subagents](checking/subagents.md) (`agents/`)                            | ✅ tool rail                            | 🟡 rail not live-armed                   | ✅ via Task                     |
+| [Output styles](checking/output-styles.md)                                | ✅ has a test (`untested-output-style`) | ✅ reaches the model                     | ✅ followed (with/without arms) |
+| MCP servers                                                               | ✅ tool refs (`testbud:mcp`)            | 🔴 not wired in                          | 🔴 no live eval                 |
+| settings.json                                                             | 🟡 assert merged                        | ✅ applied                               | ✅                              |
+| Slash commands (`commands/`)                                              | 🔴                                      | 🔴 loaded, not invoked                   | 🔴                              |
+| Any surface, on [Codex](harnesses.md#what-works-on-codex)                 | ✅ refs (`lint`)                        | 🟡 `runHook`, text turns, scripted shell | 🔴 `runEval` does not run       |
+
+✅ shipped · 🟡 partial · 🔴 gap · — n/a.
+
+Notes on the partial cells, by tier:
+
+- **Edit / Write hooks**: the scripted model can call them and the hook fires, but Claude Code reports no hook event for these tools in its headless stream, so assert by the effect (a file the hook wrote, a file left unchanged), not by `check.hook`. **PreCompact / Notification / SessionEnd / SubagentStop** hooks have logic you can unit-test with `runHook`, but the scripted mock model cannot make them fire.
+- **Subagents** (`agents/`) are materialized by the plugin loader but the rail is not live-armed, and **slash commands** (`commands/`) are materialized but not invoked. **MCP servers** are not wired into the machine (the loader warns). Bring your own for an eval.
+- `loadPlugin(...).warnings` surfaces these cells for a given plugin, so a "load the whole plugin" test never silently runs an empty machine (for example a subagents-only plugin such as wshobson/agents `tdd-workflows`, which ships 2 agents + 4 commands and **no** hooks).
+- Below the three runtime tiers sits a **static, model-free floor**: skills load and resolve with a usable `description` (`src/adapters/claude-code/skills-dogfood.test.ts`), and `testbud lint`'s per-kind [`untested-skill`](rules/untested-skill.md) / [`untested-subagent`](rules/untested-subagent.md) / [`untested-hook`](rules/untested-hook.md) / [`untested-output-style`](rules/untested-output-style.md) rules flag any skill, hook, subagent or output style that ships with no test or eval at all. That is the "is there even a test?" check that precedes "does the test pass?".
+- The **subagent tool-contract rail** (`hook-runtime agent`) makes the `agents/` Hook-unit cell green: the generated `PreToolUse` hook that enforces an agent's declared `tools:` is `runHook`-testable like any other hook, and the declared list and the enforced rail are compiled from one source (proven by a round-trip test). The deterministic cell stays partial for an honest reason: Claude Code does not surface the active subagent to hooks, so arming the rail in a live session (`.testbud/active-agent.json`) is still unsolved. The logic is proven at the unit tier, not yet end-to-end in a real dispatch.
+
+The file that proves each use case of the API is in [CONTRIBUTING.md](../CONTRIBUTING.md#where-each-testing-api-use-case-is-proven).
+
 ## Test or eval?
 
 Two different questions, answered by two different tiers:
@@ -613,13 +643,17 @@ a real gap from sampling noise:
 ```ts
 import { defineEval } from "testbud";
 
+const files = { "src/billing.ts": "export function chargeCard() {}" };
+
 export default defineEval({
   runEval: {
     env: { kind: "local", inherit: "none" },
-    fixture: { "src/billing.ts": "export function chargeCard() {}" },
     arms: {
-      vanilla: {},
-      gated: { settings: { hooks: { PostToolUse: [refsHook] } } },
+      vanilla: { project: { files } },
+      gated: {
+        project: { files },
+        settings: { hooks: { PostToolUse: [refsHook] } },
+      },
     },
     task: "Document chargeCard in SKILL.md, referencing it by name.",
     measure: (ctx) => ({
@@ -877,34 +911,6 @@ subscription** (`testbud eval --update`), not on every PR. What CI runs is the
 deterministic [staleness gate](#keep-eval-results-fresh-in-ci-the-lock):
 `testbud eval --check` (or `command: eval-check`), which verifies your committed
 eval results with no model.
-
-## What's covered today
-
-How far each tier reaches, by surface (Claude Code, the reference adapter):
-
-| Surface                                                                   | Unit / static                           | Integration (no key)              | Eval (real model)               |
-| ------------------------------------------------------------------------- | --------------------------------------- | --------------------------------- | ------------------------------- |
-| [Hooks](checking/hooks.md), Bash / SessionStart / Stop / UserPromptSubmit | ✅ logic                                | ✅ fires                          | ✅                              |
-| [Hooks](checking/hooks.md), Edit / Write                                  | ✅ logic                                | ✅ fires (assert by effect)       | ✅                              |
-| [Hooks](checking/hooks.md), PreCompact / Notification / SessionEnd        | ✅ logic                                | , (mock can't trigger)            | 🟡                              |
-| [Instruction file](checking/instruction-files.md) (CLAUDE.md / AGENTS.md) | ✅ refs                                 | 🟡 present, not behaviour         | ✅ behaviour                    |
-| [Skills](checking/skills.md)                                              | ✅ loads + description                  | ✅ resolves as a plugin extension | ✅ activation                   |
-| [Subagents](checking/subagents.md) (`agents/`)                            | ✅ tool rail                            | 🟡 rail not live-armed            | ✅ via Task                     |
-| [Output styles](checking/output-styles.md)                                | ✅ has a test (`untested-output-style`) | ✅ reaches the model              | ✅ followed (with/without arms) |
-| MCP servers                                                               | ✅ tool refs (`testbud:mcp`)            | 🔴                                | 🔴                              |
-| settings.json                                                             | 🟡 assert merged                        | ✅ applied                        | ✅                              |
-
-✅ shipped · 🟡 partial · 🔴 gap ·, n/a.
-
-Notes on the partial cells, by tier:
-
-- **Edit / Write hooks**: the scripted model can call them and the hook fires, but Claude Code reports no hook event for these tools in its headless stream, so assert by the effect (a file the hook wrote, a file left unchanged), not by `check.hook`. **PreCompact / Notification / SessionEnd / SubagentStop** hooks have logic you can unit-test with `runHook`, but the scripted mock model cannot make them fire.
-- **Subagents** (`agents/`) are materialized by the plugin loader but the rail is not live-armed, and **slash commands** (`commands/`) are materialized but not invoked. **MCP servers** are not wired into the machine (the loader warns). Bring your own for an eval.
-- `loadPlugin(...).warnings` surfaces these cells for a given plugin, so a "load the whole plugin" test never silently runs an empty machine (for example a subagents-only plugin such as wshobson/agents `tdd-workflows`, which ships 2 agents + 4 commands and **no** hooks).
-- Below the three runtime tiers sits a **static, model-free floor**: skills load and resolve with a usable `description` (`src/adapters/claude-code/skills-dogfood.test.ts`), and `testbud lint`'s per-kind [`untested-skill`](rules/untested-skill.md) / [`untested-subagent`](rules/untested-subagent.md) / [`untested-hook`](rules/untested-hook.md) / [`untested-output-style`](rules/untested-output-style.md) rules flag any skill, hook, subagent or output style that ships with no test or eval at all. That is the "is there even a test?" check that precedes "does the test pass?".
-- The **subagent tool-contract rail** (`hook-runtime agent`) makes the `agents/` Hook-unit cell green: the generated `PreToolUse` hook that enforces an agent's declared `tools:` is `runHook`-testable like any other hook, and the declared list and the enforced rail are compiled from one source (proven by a round-trip test). The deterministic cell stays partial for an honest reason: Claude Code does not surface the active subagent to hooks, so arming the rail in a live session (`.testbud/active-agent.json`) is still unsolved. The logic is proven at the unit tier, not yet end-to-end in a real dispatch.
-
-The file that proves each use case of the API is in [CONTRIBUTING.md](../CONTRIBUTING.md#where-each-testing-api-use-case-is-proven).
 
 ### What is intentionally not unit-tested
 

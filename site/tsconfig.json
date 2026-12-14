@@ -25,6 +25,7 @@
       "@engine/*": ["../dist/*.d.ts"],
       "testbud": ["../dist/entries/index.d.ts"],
       "testbud/eval": ["../dist/entries/eval.d.ts"],
+      "testbud/spec": ["../dist/entries/spec.d.ts"],
       "testbud/harness/claude-code": [
         "../dist/entries/harness/claude-code.d.ts"
       ]
