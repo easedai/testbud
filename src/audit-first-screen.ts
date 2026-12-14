@@ -13,7 +13,9 @@
  *
  * Plain text that reads the same with no colour and through a pipe: a thin
  * rule under the title, aligned columns, a blank line between fixes, and the
- * secondary lines muted through `paint`.
+ * secondary lines muted through `paint`. Every ring row fits {@link WIDTH}
+ * columns, like the fixes under it: a ring row says its costliest problem in
+ * a few plain words (`audit-ring-row.ts`), and `--verbose` keeps the long label.
  *
  * Pure: the report, the scan and the alerts in, text out.
  */
@@ -35,7 +37,7 @@ import {
 } from "./audit-fix-first.js";
 import { slotLines, WIDTH } from "./audit-fix-lines.js";
 import type { FixScan, RuleIds } from "./audit-fix-source.js";
-import { unitCount, unitNoun } from "./audit-fix-brief.js";
+import { unitNoun } from "./audit-fix-brief.js";
 import {
   byCost,
   deductionCount,
@@ -46,6 +48,7 @@ import {
   type Deduction,
 } from "./score-core.js";
 import { wiringResolved } from "./audit-wiring-claim.js";
+import { ringRow, rowPhrase, SAFETY_ALL_CLEAR } from "./audit-ring-row.js";
 import type { AuditAlert, ScanReport } from "./scan.js";
 import type { GradedView } from "./core/apply-rules.js";
 import { plain, type Paint } from "./term-render.js";
@@ -124,18 +127,15 @@ function headLines(
 
 /**
  * What a clean graded ring says, in a stranger's words. Wiring names only the
- * references its checks resolved, and the skill trigger only when a skill was
- * read: saying more would claim a check that never ran.
+ * references its checks resolved: saying more would claim a check that never
+ * ran.
  */
 function allClear(p: GradedPrinted, ctx: RowContext): string {
   switch (p.label) {
     case "Wiring":
-      return wiringResolved(
-        ctx.scan,
-        p.members.some((c) => c.key === "Triggering" && c.score !== null),
-      );
+      return wiringResolved(ctx.scan);
     case "Safety":
-      return "nothing here can leak data through a prompt injection";
+      return SAFETY_ALL_CLEAR;
   }
 }
 
@@ -157,19 +157,24 @@ function inventoryNoun(n: number, inv: AuditReport["inventory"]): string {
 function topPhrase(top: Deduction, ctx: RowContext): string {
   switch (top.id) {
     case "trifecta-unit":
-      return `${deductionCount(top)} ${inventoryNoun(top.outOf ?? top.n, ctx.inventory)} can read data, take in outside content and send it out`;
+      return rowPhrase(top.id, {
+        count: deductionCount(top),
+        n: top.n,
+        unitNoun: inventoryNoun(top.outOf ?? top.n, ctx.inventory),
+      });
     case "trifecta-session": {
       const kinds = ctx.scan.trifectaFindings
         .filter(sessionCause)
         .map((t) => t.kind);
-      const one = kinds.length === 1;
-      const tail = one
-        ? "inherits every tool, so it"
-        : "inherit every tool, so they";
-      return `${unitCount(kinds)} ${tail} can leak data`;
+      const subagents = kinds.filter((k) => k === "subagent").length;
+      return rowPhrase(top.id, {
+        count: String(kinds.length),
+        n: kinds.length,
+        unitNoun: unitNoun(kinds.length, subagents),
+      });
     }
     default:
-      return `${deductionCount(top)} ${pluralizeLabel(top.n, top.short ?? top.label)}`;
+      return rowPhrase(top.id, { count: deductionCount(top), n: top.n });
   }
 }
 
@@ -200,35 +205,45 @@ function gradedStatus(p: GradedPrinted, ctx: RowContext): string {
   return chargedStatus(p, charged[0], ctx);
 }
 
-/** `X of T tested`, or the bare gap when no honest denominator exists. */
+/**
+ * `X/T <word>`, or a percentage from four digits on, so the row's width does not
+ * grow with the repo: the Coverage row stays within the first screen's columns.
+ */
+function tally(done: number, total: number, word: string): string {
+  return total < 1000
+    ? `${String(done)}/${String(total)} ${word}`
+    : `${String(Math.floor((done / total) * 100))}% ${word}`;
+}
+
+/** `X/T tested`, or the bare gap when no honest denominator exists. */
 function testedTally(r: GradedView<ScanReport>): string {
   const total = r.evaluable ?? 0;
   const gap = r.untestedHarness ?? r.untested;
   // `evaluable` counts what an eval could reach; a repo whose untested surfaces fall
-  // outside it has no honest denominator, so it gets the bare gap instead of "0 of 0".
-  if (total >= gap && total > 0)
-    return `${String(total - gap)} of ${String(total)} tested`;
+  // outside it has no honest denominator, so it gets the bare gap instead of "0/0".
+  if (total >= gap && total > 0) return tally(total - gap, total, "tested");
   return gap > 0 ? `${String(gap)} untested` : "all tested";
 }
 
-/** The tally, with the Tested ring's placement-only caveat (audit-score.ts) when no run is on record. */
+/**
+ * The tally, with the Tested ring's placement-only caveat (audit-score.ts)
+ * when no run is on record: a test found beside a file, never seen to run.
+ */
 function testedText(c: CategoryScore, r: GradedView<ScanReport>): string {
-  if (c.score === null) return "nothing to test (n/a)";
+  if (c.score === null) return "nothing to test";
   const ev = r.coverageEvidence;
   const placementOnly =
     ev !== undefined && ev.executed === 0 && ev.colocated > 0;
-  return placementOnly
-    ? `${testedTally(r)} (by file placement only, no run on record)`
-    : testedTally(r);
+  return placementOnly ? `${testedTally(r)}, not run` : testedTally(r);
 }
 
-/** `X of T evaluated`, `evals not measured`, or `evals n/a`: three states kept apart. */
+/** `X/T evaluated`, `evals not run`, or `evals n/a`: three states kept apart. */
 function evaluatedText(c: CategoryScore, r: GradedView<ScanReport>): string {
-  if (c.notMeasured === true) return "evals not measured";
+  if (c.notMeasured === true) return "evals not run";
   if (c.score === null) return "evals n/a";
   const total = r.evaluable ?? 0;
   const gap = r.unevaluated ?? total;
-  return `${String(Math.max(0, total - gap))} of ${String(total)} evaluated`;
+  return tally(Math.max(0, total - gap), total, "evaluated");
 }
 
 /** The Coverage line: a harness test and a real-model eval, out of what could have one. */
@@ -243,15 +258,14 @@ function coveragePhrase(
 
 /** One printed ring as one row: name, number, status, in aligned columns. */
 function ringLine(p: PrintedRingScore, ctx: RowContext, paint: Paint): string {
-  const name = p.label.padEnd(10);
-  // Coverage grades nothing, so it never takes a band colour: muted, ○.
+  // Coverage grades nothing, so it never takes a band colour: no number, muted, ○.
   if (p.advisory) {
     const phrase = `○ ${coveragePhrase(p.members, ctx.scan)}`;
-    return `  ${name} ${"–".padStart(3)}  ${paint("muted", phrase)}   ${paint("muted", "not graded")}`;
+    return ringRow(p.label, "–".padStart(3), paint("muted", phrase));
   }
   const num = (p.score === null ? "n/a" : String(p.score)).padStart(3);
   const tone = bandTone(printedBandScore(p));
-  return `  ${name} ${paint(tone, num)}  ${gradedStatus(p, ctx)}`;
+  return ringRow(p.label, paint(tone, num), gradedStatus(p, ctx));
 }
 
 /** The severe alerts one line each, the rest counted on one line naming `--verbose`. */
@@ -267,7 +281,7 @@ function alertLines(
       : [
           paint(
             "muted",
-            `ℹ ${String(rest)} ${rest === 1 ? "note" : "notes"}, not graded · run with --verbose`,
+            `ℹ ${String(rest)} ${rest === 1 ? "tip, doesn't" : "tips, don't"} change your grade · run with --verbose`,
           ),
         ];
   return [...own.map((a) => a.line), ...pointer].map((l) => `  ${l}`);

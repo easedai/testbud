@@ -2,7 +2,7 @@
   "name": "testbud",
   "version": "0.0.0-semantically-released",
   "type": "module",
-  "description": "Audit, test and measure the harness your AI agent runs on — grade your CLAUDE.md / AGENTS.md, skills, subagents and hooks, run them against a scripted model, and measure whether they actually fire.",
+  "description": "Lint your CLAUDE.md. Test your skills, subagents and hooks.",
   "keywords": [
     "claude-code",
     "codex",

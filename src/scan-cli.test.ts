@@ -1501,7 +1501,7 @@ describe("a skill ref that resolves only from the repo root is a note (#382)", (
 });
 
 // The rule map is an unscored experimental preview, so it follows the same
-// switch as the "Experimental — not graded" blocks (#441): absent from a
+// switch as the "Experimental — doesn't change your grade" blocks (#441): absent from a
 // default audit on every surface, present once `--preset=experimental` is on.
 describe("the rule map follows the ungraded switch", () => {
   let dir = "";
@@ -1542,7 +1542,7 @@ describe("the rule map follows the ungraded switch", () => {
 // with skills: off by default (no finding, no block, score untouched),
 // `--preset=experimental` turns it on at warn for one run (lint exits 0), a
 // config entry turns it on with no flag, and whichever turned it on, the
-// findings sit in the "Experimental — not graded" block and the score is the
+// findings sit in the "Experimental — doesn't change your grade" block and the score is the
 // score of the same repo without the bad reference.
 describe("the experimental rule group (skill-resource-resolves)", () => {
   const repos: string[] = [];
@@ -1600,7 +1600,10 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
       assert.doesNotMatch(lint.stdout, /bundled resource/);
       const audit = await run(`audit ${harness}`, dir);
       assert.doesNotMatch(audit.stdout, /references\/notes\.md/);
-      assert.doesNotMatch(audit.stdout, /Experimental — not graded/);
+      assert.doesNotMatch(
+        audit.stdout,
+        /Experimental — doesn't change your grade/,
+      );
       const json: unknown = JSON.parse(
         (await run(`audit ${harness} --json`, dir)).stdout,
       );
@@ -1623,12 +1626,12 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
       );
     });
 
-    it(`${adapter.name}: audit --preset=experimental shows the not-graded block, score unmoved`, async () => {
+    it(`${adapter.name}: audit --preset=experimental shows the experimental block, score unmoved`, async () => {
       const dir = makeRepo(skillsDir, true);
       const text = (
         await run(`audit ${harness} --preset=experimental --verbose`, dir)
       ).stdout;
-      assert.match(text, /Experimental — not graded:/);
+      assert.match(text, /Experimental — doesn't change your grade:/);
       assert.match(
         text,
         /✗ \S+SKILL\.md:5: pdf: bundled resource "references\/notes\.md" is referenced but missing/,
@@ -1659,7 +1662,7 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
       assert.match(lint.stdout, /is referenced but missing/);
       assert.match(
         (await run(`audit ${harness}`, dir)).stdout,
-        /Experimental — not graded:/,
+        /Experimental — doesn't change your grade:/,
       );
       const viaExtends = makeRepo(skillsDir, true, {
         extends: "testbud:experimental",

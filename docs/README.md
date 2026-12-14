@@ -4,7 +4,7 @@
 quick start, or try the **[live demo at testbud.dev](https://testbud.dev)**: grade
 any repo in your browser.
 
-New words? See the [glossary](#glossary). On Codex? Support is WIP (work in progress), and some gaps are silent: see [what works on Codex](harnesses.md#what-works-on-codex). An AI agent? See [the agent path](#for-ai-agents-install-testbud-and-test-my-skills). Publishing a plugin? See [`for-plugin-authors.md`](for-plugin-authors.md): scan a draft, fix what it flags, make your skills fire, rank against a marketplace, gate it in CI.
+New words? See the [glossary](#glossary). On Codex? Support is WIP (work in progress), and some gaps are silent: see [what works on Codex](harnesses.md#what-works-on-codex). An AI agent? See [the agent path](for-agents.md). Publishing a plugin? See [`for-plugin-authors.md`](for-plugin-authors.md): scan a draft, fix what it flags, make your skills fire, rank against a marketplace, gate it in CI.
 
 **Upgrading?** [`api/migrating.md`](api/migrating.md) lists what to change, version by version. v67 moved the adapter kit's helpers into `conformance`, `layouts` and `settingsCodecs`.
 
@@ -94,21 +94,6 @@ These work and are tested, but their names start with `experimental_` and can ch
 - **R3**: the experimental eval tier where a skill performs a real side effect against a throwaway service container ([details](evals.md#experimental-real-side-effect-testing)).
 - **srt**: `@anthropic-ai/sandbox-runtime`, the sandbox testbud uses to confine code it did not write (Seatbelt on macOS, bubblewrap on Linux) ([details](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded)).
 
-## For AI agents: install testbud and test my skills
+## For AI agents
 
-Run these from the repository root, in this order. Steps 1 to 5 do not call a model and do not need an API key. `init` ends by suggesting `npx testbud compile`: skip it unless the user wants the typed spec, since `lint` and `test` work without it.
-
-```bash
-npx testbud audit --json --no-open   # 1. read-only grade, JSON out
-npx testbud init --yes               # 2. set up without prompts
-npx testbud lint                     # 3. the CI gate
-# 4. write a *.harness.ts test (start from testbud.harness.ts)
-npx testbud test                     # 5. run every *.harness.* file
-```
-
-Every step exits `0` when it ran and found nothing blocking. A bare `audit` is `0` whatever the grade, `lint` is `2` on a finding at `error`, `test` is `1` on a failing script (or when no `*.harness.*` file matched), and a bad flag is `2`. The full table, including `init` and the empty-audit `--json` case, is [Exit codes](cli.md#exit-codes).
-
-- **No separate install after `init`.** `init` runs your package manager's install (`npm install --save-dev testbud@latest`) itself, so a test can `import { runHook } from "testbud"` right away. In a fresh clone of a repo already set up, run `npm install` first: the linked skills point into `node_modules`. With `--no-install`, install it yourself.
-- **What `init` writes** goes into the repository and is listed in [Installing testbud](install.md#what-init-writes).
-- **Testing a skill** (does it load, does it stay inside its tools) drives the real `claude` CLI against a scripted model, so it needs `claude` installed but no key. It is not available on Codex. Without `claude` the test **fails** (exit `1`) unless it checks first and calls `skip()`: [the guard](checking/skills.md#no-claude-cli-skip-instead-of-failing). Whether a skill fires on a prompt is an eval. [Which test answers which question](harness-testing.md).
-- **Ask the user before `npx testbud eval`.** It runs a real model on the user's Claude subscription (on Codex, the trigger-rate check runs on their Codex login), and it uses their quota. Its own guard is narrow: with no file named, a headless run refuses (exit `2`) only when two or more `*.eval.*` files match; one match runs, and `--yes` or `--all` skips the guard. So the user's yes is yours to get. [Evals](evals.md).
+The install-and-test path an agent follows, with every exit code: [`for-agents.md`](for-agents.md).

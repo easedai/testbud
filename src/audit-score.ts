@@ -337,7 +337,7 @@ function undeclaredMcpLine(r: ScanReport): readonly string[] {
 function unreadDirsLine(r: ScanReport): readonly string[] {
   return r.unclaimedSurfaces.length > 0 && !unreadSurfacesCharged(r)
     ? [
-        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} no harness testbud knows about reads — another tool's folder loads in that tool; not graded (advisory)`,
+        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} no harness testbud knows about reads — another tool's folder loads in that tool; doesn't change your grade`,
       ]
     : [];
 }
@@ -1007,7 +1007,7 @@ function coverageLines(
   p: Extract<PrintedRingScore, { readonly advisory: true }>,
   paint: Paint,
 ): readonly string[] {
-  const header = `${p.label} · advisory (not graded)`;
+  const header = `${p.label} · doesn't change your grade`;
   return [
     `  ${paint("muted", header)}`,
     ...p.members.flatMap((c) => [

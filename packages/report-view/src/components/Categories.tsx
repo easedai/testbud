@@ -26,7 +26,9 @@ export function FindingText({
   return (
     <span>
       <span>{clean}</span>
-      {advisory && <span className="text-na-ink"> · advisory, not graded</span>}
+      {advisory && (
+        <span className="text-na-ink"> · doesn't change your grade</span>
+      )}
     </span>
   );
 }
@@ -79,7 +81,7 @@ function RingItem({
         score={score}
         advisory={advisory}
         tone={tone}
-        label={`${name}: ${value}${advisory ? ", advisory, not graded" : ""}`}
+        label={`${name}: ${value}${advisory ? ", doesn't change your grade" : ""}`}
       >
         <span
           className={cn(
@@ -160,7 +162,7 @@ export function CategoryRings({
           className="border-t border-border pt-5 @min-[40rem]:ml-3 @min-[40rem]:flex-1 @min-[40rem]:border-l @min-[40rem]:border-t-0 @min-[40rem]:pl-3 @min-[40rem]:pt-0"
         >
           <p className="mb-4 text-center text-sm text-muted-foreground">
-            {g.label} · not graded
+            {g.label} · doesn't change your grade
           </p>
           <ul
             aria-label="Advisory categories"

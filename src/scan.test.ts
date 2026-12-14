@@ -268,7 +268,7 @@ for (const adapter of ADAPTERS) {
           r,
         ),
       );
-      assert.match(text, /Experimental — not graded:/);
+      assert.match(text, /Experimental — doesn't change your grade:/);
       assert.match(
         text,
         /✗ \S+SKILL\.md:7: rca: bundled resource "scripts\/gone\.py" is/,
@@ -2369,7 +2369,7 @@ test("advisory vocabulary notes REACH the report (computed-then-dropped guard)",
 
   // …and they must be visible in the rendered report, not just on the object.
   const text = formatScanReport(shown(r));
-  assert.match(text, /Vocabulary notes \(advisory, not graded\)/);
+  assert.match(text, /Vocabulary notes \(don't change your grade\)/);
   assert.match(text, /OnFileSave/);
   assert.match(text, /testbud is out of date — not your config/);
 

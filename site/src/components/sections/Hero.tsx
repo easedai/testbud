@@ -5,30 +5,37 @@ import { Term, useCopy } from "@/components/Term";
 const REPO = "https://github.com/zernie/testbud";
 
 // Real output of `node dist/cli.js audit --no-html --no-json`, captured
-// 2026-12-13 on a fixture repo: a CLAUDE.md importing `@docs/conventions.md`
+// 2026-12-14 on a fixture repo: a CLAUDE.md importing `@docs/conventions.md`
 // (the file is not there), a subagent `reviewer` listing tools Read, Grep,
 // Bassh (typo) and a skill `release` whose description is "Helps.". Lines are
-// cut, never edited: the harness line, the loader warning, the sandbox line and
-// the executing-checks note are left out. Re-capture it the same way; never
-// hand-edit the numbers.
+// cut, never edited: the harness line and the executing-checks note are left
+// out. Re-capture it the same way; never hand-edit the numbers.
 const AUDIT_OUTPUT = `$ npx testbud audit
-testbud audit · hero-fixture
-  D  64/100   1 skill · 1 agent · 0 hooks · 0 commands
-     = 100 − 26 Wiring − 10 Safety
+testbud audit · hero-fixture                           D  64/100
+  1 skill · 1 agent
+────────────────────────────────────────────────────────────────
 
-  Wiring          74  ⚠ 1 skill with no usable description (can't trigger) (+2 more issues)
-  Safety          90  ⚠ 1 skill or subagent with all three tools open
-  Coverage            ○ 0 of 2 tested · evals not measured   (not graded)
+  Wiring      74  ⚠ 1 skill has no description
+  Safety      90  ⚠ 1 skill can leak data
+  Coverage     –  ○ 0/2 tested · evals not run
+
+  ℹ 1 tip, doesn't change your grade · run with --verbose
 
 Fix first
-  1. Wiring: Tool "Bassh" matches no known name — the subagent never gets it. Did you mean "Bash"?
-     → In "reviewer", change the tool "Bassh" to "Bash" — as written it isn't a real tool, so it's dropped and the agent can't use it.
-     reviewer
-  2. Safety: no \`disallowed-tools:\` line, so every session tool is inherited
-     → add \`disallowed-tools: WebFetch, WebSearch, Bash\` to close untrusted intake
-     release
-  3. Wiring: 1 instruction import naming a file that is not there (missing, or wrong letter case)
-  +1 more finding — run with --verbose`;
+  1. reviewer asks for "Bassh", which is not a real tool
+     → use "Bash"
+                                          subagent-tool-contract
+
+  2. 1 skill inherits every tool because it has no
+     \`disallowed-tools:\` line
+     → add \`disallowed-tools: WebFetch, WebSearch, Bash\`
+     release                                     lethal-trifecta
+
+  3. CLAUDE.md imports a file that is not there:
+     @docs/conventions.md
+     CLAUDE.md:3                     instruction-import-resolves
+
+  +1 more · run with --verbose`;
 
 /** A status glyph's colour: charged, failing, clean, or not graded. */
 const GLYPH: Record<string, string> = {
@@ -48,12 +55,16 @@ function AuditLine({ line }: { line: string }): ReactNode {
       </>
     );
   }
-  // The grade line: a letter, then the score out of 100.
-  if (/^ {2}[A-F] /.test(line))
+  // The header: the repo, then a letter and the score out of 100.
+  if (/ [A-F] {2}\d+\/100$/.test(line))
     return <b className="t-warn font-bold">{line}</b>;
   if (line === "Fix first") return <b className="font-bold">{line}</b>;
-  // The arithmetic, a fix's edit, its owners and the "+N more" footer sit deeper.
-  if (line.startsWith(" ".repeat(5)) || line.startsWith("  +"))
+  // A fix's edit, its location and rule, the tip and the "+N more" footer sit deeper.
+  if (
+    line.startsWith(" ".repeat(5)) ||
+    line.startsWith("  +") ||
+    line.startsWith("  ℹ")
+  )
     return <span className="t-mut">{line}</span>;
   // A ring row: name and number, then one status glyph.
   const row = /^( {2}\S.*? {2})([⚠✗✓○])(.*)$/u.exec(line);

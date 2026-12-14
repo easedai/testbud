@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { aliases } from "./vite.aliases";
+import { llmsTxtPlugin } from "./vite.llms-txt";
 import { ENGINE_VERSION } from "./vite.engine-version";
 
 // Multi-page inputs: the landing (index.html) + one static page per audit check
@@ -46,7 +47,13 @@ const inputs = Object.fromEntries(
 // decision is left open without hard-coding a base into the bundle.
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    llmsTxtPlugin(
+      fileURLToPath(new URL("../docs/for-agents.md", import.meta.url)),
+    ),
+  ],
   resolve: { alias: aliases },
   // The engine version namespaces the persistent grade-cache (site/src/demo/gradeCache.ts).
   define: { __ENGINE_V__: JSON.stringify(ENGINE_VERSION) },

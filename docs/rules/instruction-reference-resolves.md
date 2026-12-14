@@ -15,7 +15,7 @@ measured as reliable enough to grade you on. That means:
 - it is **off** unless you turn it on;
 - turned on, it reports at **`warn`** — `testbud lint` still exits 0;
 - it **never counts toward the `audit` score**. Its findings appear in the
-  **"Experimental — not graded"** block, after the grade.
+  **"Experimental — doesn't change your grade"** block, after the grade.
 
 **Why it is experimental.** Whether a file exists is a fact; whether a code span
 **is a path** is a judgment. Its first version reported 26 references on this

@@ -73,16 +73,16 @@ describe("the report hero", () => {
     expect(screen.queryByText(/points? to [A-F]$/)).toBeNull();
   });
 
-  it("labels the advisory rings as not graded, and an unasked one as not measured", () => {
+  it("says the advisory rings don't change your grade, and an unasked one as not measured", () => {
     render(<Report data={SAMPLE} />);
     expect(
       screen.getByRole("img", {
-        name: "Tested: 88, advisory, not graded",
+        name: "Tested: 88, doesn't change your grade",
       }),
     ).toBeTruthy();
     expect(
       screen.getByRole("img", {
-        name: "Evaluated: not measured, advisory, not graded",
+        name: "Evaluated: not measured, doesn't change your grade",
       }),
     ).toBeTruthy();
   });

@@ -304,7 +304,7 @@ reliable enough to grade you on.
   writes raises one to `error`: not `init`, and not `init --strict`, which is
   for the reliable `workflow` rules.
 - They **never count toward the `audit` score**. Their findings print in a
-  separate **"Experimental — not graded"** block (terminal, `audit --json`'s
+  separate **"Experimental — doesn't change your grade"** block (terminal, `audit --json`'s
   `ungraded` field, and the HTML report), and leave every category, the
   overall score, the grade and the verdict exactly as they would be without
   them.
@@ -317,7 +317,7 @@ GitHub Action's `preset` input), for the repository (`"extends":
 "testbud:experimental"`), or one rule at a time in `rules`. An explicit `rules`
 entry wins over the preset either way.
 
-| Rule                                                                        | Measured precision | Why not graded yet                                                                                                                                                      |
+| Rule                                                                        | Measured precision | Why it doesn't count yet                                                                                                                                                |
 | --------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`skill-resource-resolves`](rules/skill-resource-resolves.md)               | 44% (7 of 16)      | 9 of its 16 findings in the measurement were false alarms; [#388](https://github.com/zernie/testbud/issues/388) tracks raising it                                       |
 | [`instruction-reference-resolves`](rules/instruction-reference-resolves.md) | 56% (67 of 119)    | measured on 119 held-out findings from public repositories it was not written against; whether a code span is a path is a judgment, and the bar for graded rules is 90% |

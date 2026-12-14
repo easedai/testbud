@@ -740,9 +740,9 @@ testbud audit · notes                                  A  90/100
   2 skills
 ────────────────────────────────────────────────────────────────
 
-  Wiring     100  ✓ every @-import, hook, tool name and MCP server it names resolves, and its skills can trigger
-  Safety      90  ⚠ 2 skills inherit every tool, so they can leak data
-  Coverage     –  ○ 0 of 2 tested · evals not measured   not graded
+  Wiring     100  ✓ imports, hooks, tools and MCP all resolve
+  Safety      90  ⚠ 2 skills can leak data
+  Coverage     –  ○ 0/2 tested · evals not run
 
 Fix first
   1. 2 skills inherit every tool because they have no
@@ -955,11 +955,11 @@ npx testbud lint --preset=recommended,experimental   # several: a comma list
 `experimental` turns on the [experimental rules](configuration.md#experimental-rules):
 checks testbud ships but has not measured as reliable enough to grade you on.
 They report at `warn`, so `lint` still exits 0, and `audit` prints them in a
-separate **`Experimental — not graded`** block that never moves the score,
+separate **`Experimental — doesn't change your grade`** block that never moves the score,
 the grade or the verdict:
 
 ```
-Experimental — not graded:
+Experimental — doesn't change your grade:
   Checks testbud ships but has not measured as reliable enough to grade you on. They never move the score.
   skill-resource-resolves (2):
     ℹ .claude/skills/release-check/SKILL.md:8: release-check: bundled resource "scripts/check-changelog.sh" resolves only from the repo root, not from the skill directory — …
@@ -1148,7 +1148,7 @@ format (`--no-html` skips it).
 
 On **one** directory, `--format=md` prints a short Markdown section instead of the
 terminal report: the grade and score, a badge per printed ring (Wiring, Safety,
-and Coverage, which is not graded), the three fixes worth the most points (or, with no fix list, the graded
+and Coverage, which doesn't change your grade), the three fixes worth the most points (or, with no fix list, the graded
 rings' own findings), the rest in a collapsed list, and a closing line saying this
 was the headless read. It is what the [GitHub Action](github-action.md#audit-grade-in-prs)
 puts in the job summary and the sticky PR comment. Like `--json`, it writes no

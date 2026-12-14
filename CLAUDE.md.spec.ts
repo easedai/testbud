@@ -345,7 +345,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "great-agent-flow": guidance(
-      "An agent handed 'install testbud and test my skills' must succeed from the README alone, without friction.",
+      "An agent handed 'install testbud and test my skills' must succeed by following the README's first screen to the one agent doc it links (`docs/for-agents.md`), without friction.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "great-agent-flow",
@@ -505,7 +505,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "readme-brevity": guidance(
-      "README.md is the FRONT DOOR and a marketing asset, not a reference manual — it must land a WOW in the first screen for someone who already lives in agentic-coding tools (Claude Code, Codex, Cursor).",
+      "README.md is the FRONT DOOR, read at a glance: a human decides in one screen, so it holds the tagline, one picture of real `audit` output, short sections and links, and every detail lives in docs/.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "readme-brevity",

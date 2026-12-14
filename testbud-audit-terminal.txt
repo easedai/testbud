@@ -1,7 +1,25 @@
-Harness audit
+testbud audit · lint-mixed-findings                    D  67/100
+  2 skills · 1 hook
+────────────────────────────────────────────────────────────────
 
-  ◑ Wiring          77  █████████████████░░░░░
-  ● Safety          90  ████████████████████░░
+  Wiring      77  ⚠ 1 hook never fires
+  Safety      90  ⚠ 2 skills can leak data
+  Coverage     –  ○ 0/2 tested · evals not run
 
-Harness health: D (67/100)
-  = 100 − 23 Wiring − 10 Safety
+  ℹ 1 tip, doesn't change your grade · run with --verbose
+
+Fix first
+  1. A hook never fires: matcher "Wrte" matches no tool
+     → use "Write"
+     .claude/settings.json:4                        hook-matcher
+
+  2. 2 skills inherit every tool because they have no
+     `disallowed-tools:` line
+     → add `disallowed-tools: WebFetch, WebSearch, Bash`
+     bad, long                                   lethal-trifecta
+
+  3. CLAUDE.md imports a file that is not there:
+     @missing-notes.md
+     CLAUDE.md:5                     instruction-import-resolves
+
+  +1 more · run with --verbose
