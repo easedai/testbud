@@ -373,6 +373,27 @@ jobs:
       - name: Container runner tests against the runner's Docker
         run: npx vitest run src/host/container.io.test.ts
 
+  container-arm:
+    # The same tests on an ARM64 Linux runner: Docker on an Apple-silicon Mac
+    # runs ARM64 images, and no hosted macOS runner can run Docker (testbud#1196),
+    # so this is the closest CI gets to it. A separate job, not a matrix on
+    # `container`, because a matrix renames the required `container` check.
+    needs: changes
+    if: needs.changes.outputs.root == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - uses: ./.github/actions/node-deps
+
+      - name: Container runner tests against the runner's Docker (ARM64)
+        run: npx vitest run src/host/container.io.test.ts
+
   check:
     runs-on: ubuntu-latest
     # 🔴 A DRAFT PULL REQUEST PAYS NOTHING. Until 2026-09-21 this workflow had no

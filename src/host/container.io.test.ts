@@ -286,18 +286,20 @@ withDocker("container run: the env never shows", () => {
     expect(inspected).not.toContain(key);
     expect(inspected).toContain(RUNNER_LABEL);
   });
+});
 
-  it("is redacted from a thrown Docker error", async () => {
+describe("container run: a thrown error names no env value", () => {
+  it("is redacted from an error thrown below the run", async () => {
     const key = canary();
-    const args = attempt(freshDir(), "true", {
-      env: { TESTBUD_CANARY_API_KEY: key },
-      options: { image: `localhost:1/${key}:never` },
-    });
-    const error = await host.run(args).then(
+    // Planted, not asked of Docker: whether a daemon's message repeats the image name varies by version.
+    const fail = () => Promise.reject(new Error(`pull failed: ${key}`));
+    const h = makeContainerHost(deps({ importTestcontainers: fail }));
+    const env = { TESTBUD_CANARY_API_KEY: key };
+    const error = await h.run(attempt(freshDir(), "true", { env })).then(
       () => undefined,
       (e: unknown) => e,
     );
-    // Guards: a transport failure throws (never a normal exit) and its message names no env value.
+    // Guards: a failure throws (never a normal exit) and its message names no env value.
     expect(error).toBeInstanceOf(Error);
     expect(String(error)).not.toContain(key);
     expect(String(error)).toContain("[redacted]");
