@@ -142,7 +142,7 @@ sharedSuite("ring badges", (adapter) => {
     // Guards: an ungraded ring taking a band colour.
     expect(url("Coverage").endsWith("-lightgrey")).toBe(true);
     // A raw parenthesis in the URL would end the markdown link early.
-    expect(url("Coverage")).not.toMatch(/\(not graded\)/);
+    expect(url("Coverage")).not.toMatch(/\(not in grade\)/);
   });
 });
 
@@ -158,14 +158,14 @@ sharedSuite("renderAuditPrSummary", (adapter) => {
     expect(md).toContain("74");
   });
 
-  it("lists the graded rings as a person reads them, and marks Coverage as not graded", () => {
+  it("lists the graded rings as a person reads them, and marks Coverage as not in the grade", () => {
     const md = renderAuditPrSummary(headReport(adapter), { kind: "none" });
     // Guards: the comment naming rings other than the terminal does (R2).
     for (const p of PRINTED_RINGS.filter((r) => !r.advisory)) {
       expect(lineFor(md, p.label)).not.toBe("");
-      expect(lineFor(md, p.label)).not.toContain("not graded");
+      expect(lineFor(md, p.label)).not.toContain("not in grade");
     }
-    expect(lineFor(md, "Coverage")).toContain("not graded");
+    expect(lineFor(md, "Coverage")).toContain("not in grade");
     // A ring this run never measured is not printed as a number.
     expect(lineFor(md, "Coverage")).toContain("not measured");
   });

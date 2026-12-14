@@ -107,7 +107,7 @@ function coverageBadge(
   const value = p.members
     .map((c) => `${c.key} ${ringValue(c, base)}`)
     .join(" · ");
-  return badge(`${p.label} (not graded)`, value, "lightgrey");
+  return badge(`${p.label} (not in grade)`, value, "lightgrey");
 }
 
 /** The graded rings on one line as a person reads them, Coverage on the next. */

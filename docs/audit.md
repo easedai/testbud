@@ -52,7 +52,7 @@ Fix first
 - **The title with the grade** at its right, then what was read (zero counts
   are left out).
 - **One row per printed ring** with one status phrase: Wiring, Safety, and
-  Coverage, which is not graded and is drawn muted (`○`).
+  Coverage, which doesn't change the grade and is drawn muted (`○`).
 - **The alerts**: a severe one keeps a line of its own (nothing was read, an
   instruction file over its size budget, frontmatter the harness drops, the
   findings of a rule group you turned on). The rest, such as loader warnings,

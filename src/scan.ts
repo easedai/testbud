@@ -2143,9 +2143,7 @@ function ungradedAlert(g: UngradedGroup): readonly string[] {
   const n = g.rules.reduce((k, res) => k + res.findings.length, 0);
   if (n === 0) return [];
   const findings = n === 1 ? "finding" : "findings";
-  return [
-    `ℹ ${g.label}: ${String(n)} ${findings}, not graded — run with --verbose`,
-  ];
+  return [`ℹ ${g.label}: ${String(n)} ${findings} · run with --verbose`];
 }
 
 /** The verdict when nothing was read: zero is not "nothing is wrong" (#240). */
@@ -2210,7 +2208,7 @@ function gradedReportLines(
   out.push(
     ...section("Agents", r.agents.flatMap(agentLines), r.agents.length),
     ...section(
-      "Not loaded (not graded)",
+      "Not loaded (doesn't change your grade)",
       (r.notLoadedAgents ?? []).map((n) => `  · ${n.message}`),
     ),
   );
@@ -2230,7 +2228,7 @@ function gradedReportLines(
   // defect in the repo being audited.
   out.push(
     ...section(
-      "Vocabulary notes (advisory, not graded)",
+      "Vocabulary notes (don't change your grade)",
       (r.vocabularyNotes ?? []).map((n) => `  · ${n.where}: ${n.message}`),
     ),
   );

@@ -87,7 +87,7 @@ where the directory is:
 
 So a `README.md` or an `ATTRIBUTION.md` in a project's `.claude/agents/` is not
 an agent: it draws no finding here, is not counted in the agent inventory or the
-Safety ring, and is listed under **Not loaded (not graded)** with the reason. A
+Safety ring, and is listed under **Not loaded (doesn't change your grade)** with the reason. A
 file with a `name` and no `description` is still reported: the harness skips it.
 The rule is the harness's own, recorded in its adapter
 (`HarnessDialect.experimental_agentFiles`), from the

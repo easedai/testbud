@@ -77,12 +77,12 @@ describe("the report hero", () => {
     render(<Report data={SAMPLE} />);
     expect(
       screen.getByRole("img", {
-        name: "Tested: 88, advisory, not graded",
+        name: "Tested: 88, doesn't change the grade",
       }),
     ).toBeTruthy();
     expect(
       screen.getByRole("img", {
-        name: "Evaluated: not measured, advisory, not graded",
+        name: "Evaluated: not measured, doesn't change the grade",
       }),
     ).toBeTruthy();
   });

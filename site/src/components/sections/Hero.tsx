@@ -18,7 +18,7 @@ testbud audit · hero-fixture
 
   Wiring          74  ⚠ 1 skill with no usable description (can't trigger) (+2 more issues)
   Safety          90  ⚠ 1 skill or subagent with all three tools open
-  Coverage            ○ 0 of 2 tested · evals not measured   (not graded)
+  Coverage         –  ○ 0/2 have tests · evals not run
 
 Fix first
   1. Wiring: Tool "Bassh" matches no known name — the subagent never gets it. Did you mean "Bash"?
