@@ -77,6 +77,7 @@
  * Pure + ONE detector reused by `scan` + the `hook-matcher` lint rule
  * (one-detector-no-drift). The dialect is injected (core ⊄ adapter).
  */
+import { uniqueBy } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
 import { closestTool } from "./tool-contract.js";
 import { mcpToolServer } from "./mcp-tool.js";
@@ -95,10 +96,29 @@ export type HookMatcherKind =
   | "mcp-undeclared"
   | "not-a-source";
 
-/** One finding for a hook matcher that doesn't fire the way it reads. */
-export interface HookMatcherFinding {
+/** A single hook registration entry — its file, event and matcher string. */
+export interface HookMatcherEntry {
+  /**
+   * The file the registration is written in, relative to the scanned root
+   * (`LoadedPlugin.hooksFile`): carried from the loader, never guessed from
+   * the layout, so a plugin's `hooks/hooks.json` is never reported as a
+   * settings file.
+   */
+  readonly path: string;
+  /**
+   * The event it registers under. On a finding: the first, when one matcher
+   * on several events of one file says the same thing.
+   */
+  readonly event: string;
   /** The matcher string exactly as written. */
   readonly matcher: string;
+}
+
+/**
+ * One finding for a hook matcher that doesn't fire the way it reads, with
+ * the registration it was read from, so a reader can find it in its file.
+ */
+export interface HookMatcherFinding extends HookMatcherEntry {
   /** Which class of error was detected. */
   readonly kind: HookMatcherKind;
   /**
@@ -114,11 +134,8 @@ export interface HookMatcherFinding {
   readonly message: string;
 }
 
-/** A single hook registration entry — its event and matcher string. */
-export interface HookMatcherEntry {
-  readonly event: string;
-  readonly matcher: string;
-}
+/** What a matcher finding says before it is tagged with its registration's file and event. */
+type Untagged = Omit<HookMatcherFinding, "event" | "path">;
 
 // ---------------------------------------------------------------------------
 // The probe corpus
@@ -311,7 +328,7 @@ function firstSeparatedSegment(token: string): string | null {
 // ---------------------------------------------------------------------------
 
 /** The matcher can match NO MCP tool name — the hook is dead. */
-function unreachableFinding(matcher: string): HookMatcherFinding {
+function unreachableFinding(matcher: string): Untagged {
   const server = recoverMcpServer(matcher);
   const suggestion = server === null ? undefined : `mcp__${server}__.*`;
   const hint =
@@ -331,10 +348,7 @@ function unreachableFinding(matcher: string): HookMatcherFinding {
  * message names the probes it actually misses — not the whole corpus — so the
  * finding is checkable rather than a vague "too narrow".
  */
-function narrowFinding(
-  matcher: string,
-  missed: readonly string[],
-): HookMatcherFinding {
+function narrowFinding(matcher: string, missed: readonly string[]): Untagged {
   const names = missed.map((m) => `"${m}"`).join(" or ");
   return {
     matcher,
@@ -345,7 +359,7 @@ function narrowFinding(
 }
 
 /** The matcher isn't a regex the engine accepts — it can never match. */
-function invalidRegexFinding(matcher: string): HookMatcherFinding {
+function invalidRegexFinding(matcher: string): Untagged {
   return {
     matcher,
     kind: "invalid-regex",
@@ -367,7 +381,7 @@ function mcpShapeFinding(
   matcher: string,
   re: RegExp | null,
   dialect: HarnessDialect,
-): HookMatcherFinding | null {
+): Untagged | null {
   if (re === null)
     return dialect.mcpToolPattern.test(matcher)
       ? null
@@ -393,7 +407,7 @@ function mcpUndeclaredFinding(
   matcher: string,
   declaredServers: readonly string[],
   dialect: HarnessDialect,
-): HookMatcherFinding | null {
+): Untagged | null {
   if (declaredServers.length === 0) return null;
   const server =
     mcpToolServer(matcher, dialect) ?? literalServerSegment(matcher);
@@ -415,7 +429,7 @@ function mcpUndeclaredFinding(
 function toolTypoFinding(
   matcher: string,
   dialect: HarnessDialect,
-): HookMatcherFinding | null {
+): Untagged | null {
   if (!isBareToolToken(matcher)) return null;
   if (new Set(dialect.builtinAgentTools).has(matcher)) return null;
   const near = closestTool(matcher, dialect);
@@ -433,7 +447,7 @@ function matcherFinding(
   matcher: string,
   declaredServers: readonly string[],
   dialect: HarnessDialect,
-): HookMatcherFinding | null {
+): Untagged | null {
   if (MATCH_ALL.has(matcher)) return null;
   // Alternation: each arm would have to be judged on its own, and a mixed set
   // (`mcp__x__y|Bash`) is legitimate — skip, same don't-cry-wolf discipline.
@@ -464,13 +478,13 @@ export function hookMatcherIssues(
   declaredServers: readonly string[],
   dialect: HarnessDialect,
 ): HookMatcherFinding[] {
-  const findings = entries
-    .map((entry) => entryFinding(entry, declaredServers, dialect))
-    .filter((f) => f !== null);
-  // De-dupe by what is said: one matcher on two tool events is one finding.
-  return findings.filter(
-    (f, i) => findings.findIndex((o) => o.message === f.message) === i,
-  );
+  const findings = entries.flatMap((entry) => {
+    const found = entryFinding(entry, declaredServers, dialect);
+    return found === null ? [] : [{ ...entry, ...found }];
+  });
+  // De-dupe by what is said, within one file: one matcher on two tool events
+  // is one finding, and the same matcher in two files is two.
+  return uniqueBy(findings, (f) => JSON.stringify([f.path, f.message]));
 }
 
 /** The finding for one registration, read by what its event's matcher selects. */
@@ -478,7 +492,7 @@ function entryFinding(
   { event, matcher }: HookMatcherEntry,
   declaredServers: readonly string[],
   dialect: HarnessDialect,
-): HookMatcherFinding | null {
+): Untagged | null {
   const table = dialect.experimental_hookMatcherSubjects;
   const subject = matcherSubjectOf(table, event);
   if (subject === null || MATCH_ALL.has(matcher)) return null;
@@ -492,7 +506,7 @@ function entryFinding(
 }
 
 /** A pattern on a source event: reported only when it cannot compile. */
-function uncompilableOrNull(matcher: string): HookMatcherFinding | null {
+function uncompilableOrNull(matcher: string): Untagged | null {
   return isLiteralMatcher(matcher) || compileMatcher(matcher) !== null
     ? null
     : invalidRegexFinding(matcher);

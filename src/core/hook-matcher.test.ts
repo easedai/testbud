@@ -24,7 +24,7 @@ import { sharedSuite } from "../testing/harnesses.test-support.js";
 
 test('tool-typo: "bash" → suggestion "Bash" (close typo, wrong casing)', () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "bash" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "bash" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.equal(findings.length, 1);
@@ -37,7 +37,7 @@ test('tool-typo: "bash" → suggestion "Bash" (close typo, wrong casing)', () =>
 
 test('tool-typo: "read" → suggestion "Read"', () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "read" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "read" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.equal(findings.length, 1);
@@ -47,7 +47,7 @@ test('tool-typo: "read" → suggestion "Read"', () => {
 
 test('exact built-in "Bash" → no finding', () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "Bash" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "Bash" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.deepEqual(findings, []);
@@ -56,7 +56,7 @@ test('exact built-in "Bash" → no finding', () => {
 test("far-unknown bare token (no close built-in) → no finding (FP-safe)", () => {
   // "frobnicate" is far from every built-in — likely a plugin tool, not a typo.
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "frobnicate" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "frobnicate" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.deepEqual(findings, []);
@@ -70,7 +70,7 @@ test('mcp-form: "mcp_memory_*" (single underscore + glob) → flagged, recovers 
   // The classic typo: single underscores + a trailing glob. The wildcard guard
   // intentionally does NOT skip an mcp-ish token, so this headline case IS caught.
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "mcp_memory_*" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "mcp_memory_*" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.equal(findings.length, 1);
@@ -82,7 +82,7 @@ test('mcp-form: "mcp_memory_*" (single underscore + glob) → flagged, recovers 
 
 test('mcp-form: "mcp_memory_search" (single underscore, no glob) → flagged', () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "mcp_memory_search" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "mcp_memory_search" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.equal(findings.length, 1);
@@ -92,7 +92,7 @@ test('mcp-form: "mcp_memory_search" (single underscore, no glob) → flagged', (
 
 test('mcp-form: "mcp-memory-search" (hyphenated) → flagged, suggestion recovers server', () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "mcp-memory-search" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "mcp-memory-search" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.equal(findings.length, 1);
@@ -108,7 +108,7 @@ test('mcp-form: "mcp-memory-search" (hyphenated) → flagged, suggestion recover
 
 test('correctly-formed "mcp__memory__.*" with declaredServers=["memory"] → no finding', () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "mcp__memory__.*" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "mcp__memory__.*" },
   ];
   const findings = hookMatcherIssues(entries, ["memory"], d);
   assert.deepEqual(findings, []);
@@ -117,7 +117,7 @@ test('correctly-formed "mcp__memory__.*" with declaredServers=["memory"] → no 
 test('mcp-undeclared: "mcp__ghost__search" with declaredServers=["memory"] → mcp-undeclared', () => {
   // A correctly-formed MCP matcher naming a server the plugin doesn't declare.
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "mcp__ghost__search" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "mcp__ghost__search" },
   ];
   const findings = hookMatcherIssues(entries, ["memory"], d);
   assert.equal(findings.length, 1);
@@ -132,7 +132,7 @@ test('mcp-undeclared: server-wide WILDCARD "mcp__ghost__.*" with declaredServers
   // only reads the concrete `mcp__server__tool` shape) — so a server-wide matcher
   // naming an undeclared server is still caught.
   const findings = hookMatcherIssues(
-    [{ event: "PreToolUse", matcher: "mcp__ghost__.*" }],
+    [{ path: "hooks.json", event: "PreToolUse", matcher: "mcp__ghost__.*" }],
     ["memory"],
     d,
   );
@@ -143,7 +143,7 @@ test('mcp-undeclared: server-wide WILDCARD "mcp__ghost__.*" with declaredServers
 
 test("GUARD 1: no declared set → no mcp-undeclared finding (reaches global servers)", () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "mcp__ghost__search" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "mcp__ghost__search" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   // Without a declared set the detector is silent (can't know what's available).
@@ -153,7 +153,11 @@ test("GUARD 1: no declared set → no mcp-undeclared finding (reaches global ser
 test("GUARD 2: built-in MCP server (ide) is allowlisted even when not in declaredServers", () => {
   // claudeCodeDialect.knownMcpServers = ["ide"]
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "mcp__ide__getDiagnostics" },
+    {
+      path: "hooks.json",
+      event: "PreToolUse",
+      matcher: "mcp__ide__getDiagnostics",
+    },
   ];
   // declared set has something (non-empty) but not "ide"
   const findings = hookMatcherIssues(entries, ["memory"], d);
@@ -166,28 +170,44 @@ test("GUARD 2: built-in MCP server (ide) is allowlisted even when not in declare
 
 test('pure wildcard "*" → no finding (skip)', () => {
   assert.deepEqual(
-    hookMatcherIssues([{ event: "PreToolUse", matcher: "*" }], [], d),
+    hookMatcherIssues(
+      [{ path: "hooks.json", event: "PreToolUse", matcher: "*" }],
+      [],
+      d,
+    ),
     [],
   );
 });
 
 test('".*" → no finding (skip)', () => {
   assert.deepEqual(
-    hookMatcherIssues([{ event: "PreToolUse", matcher: ".*" }], [], d),
+    hookMatcherIssues(
+      [{ path: "hooks.json", event: "PreToolUse", matcher: ".*" }],
+      [],
+      d,
+    ),
     [],
   );
 });
 
 test('"Edit|Write" (alternation) → no finding (skip)', () => {
   assert.deepEqual(
-    hookMatcherIssues([{ event: "PreToolUse", matcher: "Edit|Write" }], [], d),
+    hookMatcherIssues(
+      [{ path: "hooks.json", event: "PreToolUse", matcher: "Edit|Write" }],
+      [],
+      d,
+    ),
     [],
   );
 });
 
 test('"Bash.*" (trailing .*) → no finding (skip)', () => {
   assert.deepEqual(
-    hookMatcherIssues([{ event: "PreToolUse", matcher: "Bash.*" }], [], d),
+    hookMatcherIssues(
+      [{ path: "hooks.json", event: "PreToolUse", matcher: "Bash.*" }],
+      [],
+      d,
+    ),
     [],
   );
 });
@@ -198,8 +218,8 @@ test('"Bash.*" (trailing .*) → no finding (skip)', () => {
 
 test("a repeated matcher across entries is reported only once", () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "bash" },
-    { event: "PostToolUse", matcher: "bash" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "bash" },
+    { path: "hooks.json", event: "PostToolUse", matcher: "bash" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.equal(findings.length, 1);
@@ -229,7 +249,11 @@ test("a repeated matcher across entries is reported only once", () => {
 // ---------------------------------------------------------------------------
 
 const noFindings = (matcher: string) =>
-  hookMatcherIssues([{ event: "PostToolUse", matcher }], [], d);
+  hookMatcherIssues(
+    [{ path: "hooks.json", event: "PostToolUse", matcher }],
+    [],
+    d,
+  );
 
 test("#131 row 1: the literal `mcp__Google_Calendar__list_events` → accepted", () => {
   assert.deepEqual(noFindings("mcp__Google_Calendar__list_events"), []);
@@ -389,8 +413,8 @@ test("an unrecoverable server segment falls back to spelling out the form", () =
 
 test("two different typos each produce their own finding (no cross-dedup)", () => {
   const entries: HookMatcherEntry[] = [
-    { event: "PreToolUse", matcher: "bash" },
-    { event: "PreToolUse", matcher: "read" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "bash" },
+    { path: "hooks.json", event: "PreToolUse", matcher: "read" },
   ];
   const findings = hookMatcherIssues(entries, [], d);
   assert.equal(findings.length, 2);
@@ -434,7 +458,7 @@ test("hookMatcherReach: `**` is NOT a match-all — the harness ignores it", () 
   assert.equal(hookMatcherReach("**", "Bash"), "uncompilable");
   // …and the lint rule says the same thing about it, from the same set.
   const [finding] = hookMatcherIssues(
-    [{ event: "PreToolUse", matcher: "**" }],
+    [{ path: "hooks.json", event: "PreToolUse", matcher: "**" }],
     [],
     d,
   );
@@ -476,7 +500,7 @@ test("a source event never gets a tool-name did-you-mean (#1124)", () => {
   // oh-my-claudecode registers SessionStart with matcher "init": the hook never
   // fires, and "Did you mean Edit?" sent its author the wrong way.
   const [finding] = hookMatcherIssues(
-    [{ event: "SessionStart", matcher: "init" }],
+    [{ path: "hooks.json", event: "SessionStart", matcher: "init" }],
     [],
     d,
   );
@@ -491,7 +515,7 @@ test("a source event never gets a tool-name did-you-mean (#1124)", () => {
 
 test("an unknown source lists the event's real sources (#1124)", () => {
   const [finding] = hookMatcherIssues(
-    [{ event: "SessionStart", matcher: "bootup" }],
+    [{ path: "hooks.json", event: "SessionStart", matcher: "bootup" }],
     [],
     d,
   );
@@ -501,7 +525,7 @@ test("an unknown source lists the event's real sources (#1124)", () => {
 
 test("a source shared by two events names both (#1124)", () => {
   const [finding] = hookMatcherIssues(
-    [{ event: "Setup", matcher: "clear" }],
+    [{ path: "hooks.json", event: "Setup", matcher: "clear" }],
     [],
     d,
   );
@@ -513,18 +537,18 @@ test("a source shared by two events names both (#1124)", () => {
 
 test("a real source, a match-all and an alternation on a source event are clean (#1124)", () => {
   const entries: HookMatcherEntry[] = [
-    { event: "SessionStart", matcher: "startup" },
-    { event: "SessionStart", matcher: "fork" },
-    { event: "Setup", matcher: "maintenance" },
-    { event: "SessionStart", matcher: "*" },
-    { event: "SessionStart", matcher: "startup|resume" },
+    { path: "hooks.json", event: "SessionStart", matcher: "startup" },
+    { path: "hooks.json", event: "SessionStart", matcher: "fork" },
+    { path: "hooks.json", event: "Setup", matcher: "maintenance" },
+    { path: "hooks.json", event: "SessionStart", matcher: "*" },
+    { path: "hooks.json", event: "SessionStart", matcher: "startup|resume" },
   ];
   assert.deepEqual(hookMatcherIssues(entries, [], d), []);
 });
 
 test("the tool-name checks still run on a tool event (#1124)", () => {
   const [finding] = hookMatcherIssues(
-    [{ event: "PreToolUse", matcher: "init" }],
+    [{ path: "hooks.json", event: "PreToolUse", matcher: "init" }],
     [],
     d,
   );
@@ -536,7 +560,7 @@ test("a dialect that records no matcher subjects keeps the tool-name reading", (
   // exactly as before, on every event.
   const legacy = { ...d, experimental_hookMatcherSubjects: undefined };
   const [finding] = hookMatcherIssues(
-    [{ event: "SessionStart", matcher: "bash" }],
+    [{ path: "hooks.json", event: "SessionStart", matcher: "bash" }],
     [],
     legacy,
   );
@@ -548,7 +572,11 @@ test("an event named after an Object property is unjudged, not a crash (#1124)",
   ["constructor", "toString", "__proto__", "hasOwnProperty"].forEach(
     (event) => {
       assert.deepEqual(
-        hookMatcherIssues([{ event, matcher: "init" }], [], d),
+        hookMatcherIssues(
+          [{ path: "hooks.json", event, matcher: "init" }],
+          [],
+          d,
+        ),
         [],
         event,
       );
@@ -568,7 +596,7 @@ sharedSuite("hook matchers on source events (#1124)", ({ dialect }) => {
       subject.kind === "source" ? [{ event, values: subject.values }] : [],
   );
   const issues = (event: string, matcher: string) =>
-    hookMatcherIssues([{ event, matcher }], [], dialect);
+    hookMatcherIssues([{ path: "hooks.json", event, matcher }], [], dialect);
   // Each event paired with every other event's source it does not reach.
   const allValues = sources.flatMap((s) => s.values);
   const misplaced = sources.flatMap(({ event, values }) =>

@@ -60,6 +60,7 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
           testbudVersion: "0.0.0-test",
         }),
         scan: gradedView(scan),
+        rules: RULES,
         alerts: auditAlertList(scan),
         fullReport: null,
       });
@@ -101,7 +102,8 @@ function screenOf(
         untested: 0,
       },
     },
-    scan: r,
+    scan: { ...r, findings: [] },
+    rules: RULES,
     alerts,
     fullReport: null,
   });
@@ -164,7 +166,7 @@ it("the footer counts the fixes left out and names where they are", () => {
     FINDINGS["missing-hook"](1),
   ]);
   const score = auditScore(r);
-  const { more } = fixFirst(fixSlots(r, score));
+  const { more } = fixFirst(fixSlots({ ...r, findings: [] }, score, RULES));
   expect(more).toBeGreaterThan(0);
   const out = formatFirstScreen({
     name: "repo",
@@ -179,7 +181,8 @@ it("the footer counts the fixes left out and names where they are", () => {
         untested: 0,
       },
     },
-    scan: r,
+    scan: { ...r, findings: [] },
+    rules: RULES,
     alerts: [],
     fullReport: "out/report.html",
   });
@@ -209,7 +212,8 @@ it("the Coverage row never invents a denominator and never reads as failing", ()
         untested: 2,
       },
     },
-    scan: r,
+    scan: { ...r, findings: [] },
+    rules: RULES,
     alerts: [],
     fullReport: null,
   });
@@ -242,7 +246,8 @@ it("the Coverage row keeps the placement-only caveat when no run is on record", 
           untested: 0,
         },
       },
-      scan,
+      scan: { ...scan, findings: [] },
+      rules: RULES,
       alerts: [],
       fullReport: null,
     })
@@ -289,6 +294,7 @@ sharedSuite("the Wiring all-clear claims only what it checked", (adapter) => {
           testbudVersion: "0.0.0-test",
         }),
         scan: gradedView(scan),
+        rules: RULES,
         alerts: auditAlertList(scan),
         fullReport: null,
       });

@@ -13143,6 +13143,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
                 name: basename(root),
                 report: readReport,
                 scan: gradedView(report),
+                rules: RULES,
                 alerts: auditAlertList(report),
                 fullReport: fullReport === null ? null : shownPath(fullReport),
               },

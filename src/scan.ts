@@ -154,6 +154,10 @@ import {
   type HookMatcherFinding,
 } from "./core/hook-matcher.js";
 import {
+  matcherLocation,
+  type SourceLocation,
+} from "./core/matcher-location.js";
+import {
   coverageCaveats,
   coverageEvidenceCounts,
   findUntestedSurfaces,
@@ -371,6 +375,16 @@ export interface ScanTrifectaFinding {
   readonly name: string;
   readonly finding: TrifectaFinding;
 }
+
+/**
+ * A hook-matcher finding with where its registration is written: the file the
+ * loader read the hooks from (`LoadedPlugin.hooksFile`, relative to the
+ * scanned directory), and the matcher's line there or why there is none
+ * (`core/matcher-location.ts`). The file is carried in `at`, once.
+ */
+export type ScanHookMatcherFinding = Omit<HookMatcherFinding, "path"> & {
+  readonly at: SourceLocation;
+};
 
 /** A missing-frontmatter-fence finding tagged with the skill path. */
 export interface ScanSkillFenceFinding {
@@ -603,7 +617,7 @@ export interface ScanReport {
    * too narrow for real server naming, or an undeclared MCP server. Shared by
    * `scan` and the `hook-matcher` lint rule (one detector, no drift).
    */
-  readonly hookMatcherFindings: readonly HookMatcherFinding[];
+  readonly hookMatcherFindings: readonly ScanHookMatcherFinding[];
   /**
    * What the harness loads WITHOUT being asked, weighed in ITS OWN unit — and
    * what it does when that is too much. `null` when the adapter declares no
@@ -1176,6 +1190,34 @@ function caveatsField(
   }
 }
 
+/**
+ * The hook-matcher findings of the hooks file the loader read, each located
+ * in its file. No hooks file means no hooks were loaded, so no matcher to
+ * judge. The file is read once, and only when it holds a finding, so a
+ * repository with no dead matcher reads nothing more and never loads the
+ * positional parser.
+ */
+function locatedMatchers(
+  view: FileView,
+  hooksFile: string | undefined,
+  judge: (file: string) => readonly HookMatcherFinding[],
+): readonly ScanHookMatcherFinding[] {
+  const found = hooksFile === undefined ? [] : judge(hooksFile);
+  const reads = new Map(
+    [...new Set(found.map((f) => f.path))].map((p) => [
+      p,
+      view.read(join(view.root, p)),
+    ]),
+  );
+  return found.map(({ path, ...f }) => ({
+    ...f,
+    at: matcherLocation(reads.get(path) ?? view.read(join(view.root, path)), {
+      path,
+      ...f,
+    }),
+  }));
+}
+
 /** Scan a plugin/repo directory and report its surfaces + structural issues. */
 // TODO(#999): discovery and parsing move to adapter ports; this walk assumes SKILL.md + YAML frontmatter.
 export function scanPlugin(
@@ -1500,10 +1542,12 @@ export function scanPlugin(
             readFileSync: hookDisk.read,
           })
         : [],
-    hookMatcherFindings: hookMatcherIssues(
-      collectHookMatchers(hookRegs),
-      declaredServers,
-      dialect,
+    hookMatcherFindings: locatedMatchers(view, loaded.hooksFile, (file) =>
+      hookMatcherIssues(
+        collectHookMatchers(hookRegs, file),
+        declaredServers,
+        dialect,
+      ),
     ),
     malformedFrontmatter: remap(
       malformedFrontmatterFor(loaded.files, cls, dialect),

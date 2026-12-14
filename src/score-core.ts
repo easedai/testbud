@@ -151,6 +151,7 @@ export function importDeduction(r: ScanReport): Deduction {
   return {
     id: "import",
     caps: false,
+    detector: "unresolvedImports",
     n: r.instructionImportIssues.filter(isScoredImport).length,
     weight: W_DANGLING_REF,
     label:
@@ -332,6 +333,13 @@ export interface Deduction {
    * false-positive rate is already known to be ~0.
    */
   readonly caps: boolean;
+  /**
+   * The core detector whose findings this row counts, named as a rule names
+   * its own (`RuleSpec.detector`): a report asks the rule set which rule that
+   * is, so it can print the rule's id without spelling it. Left off a row that
+   * counts more than one detector's findings, or none the report itemises.
+   */
+  readonly detector?: string;
 }
 
 /**
@@ -522,6 +530,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
     {
       id: "dead-matcher",
       caps: true,
+      detector: "hookMatcherIssues",
       n: r.hookMatcherFindings.length,
       weight: W_MISSING_HOOK,
       label:
@@ -883,6 +892,9 @@ export function trifectaExposure(r: ScanReport): TrifectaExposure {
   };
 }
 
+/** The detector both trifecta rows count, one finding per unit. */
+const TRIFECTA_DETECTOR = "lethalTrifectaIssues";
+
 /** The two trifecta rows: units that add a leg (per unit) and the session (once). */
 function trifectaDeductions(r: ScanReport): readonly Deduction[] {
   const trifecta = trifectaExposure(r);
@@ -890,6 +902,7 @@ function trifectaDeductions(r: ScanReport): readonly Deduction[] {
     {
       id: "trifecta-unit",
       caps: false,
+      detector: TRIFECTA_DETECTOR,
       n: trifecta.exposed,
       outOf: trifecta.assessable,
       weight: W_TRIFECTA,
@@ -899,6 +912,7 @@ function trifectaDeductions(r: ScanReport): readonly Deduction[] {
     {
       id: "trifecta-session",
       caps: false,
+      detector: TRIFECTA_DETECTOR,
       n: trifecta.inherited,
       weight: W_TRIFECTA,
       points: trifecta.sessionPenalty,

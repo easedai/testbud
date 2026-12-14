@@ -745,9 +745,10 @@ testbud audit · notes                                  A  90/100
   Coverage     –  ○ 0 of 2 tested · evals not measured   not graded
 
 Fix first
-  1. 2 skills inherit every tool because they have no `disallowed-tools:` line
+  1. 2 skills inherit every tool because they have no
+     `disallowed-tools:` line
      → add `disallowed-tools: WebFetch, WebSearch, Bash`
-       changelog, release-notes
+     changelog, release-notes                    lethal-trifecta
 
   full report: .testbud/report/testbud-report.html · or run with --verbose
 

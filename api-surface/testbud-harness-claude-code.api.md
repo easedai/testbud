@@ -114,6 +114,7 @@ export type ListFailure = {
 export interface LoadedPlugin {
     readonly files: Record<string, string>;
     readonly hooksAsWritten?: unknown;
+    readonly hooksFile?: string;
     readonly lspServers: boolean;
     readonly notLoaded: readonly {
         readonly path: string;

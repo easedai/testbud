@@ -33,6 +33,8 @@ import {
   sessionCause,
   type FixSlot,
 } from "./audit-fix-first.js";
+import { slotLines, WIDTH } from "./audit-fix-lines.js";
+import type { FixScan, RuleIds } from "./audit-fix-source.js";
 import { unitCount, unitNoun } from "./audit-fix-brief.js";
 import {
   byCost,
@@ -48,29 +50,7 @@ import type { AuditAlert, ScanReport } from "./scan.js";
 import type { GradedView } from "./core/apply-rules.js";
 import { plain, type Paint } from "./term-render.js";
 
-/** The screen's width: the title's grade sits at its right, the rule spans it. */
-const WIDTH = 64;
-
-/** How many of a fix's units are named before the rest are counted. */
-const NAMES_SHOWN = 2;
-
 type GradedPrinted = Extract<PrintedRingScore, { readonly advisory: false }>;
-
-/** `a, b, +7 more`: the first names, then how many are left. */
-function namesShown(names: readonly string[]): string {
-  const rest = names.length - NAMES_SHOWN;
-  const more = rest > 0 ? [`+${String(rest)} more`] : [];
-  return [...names.slice(0, NAMES_SHOWN), ...more].join(", ");
-}
-
-/** One fix as numbered lines: the problem, the edit, the units it lists. */
-function slotLines(s: FixSlot, i: number, paint: Paint): readonly string[] {
-  const { problem, edit, names } = s.brief;
-  const editLine = edit === null ? [] : [`     ${paint("fix", "→")} ${edit}`];
-  const nameLine =
-    names.length === 0 ? [] : [`       ${paint("muted", namesShown(names))}`];
-  return [`  ${String(i + 1)}. ${problem}`, ...editLine, ...nameLine];
-}
 
 /** The footer: how many fixes are not shown, and where the rest is. */
 function footerLine(more: number, fullReport: string | null): string {
@@ -298,7 +278,9 @@ export interface FirstScreenInput {
   /** The audited directory's name, for the title line. */
   readonly name: string;
   readonly report: Pick<AuditReport, "score" | "inventory">;
-  readonly scan: GradedView<ScanReport>;
+  readonly scan: FixScan;
+  /** The rule set, so a fix names the rule that found it (`fixSlots`). */
+  readonly rules: RuleIds;
   /** The scan's alerts (`auditAlertList`): severe ones as lines, the rest counted. */
   readonly alerts: readonly AuditAlert[];
   /** Where the full report is written, for the footer; `null` when none is. */
@@ -321,6 +303,10 @@ export function formatFirstScreen(
     ),
     ...(alerts.length === 0 ? [] : ["", ...alerts]),
     "",
-    ...fixFirstLines(fixSlots(scan, report.score), input.fullReport, paint),
+    ...fixFirstLines(
+      fixSlots(scan, report.score, input.rules),
+      input.fullReport,
+      paint,
+    ),
   ].join("\n");
 }

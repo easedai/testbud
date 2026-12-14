@@ -34,12 +34,15 @@ testbud audit · my-repo                                D  64/100
 Fix first
   1. reviewer asks for "Bassh", which is not a real tool
      → use "Bash"
+                                          subagent-tool-contract
 
-  2. 2 skills inherit every tool because they have no `disallowed-tools:` line
+  2. 2 skills inherit every tool because they have no
+     `disallowed-tools:` line
      → add `disallowed-tools: WebFetch, WebSearch, Bash`
-       release, x
+     release, x                                  lethal-trifecta
 
-  3. 1 instruction import naming a file that is not there (missing, or wrong letter case)
+  3. CLAUDE.md imports a file that is not there: @docs/setup.md
+     CLAUDE.md:3                     instruction-import-resolves
 
   +1 more · full report: .testbud/report/testbud-report.html · or run with --verbose
 
@@ -56,7 +59,11 @@ Fix first
   share one line that counts them and points at `--verbose`. No alert vanishes
   without a count.
 - **Fix first**: the three fixes to make first, each said plainly: who it is
-  about (a count of agents or skills), why it matters, and the edit. A fix that
+  about (a count of agents or skills), why it matters, and the edit. A muted
+  line under it says where: the file and line of the finding when the finding
+  has one (a hook matcher, an `@`-import), the agents or skills it names, and,
+  flush right, the rule that found it, whose page is `docs/rules/<rule>.md`.
+  A fix with no single place prints no file rather than a guessed one. A fix that
   caps the grade comes first, then each charged finding by its cost. No kind of
   finding takes a second place before every kind has one. The footer counts the
   rest and names the full report.
