@@ -31,6 +31,8 @@ const code = "font-mono text-[13px]";
 
 const CODEX_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/harnesses.md#what-works-on-codex";
+const ADAPTER_DOC =
+  "https://github.com/zernie/testbud/blob/main/docs/authoring-an-adapter.md";
 
 export function Start() {
   return (
@@ -89,16 +91,39 @@ export function Start() {
           </details>
           <details className="mb-2.5">
             <summary className="font-semibold">
-              Does it work with Codex?
+              Which agents does it work with?
             </summary>
-            <p className="mt-2">
-              Partly, and it is WIP (work in progress): some checks give wrong
-              answers there.{" "}
-              <a className="underline" href={CODEX_DOC}>
-                See what works on Codex
-              </a>
-              .
-            </p>
+            <ul className="mt-2 list-disc pl-5">
+              <li>
+                <b>Claude Code:</b> everything.
+              </li>
+              <li>
+                <b>Codex:</b> in progress. <code className={code}>lint</code>{" "}
+                and <code className={code}>audit</code> read AGENTS.md today.
+                Hooks and some skill fields don&apos;t work yet.{" "}
+                <a className="underline" href={CODEX_DOC}>
+                  See what works on Codex
+                </a>
+                .
+              </li>
+              <li>
+                <b>Cursor, Gemini, OpenCode and others:</b> not yet. The core
+                isn&apos;t tied to one agent, so each needs one{" "}
+                <a className="underline" href={ADAPTER_DOC}>
+                  adapter
+                </a>
+                .
+              </li>
+              <li>
+                <b>A local model:</b> <code className={code}>audit</code>,{" "}
+                <code className={code}>lint</code> and{" "}
+                <code className={code}>test</code> use no model at all, so
+                whatever model your agent runs doesn&apos;t matter. Only{" "}
+                <code className={code}>eval</code> runs a model, through your{" "}
+                <code className={code}>claude</code> or{" "}
+                <code className={code}>codex</code> CLI.
+              </li>
+            </ul>
           </details>
         </div>
       </div>
