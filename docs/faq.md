@@ -39,8 +39,11 @@ No. `init` is **non-destructive**. If you already have a `CLAUDE.md` / `AGENTS.m
 
 ## Does it work with Claude Code _and_ Codex?
 
-Yes. testbud targets Claude Code today and OpenAI Codex via
-[`testbud/harness/codex`](harnesses.md). The CLI auto-detects which one your repo uses
+Claude Code fully, Codex in part. testbud is built and tested on Claude Code. Codex support,
+via [`testbud/harness/codex`](harnesses.md), is a work in progress, and
+[what works on Codex](harnesses.md#what-works-on-codex) lists every gap. Other agents (Cursor,
+Gemini, OpenCode) need an adapter each, and `audit`, `lint` and `test` use no model, so the model
+your agent runs does not matter to them. The CLI auto-detects which agent your repo uses
 (`.claude/` vs `AGENTS.md` / `.codex/`). The Lint layer is harness-agnostic. The
 Test layer drives the real `claude` / `codex` CLI. You can even
 [teach it your own harness](authoring-an-adapter.md).

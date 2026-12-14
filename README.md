@@ -112,9 +112,14 @@ Almost nothing. Your CLAUDE.md or AGENTS.md works as it is, and your rules run i
 </details>
 
 <details>
-<summary><strong>Not a JavaScript repo? On Codex?</strong></summary>
+<summary><strong>Which agents does it work with? Not a JavaScript repo?</strong></summary>
 
-`npx testbud lint` checks your CLAUDE.md or AGENTS.md with no install, and knows 11 linters across Python, Rust, Go, Kotlin, Java, Ruby and CSS. testbud is built and tested on Claude Code. Codex support is a work in progress: [what works on Codex →](docs/harnesses.md#what-works-on-codex)
+- **Claude Code:** everything.
+- **Codex:** in progress. `lint` and `audit` read AGENTS.md today. Hooks and some skill fields don't work yet. [What works on Codex →](docs/harnesses.md#what-works-on-codex)
+- **Cursor, Gemini, OpenCode and others:** not yet. The core isn't tied to one agent, so each needs one adapter. [Write one →](docs/authoring-an-adapter.md)
+- **A local model:** `audit`, `lint` and `test` use no model at all, so whatever model your agent runs doesn't matter. Only `eval` runs a model, through your `claude` or `codex` CLI.
+
+Not JavaScript? `npx testbud lint` needs no install and knows 11 linters across Python, Rust, Go, Kotlin, Java, Ruby and CSS.
 
 </details>
 
