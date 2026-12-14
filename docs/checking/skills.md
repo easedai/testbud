@@ -4,12 +4,11 @@ Whether a skill is **well-formed and loads** is a test; whether it **fires** on 
 
 Cheapest first:
 
-| step              | proves                                                                           | needs                                             |
-| ----------------- | -------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 1. static         | the frontmatter parses, the description is present (20+ characters) and distinct | nothing                                           |
-| 2. test           | the skill resolves in the real harness and stays inside its tools                | the `claude` CLI (no key); not available on Codex |
-| 3a. eval, firing  | the description fires on the right prompts and not the wrong ones                | a real model                                      |
-| 3b. eval, outcome | the skill changes or improves what the agent produces                            | a real model                                      |
+| step      | proves                                                                           | needs                                             |
+| --------- | -------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 1. static | the frontmatter parses, the description is present (20+ characters) and distinct | nothing                                           |
+| 2. test   | the skill resolves in the real harness and stays inside its tools                | the `claude` CLI (no key); not available on Codex |
+| 3. eval   | it fires on the right prompts, and its output, cost and actions hold up          | a real model                                      |
 
 ## 1. Static: `testbud lint` / `testbud audit`
 
@@ -115,11 +114,24 @@ meant to be called from a test.
 
 ## 3. Eval: real model
 
-**3a. Does it fire?** `measureTriggerRate` sends prompts that should reach the
-skill (recall) and prompts that should not (precision) to a real model, and
-reports the rate across trials. It stubs skill bodies by default, so it
-measures selection only. It runs on your Claude subscription, not a metered
-API key ([what it costs](../evals.md#why-you-can-afford-to-run-it)).
+An eval runs a real model on your Claude subscription, not a metered API key
+([what it costs](../evals.md#why-you-can-afford-to-run-it)). Firing is the
+first question to ask of a skill, and there are five more:
+
+| Question                                                                | API                             | Runnable example                                                                                                                                       |
+| ----------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Does it fire?](#does-it-fire)                                          | `measureTriggerRate`            | [`skill-trigger-rate.eval.mjs`](../../examples/harness/skill-trigger-rate.eval.mjs)                                                                    |
+| [Is its output right?](#is-its-output-right)                            | `runEval` + `measure`           | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                              |
+| [What does it cost?](#what-does-it-cost)                                | `runEval` + `ctx.usage`         | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs) |
+| [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `measureSelectionMatrix`        | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs)                                                      |
+| [What does it try to do?](#what-does-it-try-to-do)                      | `interceptTools` + `check.tool` | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs)                                                                          |
+| [Does a real side effect land?](#does-a-real-side-effect-land)          | experimental service container  | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                             |
+
+### Does it fire?
+
+`measureTriggerRate` sends prompts that should reach the skill (recall) and
+prompts that should not (precision), and reports the rate across trials. It
+stubs skill bodies by default, so it measures the choice, not the work.
 → [Measure a skill fires](../harness-testing.md#eval-measure-a-skill-fires-measuretriggerrate),
 [options](../api/eval.md#measuretriggerrate-options)
 
@@ -127,22 +139,82 @@ API key ([what it costs](../evals.md#why-you-can-afford-to-run-it)).
 once with generated prompts, after asking once for consent
 ([lint vs audit](../audit.md#audit-vs-lint-gate-vs-report)).
 
-**3b. Does it help?** `runEval` scores the agent's output with the skill, or
-compares with and without it.
+### Is its output right?
+
+Run the same task with and without the skill, then read what the agent wrote.
+`measure` returns one number or boolean per trial, and the report compares the
+arms with a confidence interval.
+
+```ts
+arms: {
+  no_skill: { project: { files: BASE } },
+  with_skill: { project: { files: { ...BASE, "SKILL.md": SKILL } } },
+},
+measure: (ctx) => {
+  const msg = (ctx.file("COMMIT_MSG") ?? "").trim();
+  return { followed: /^(feat|fix|chore|docs|refactor|test)(\(|:)/.test(msg) };
+},
+```
+
 → [`runEval`](../harness-testing.md#eval-measure-a-change-moves-behaviour-runeval),
-[one runner, two choices](../api/eval.md#runeval-one-runner-two-choices),
-[Evals](../evals.md)
+[one runner, two choices](../api/eval.md#runeval-one-runner-two-choices)
 
-Firing is one question. These are the others an eval can answer about a
-skill, each with a runnable example:
+### What does it cost?
 
-| Question                           | How                                                                                   | Runnable example                                                                                                                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Is its output right?               | `runEval` with and without the skill, `measure` reads the file the agent wrote        | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                                                             |
-| What does it cost?                 | `measure` returns `ctx.usage.costUsd` and `outputTokens` beside a correctness check   | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs)                                |
-| Does it steal a sibling's prompts? | `measureSelectionMatrix` with `assertNoCollision` (Claude Code only)                  | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs), [guide](../api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts) |
-| What does it try to do?            | `interceptTools` blocks a tool, and `check.tool(name, { with })` asserts the attempt  | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs), [guide](../safety.md#preventing-a-models-side-effects-intercepttools)                                  |
-| Does a real side effect land?      | Experimental: the skill runs against a throwaway service container, then you check it | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                                                            |
+Every trial records its token usage. Measure the bill beside a correctness
+check, so a skill that saves tokens by breaking the code shows up as a loss.
+
+```ts
+measure: (ctx) => ({
+  cost: ctx.usage.costUsd, // the bill
+  outputTokens: ctx.usage.outputTokens, // the target
+  correct: check(ctx), // loads the file the agent wrote and tests it (1/0)
+}),
+```
+
+### Does it steal a sibling's prompts?
+
+Trigger rate asks each skill alone. The selection matrix installs the whole
+plugin, runs each skill's prompts against all of them, and records which skill
+fired. Claude Code only, because only Claude Code reports the selector's
+choice.
+
+<!-- testbud:check -->
+
+```ts
+import { defineEval } from "testbud";
+import {
+  assertNoCollision,
+  type SelectionReport,
+} from "testbud/harness/claude-code";
+
+export default defineEval({
+  measureSelectionMatrix: { pluginDir: "./my-plugin", trials: 1 },
+  assert: (report: SelectionReport) =>
+    assertNoCollision(report, { maxOffDiagonal: 0.2 }),
+});
+```
+
+→ [Catch one skill stealing a sibling's prompts](../api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts)
+
+### What does it try to do?
+
+`interceptTools` denies a matched tool call, so it never runs, while the call
+and its arguments still land in the trace. `check.tool` then asserts the
+attempt: "never pushes", "never calls the paid API".
+
+```ts
+interceptTools: [{ tool: "Bash", when: { command: /git push/ } }],
+checks: [check.tool("Bash", { with: { command: /git push/ }, max: 0 })],
+```
+
+→ [Preventing a model's side effects](../safety.md#preventing-a-models-side-effects-intercepttools)
+
+### Does a real side effect land?
+
+Experimental. The skill runs against a throwaway service container (a real
+Postgres, say), and you check the state it left.
+→ [Real side-effect testing](../evals.md#experimental-real-side-effect-testing)
 
 ## On Codex
 

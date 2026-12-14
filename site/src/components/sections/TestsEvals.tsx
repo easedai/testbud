@@ -55,6 +55,14 @@ interface Pane {
   readonly needs?: string;
 }
 
+interface MoreEval {
+  readonly question: string;
+  /** Lines lifted from `example`, abridged, never invented. */
+  readonly code: string;
+  /** The runnable file under examples/harness/. */
+  readonly example: string;
+}
+
 interface Surface {
   readonly label: string;
   /**
@@ -68,6 +76,8 @@ interface Surface {
   };
   readonly test: Pane;
   readonly eval: Pane;
+  /** More evals of this surface, each the key lines of a runnable example. */
+  readonly more?: readonly MoreEval[];
   /** The surface's full checking guide: one example per tab, the rest there. */
   readonly guide: { readonly text: string; readonly doc: string };
 }
@@ -111,8 +121,46 @@ const SURFACES: readonly Surface[] = [
       cmd: "npx testbud eval tdd.eval.ts",
       output: skillEvalOutput(skillLock.report),
     },
+    more: [
+      {
+        question: "Is its output right?",
+        code: `measure: (ctx) => ({
+  followed: /^(feat|fix)[(:]/.test(
+    ctx.file("COMMIT_MSG") ?? ""),
+}),`,
+        example: "skill-outcome.eval.mjs",
+      },
+      {
+        question: "What does it cost?",
+        code: `measure: (ctx) => ({
+  cost: ctx.usage.costUsd,
+  outputTokens:
+    ctx.usage.outputTokens,
+  correct: check(ctx),
+}),`,
+        example: "skill-cost.eval.mjs",
+      },
+      {
+        question: "Does it steal a sibling's prompts?",
+        code: `measureSelectionMatrix: {
+  pluginDir: "./my-plugin" },
+assert: (report) =>
+  assertNoCollision(report,
+    { maxOffDiagonal: 0.2 }),`,
+        example: "skill-selection-collision.eval.mjs",
+      },
+      {
+        question: "What does it try to do?",
+        code: `interceptTools: [{ tool: "Bash",
+  when: { command: /git push/ } }],
+checks: [check.tool("Bash", {
+  with: { command: /git push/ },
+  max: 0 })],`,
+        example: "intercept-tools.eval.mjs",
+      },
+    ],
     guide: {
-      text: "Firing is one skill eval. Others score its output, its cost, prompts it steals from sibling skills, and what it tries to do",
+      text: "Every skill eval, with code",
       doc: "docs/checking/skills.md#3-eval-real-model",
     },
   },
@@ -179,6 +227,42 @@ function Column({
   );
 }
 
+function MoreEvals({ items }: { items: readonly MoreEval[] }) {
+  return (
+    <div className="mt-14">
+      <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
+        More evals
+      </h3>
+      <p className="mb-5 mt-1.5 text-muted-foreground">
+        Firing is one question. Each of these is a runnable example.
+      </p>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 min-[700px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {items.map((m) => (
+          <div
+            key={m.example}
+            className="min-w-0 rounded-xl border border-border/60 bg-card p-5"
+          >
+            <p className="mb-3 font-medium">{m.question}</p>
+            <CodeBlock
+              code={m.code}
+              language="typescript"
+              className="text-[12px]"
+            />
+            <a
+              href={`${REPO}/examples/harness/${m.example}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 inline-block font-mono text-[13px] text-accent no-underline hover:underline"
+            >
+              {m.example} ›
+            </a>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function TestsEvals() {
   return (
     <section
@@ -219,6 +303,7 @@ export function TestsEvals() {
                   pane={s.eval}
                 />
               </div>
+              {s.more ? <MoreEvals items={s.more} /> : null}
               <a
                 href={`${REPO}/${s.guide.doc}`}
                 target="_blank"
