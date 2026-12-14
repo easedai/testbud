@@ -109,12 +109,6 @@
   },
   {
     "file": "src/host/container.io.test.ts",
-    "name": "container run: the env never shows is redacted from a thrown Docker error",
-    "kind": "impossible",
-    "reason": "needs a Docker daemon, which macOS hosted runners do not have; see #801"
-  },
-  {
-    "file": "src/host/container.io.test.ts",
     "name": "container run: what comes back does not truncate a large stdout",
     "kind": "impossible",
     "reason": "needs a Docker daemon, which macOS hosted runners do not have; see #801"
