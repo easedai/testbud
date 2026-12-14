@@ -1626,7 +1626,7 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
       );
     });
 
-    it(`${adapter.name}: audit --preset=experimental shows the not-graded block, score unmoved`, async () => {
+    it(`${adapter.name}: audit --preset=experimental shows the experimental block, score unmoved`, async () => {
       const dir = makeRepo(skillsDir, true);
       const text = (
         await run(`audit ${harness} --preset=experimental --verbose`, dir)

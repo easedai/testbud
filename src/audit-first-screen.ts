@@ -205,15 +205,24 @@ function gradedStatus(p: GradedPrinted, ctx: RowContext): string {
   return chargedStatus(p, charged[0], ctx);
 }
 
-/** `X/T have tests`, or the bare gap when no honest denominator exists. */
+/**
+ * `X/T <word>`, or a percentage from four digits on, so the row's width does not
+ * grow with the repo: the Coverage row stays within the first screen's columns.
+ */
+function tally(done: number, total: number, word: string): string {
+  return total < 1000
+    ? `${String(done)}/${String(total)} ${word}`
+    : `${String(Math.floor((done / total) * 100))}% ${word}`;
+}
+
+/** `X/T tested`, or the bare gap when no honest denominator exists. */
 function testedTally(r: GradedView<ScanReport>): string {
   const total = r.evaluable ?? 0;
   const gap = r.untestedHarness ?? r.untested;
   // `evaluable` counts what an eval could reach; a repo whose untested surfaces fall
   // outside it has no honest denominator, so it gets the bare gap instead of "0/0".
-  if (total >= gap && total > 0)
-    return `${String(total - gap)}/${String(total)} have tests`;
-  return gap > 0 ? `${String(gap)} lack tests` : "all have tests";
+  if (total >= gap && total > 0) return tally(total - gap, total, "tested");
+  return gap > 0 ? `${String(gap)} untested` : "all tested";
 }
 
 /**
@@ -228,13 +237,13 @@ function testedText(c: CategoryScore, r: GradedView<ScanReport>): string {
   return placementOnly ? `${testedTally(r)}, not run` : testedTally(r);
 }
 
-/** `X/T have evals`, `evals not run`, or `evals n/a`: three states kept apart. */
+/** `X/T evaluated`, `evals not run`, or `evals n/a`: three states kept apart. */
 function evaluatedText(c: CategoryScore, r: GradedView<ScanReport>): string {
   if (c.notMeasured === true) return "evals not run";
   if (c.score === null) return "evals n/a";
   const total = r.evaluable ?? 0;
   const gap = r.unevaluated ?? total;
-  return `${String(Math.max(0, total - gap))}/${String(total)} have evals`;
+  return tally(Math.max(0, total - gap), total, "evaluated");
 }
 
 /** The Coverage line: a harness test and a real-model eval, out of what could have one. */

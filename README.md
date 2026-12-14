@@ -34,7 +34,7 @@
 
 ✓ **Deterministic:** `audit`, `lint` and `test` read your files and run your hooks. No model, no key.<br>
 ✓ **AI only when you ask:** `eval`, and "does my skill fire?", run on your own Claude or Codex subscription.<br>
-✓ **Optional Claude Code plugin:** the same checks while your agent edits. [Plugin →](docs/cli.md#claude-code-plugin)
+✓ **Optional Claude Code plugin:** hooks that check your files while your agent edits. Use it or `init`, not both. [Plugin →](docs/cli.md#claude-code-plugin)
 
 <p align="center">
   <a href="https://testbud.dev"><strong>▶ Try any public repo at testbud.dev</strong></a> · 🤖 AI agent? <a href="docs/for-agents.md"><strong>docs/for-agents.md</strong></a>
@@ -56,7 +56,7 @@
 npx testbud audit
 ```
 
-**2. Set it up.** Adds a CI check, a starter test, and testbud's skills and hooks as plain files you commit:
+**2. Set it up.** Adds a CI check, a starter test, and testbud's hooks, with its skills linked from `node_modules`. You commit all of it:
 
 ```bash
 npx testbud init
@@ -64,7 +64,7 @@ npx testbud init
 
 **3. Ask your agent.** _"test my skills"_, _"harden my rules"_: the skills `init` installed do the work.
 
-Only want the CI check? `npx testbud init --ci-only`. Changed your mind? `npx testbud eject` hands your files back. [How the install works →](docs/install.md)
+Only want the CI check? `npx testbud init --ci-only`. Turned your CLAUDE.md into a spec and want the markdown back? `npx testbud eject`. Runs on macOS and Linux, Node 22.12+. [How the install works →](docs/install.md)
 
 ## Four commands
 

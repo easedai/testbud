@@ -742,7 +742,7 @@ testbud audit · notes                                  A  90/100
 
   Wiring     100  ✓ imports, hooks, tools and MCP all resolve
   Safety      90  ⚠ 2 skills can leak data
-  Coverage     –  ○ 0/2 have tests · evals not run
+  Coverage     –  ○ 0/2 tested · evals not run
 
 Fix first
   1. 2 skills inherit every tool because they have no
@@ -1148,7 +1148,7 @@ format (`--no-html` skips it).
 
 On **one** directory, `--format=md` prints a short Markdown section instead of the
 terminal report: the grade and score, a badge per printed ring (Wiring, Safety,
-and Coverage, which doesn't change the grade), the three fixes worth the most points (or, with no fix list, the graded
+and Coverage, which doesn't change your grade), the three fixes worth the most points (or, with no fix list, the graded
 rings' own findings), the rest in a collapsed list, and a closing line saying this
 was the headless read. It is what the [GitHub Action](github-action.md#audit-grade-in-prs)
 puts in the job summary and the sticky PR comment. Like `--json`, it writes no

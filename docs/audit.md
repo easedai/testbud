@@ -27,7 +27,7 @@ testbud audit · my-repo                                D  64/100
 
   Wiring      74  ⚠ 1 skill has no description
   Safety      90  ⚠ 2 skills can leak data
-  Coverage     –  ○ 0/3 have tests · evals not run
+  Coverage     –  ○ 0/3 tested · evals not run
 
   ℹ 1 tip, doesn't change your grade · run with --verbose
 
@@ -52,7 +52,7 @@ Fix first
 - **The title with the grade** at its right, then what was read (zero counts
   are left out).
 - **One row per printed ring** with one status phrase: Wiring, Safety, and
-  Coverage, which doesn't change the grade and is drawn muted (`○`).
+  Coverage, which doesn't change your grade and is drawn muted (`○`).
 - **The alerts**: a severe one keeps a line of its own (nothing was read, an
   instruction file over its size budget, frontmatter the harness drops, the
   findings of a rule group you turned on). The rest, such as loader warnings,

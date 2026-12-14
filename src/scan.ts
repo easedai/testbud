@@ -2138,12 +2138,15 @@ function budgetAlerts(r: ScanReport): readonly string[] {
   ];
 }
 
-/** One ungraded group as one line: how many findings, and where they are. */
+/**
+ * One ungraded group as two lines, its label and then how many findings: the label
+ * alone is most of the first screen's width, so the count goes under it.
+ */
 function ungradedAlert(g: UngradedGroup): readonly string[] {
   const n = g.rules.reduce((k, res) => k + res.findings.length, 0);
   if (n === 0) return [];
   const findings = n === 1 ? "finding" : "findings";
-  return [`ℹ ${g.label}: ${String(n)} ${findings} · run with --verbose`];
+  return [`ℹ ${g.label}:`, `  ${String(n)} ${findings} · run with --verbose`];
 }
 
 /** The verdict when nothing was read: zero is not "nothing is wrong" (#240). */

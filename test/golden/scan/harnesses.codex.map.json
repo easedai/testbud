@@ -153,10 +153,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "1 surface dir no harness testbud knows about reads — another tool's folder loads in that tool; not graded (advisory)"
+            "1 surface dir no harness testbud knows about reads — another tool's folder loads in that tool; doesn't change your grade"
           ],
           "advisoryFindings": [
-            "1 surface dir no harness testbud knows about reads — another tool's folder loads in that tool; not graded (advisory)"
+            "1 surface dir no harness testbud knows about reads — another tool's folder loads in that tool; doesn't change your grade"
           ]
         },
         {

@@ -268,9 +268,9 @@ it("the Coverage row keeps the placement-only caveat when no run is on record", 
     coverageEvidence: { executed: 1, colocated: 1, configured: 0 },
   };
   // Guards: coverage by file placement alone reading as plain "tested" (Codex on #1209).
-  expect(row(placed)).toMatch(/have tests, not run/);
+  expect(row(placed)).toMatch(/tested, not run/);
   // Guards: the caveat printed once any run exists, as the Tested ring stays quiet then.
-  expect(row(ran)).not.toMatch(/have tests, not run/);
+  expect(row(ran)).not.toMatch(/tested, not run/);
 });
 
 /**
@@ -321,6 +321,37 @@ const ringRows = (out: string): readonly string[] =>
     .split("\n")
     .filter((l) => PRINTED_RINGS.some((r) => l.startsWith(`  ${r.label} `)));
 
+/**
+ * The first screen of `scan` with tests found only by placement and evals measured,
+ * one surface short of `evaluable`: the widest Coverage row at that count.
+ */
+const widestCoverageScreen = (
+  scan: ReturnType<typeof applyRules<ReturnType<typeof scanPlugin>>>,
+  evaluable: number,
+  harness: string,
+): string => {
+  const wide = {
+    ...scan,
+    evaluable,
+    untested: 1,
+    untestedHarness: 1,
+    unevaluated: 1,
+    coverageEvidence: { executed: 0, colocated: evaluable - 1, configured: 0 },
+  };
+  const report = buildAuditReport(wide, {
+    harness,
+    testbudVersion: "0.0.0-test",
+  });
+  return formatFirstScreen({
+    name: "repo",
+    report,
+    scan: gradedView(wide),
+    rules: RULES,
+    alerts: [],
+    fullReport: null,
+  });
+};
+
 sharedSuite("every ring row fits the first screen", (adapter) => {
   it("the all-clear rows and the widest Coverage row fit 64 columns", () => {
     const { layout, dialect } = adapter;
@@ -340,33 +371,16 @@ sharedSuite("every ring row fits the first screen", (adapter) => {
         ruleResolver(defaultSeverities(RULES)),
         scanPlugin(diskView(dir), layout, dialect),
       );
-      // Two-digit counts, tests found only by placement, and evals measured:
-      // the longest Coverage row there is.
-      const wide = {
-        ...scan,
-        evaluable: 99,
-        untested: 1,
-        untestedHarness: 1,
-        unevaluated: 1,
-        coverageEvidence: { executed: 0, colocated: 98, configured: 0 },
-      };
-      const report = buildAuditReport(wide, {
-        harness: layout.name,
-        testbudVersion: "0.0.0-test",
-      });
-      const out = formatFirstScreen({
-        name: "repo",
-        report,
-        scan: gradedView(wide),
-        rules: RULES,
-        alerts: [],
-        fullReport: null,
-      });
-      const rows = ringRows(out);
-      // Guards: a ring left out of the width check by a filter that matches nothing.
-      expect(rows.length).toBe(PRINTED_RINGS.length);
-      // Guards: the Wiring all-clear, the Safety all-clear or the Coverage row wrapping.
-      for (const row of rows) expect(row.length, row).toBeLessThanOrEqual(64);
+      // Tests found only by placement and evals measured, at the widest count of
+      // each width: two, three and four-plus digits (where the row turns to percent).
+      for (const evaluable of [99, 999, 120_000]) {
+        const out = widestCoverageScreen(scan, evaluable, layout.name);
+        const rows = ringRows(out);
+        // Guards: a ring left out of the width check by a filter that matches nothing.
+        expect(rows.length).toBe(PRINTED_RINGS.length);
+        // Guards: the Wiring all-clear, the Safety all-clear or the Coverage row wrapping.
+        for (const row of rows) expect(row.length, row).toBeLessThanOrEqual(64);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -4,7 +4,7 @@ testbud audit · lint-mixed-findings                    D  67/100
 
   Wiring      77  ⚠ 1 hook never fires
   Safety      90  ⚠ 2 skills can leak data
-  Coverage     –  ○ 0/2 have tests · evals not run
+  Coverage     –  ○ 0/2 tested · evals not run
 
   ℹ 1 tip, doesn't change your grade · run with --verbose
 
