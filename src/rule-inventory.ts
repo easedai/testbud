@@ -63,6 +63,7 @@ export interface IntentMapping {
 // ACTUALLY has (spike: 702 for this repo vs ~23 here) and match prose against
 // THAT, own-repo/consented since it executes the linter. Do NOT keep growing this
 // by hand. See research/rule-enforcer-multilang-design.md §0.
+// TODO(#1234): extract this hand-curated table — rebuild the rule map on the 11-linter engine (catalog + resolved config) or drop it.
 export const INTENT_MAP: readonly IntentMapping[] = [
   {
     intent: "no console.log / use the logger",
@@ -646,6 +647,7 @@ function ruleInConfig(configText: string, rule: string): boolean {
  * Conservative: matches only a literal off/0 severity right after the rule key,
  * so a real `"error"`/`"warn"`/`1`/`2` never trips it.
  */
+// TODO(#1234): a second, text-search config detector beside enforce-gate; blind to `files:` scoping.
 function ruleSetOff(configText: string, rule: string): boolean {
   return variantsOf(rule).some((v) => {
     const re = new RegExp(
@@ -693,6 +695,7 @@ function isDocumentedOptOut(text: string, keyword: string): boolean {
  * that preset-enabled rules may already be on even when not named literally.
  * Coarse on purpose: presence of a preset downgrades a not-named preset rule to
  * `preset-maybe` (no false "unenforced" alarm) rather than claiming it's off. */
+// TODO(#1234): /recommended/i also matches recommendedTypeChecked; two inRecommended flags above are wrong.
 function extendsRecommended(configText: string): boolean {
   return /recommended/i.test(configText);
 }
