@@ -118,6 +118,11 @@ export const CI_JOBS_NOT_COVERED = [
     why: "the Docker-backed container runner tests — need Docker and Node 22.22+ (testcontainers 12)",
   },
   {
+    job: "container-arm",
+    cmd: "",
+    why: "ci.yml: the container runner tests again on an ARM64 Linux runner (testbud#1196) — needs an ARM64 host with Docker",
+  },
+  {
     job: "site",
     cmd: "npm --prefix site run test:browser && npm --prefix site run test:e2e",
     why: "the site's browser + Playwright tests — needs a Chromium download",
