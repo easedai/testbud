@@ -257,6 +257,13 @@ const HARNESS_LITERALS = {
  */
 const CLI_ROOT =
   "src/{cli,cli-main,eval-program,hook-entry,entries/*,entries/*/*,host/real-confiner.io}.ts";
+/**
+ * The bins: the only non-io files that may touch `process` and `console`. Narrower
+ * than CLI_ROOT on purpose: `cli-main.ts` wires adapters (a root's job) but also
+ * holds every verb's logic, and exempting it left its machine calls unchecked
+ * (#607). Its existing ones are grandfathered in `eslint-suppressions.json`.
+ */
+const MACHINE_ROOT = "src/{cli,eval-program,hook-entry}.ts";
 const HOST_AND_HARNESS_ADAPTERS = "src/{adapters/*,host}";
 const IO_FILES = "src/{adapters/*,host}/*.io.ts";
 /**
@@ -1091,8 +1098,17 @@ export default [
   }),
   ioGlobals({
     files: ["src/**/*.ts"],
-    ignores: [CLI_ROOT, IO_FILES, TEST_FILES],
+    ignores: [MACHINE_ROOT, IO_FILES, TEST_FILES],
   }),
+  // The terminal is the machine too: `ioGlobals` bans `process` and `fetch`, and
+  // `console.*` reaches the same stdout/stderr by another door (#607). Old hits
+  // are grandfathered in `eslint-suppressions.json`, which fails the lint when
+  // one stops occurring, so the list only shrinks.
+  {
+    files: ["src/**/*.ts"],
+    ignores: [MACHINE_ROOT, IO_FILES, TEST_FILES],
+    rules: { "no-console": "error" },
+  },
   ...harnessFences,
   ...harnessScopeFences,
   ...ruleIdFences,
