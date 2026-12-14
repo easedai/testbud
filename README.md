@@ -12,7 +12,7 @@
   money or warnings, never name ANTHROPIC_API_KEY or per-token billing (that is docs/evals.md).
   AGENTS: the README links ONE agent doc, docs/for-agents.md (also served as testbud.dev/llms.txt).
   The agent path lives there, not here (docs/contributing/rules.md#great-agent-flow).
-  The "Quick start" heading, its bash fences, `--ci-only`, `eject`, the FAQ's `npx testbud lint`
+  The "Quick start" heading, its bash fences, `--ci-only`, the FAQ's `eject` and `npx testbud lint`
   and the "A rule nothing enforces" code span are READ by src/quickstart.e2e.test.ts.
   Body copy says CLAUDE.md or AGENTS.md. Catches are anonymised and trace to real dogfood runs.
 -->
@@ -24,7 +24,7 @@
 <h1 align="center">testbud</h1>
 
 <p align="center">
-  <strong>Tests for your CLAUDE.md, skills, subagents and hooks.</strong>
+  <strong>Lint your CLAUDE.md. Test your skills, subagents and hooks.</strong>
 </p>
 
 <!-- Rendered from a real run by `node tools/render-audit-image.ts`; a test fails when the audit's output no longer matches it. -->
@@ -64,7 +64,7 @@ npx testbud init
 
 **3. Ask your agent.** _"test my skills"_, _"harden my rules"_: the skills `init` installed do the work.
 
-Only want the CI check? `npx testbud init --ci-only`. Turned your CLAUDE.md into a spec and want the markdown back? `npx testbud eject`. Runs on macOS and Linux, Node 22.12+. [How the install works →](docs/install.md)
+Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, Node 22.12+. [How the install works →](docs/install.md)
 
 ## Four commands
 
@@ -107,7 +107,7 @@ No. A markdown linter checks style. testbud checks that what your file says is t
 <details>
 <summary><strong>What do I have to change?</strong></summary>
 
-Almost nothing. Your CLAUDE.md or AGENTS.md works as it is, and your rules run in the linter you already have. The typed spec is optional, like TypeScript's `strict`. [Why →](docs/faq.md#why-are-the-strongest-guarantees-opt-in-not-the-default)
+Almost nothing. Your CLAUDE.md or AGENTS.md works as it is, and your rules run in the linter you already have. The typed spec is optional, like TypeScript's `strict`, and `npx testbud eject` turns a spec back into plain markdown. [Why →](docs/faq.md#why-are-the-strongest-guarantees-opt-in-not-the-default)
 
 </details>
 

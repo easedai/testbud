@@ -157,7 +157,7 @@ function quickStart(): QuickStart {
     human: bashFences(tokens).flat(),
     agent,
     ciOnly: find(spans, "`init --ci-only`", (a) => a.includes("--ci-only")),
-    eject: find(spans, "`eject`", (a) => verbOf(a) === "eject"),
+    eject: find(codeSpans(README), "`eject`", (a) => verbOf(a) === "eject"),
     lint: find(codeSpans(README), "bare `lint`", bareLint),
     // The README names `compile` only as a verb ("`init`, `compile` and `eject` manage the
     // optional typed spec"); it runs the way every other verb there runs.
