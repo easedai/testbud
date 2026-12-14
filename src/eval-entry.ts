@@ -175,8 +175,8 @@ export function driverMisplaced(
   if (!hasDriver || kind === "measureTriggerRate") return undefined;
   return (
     `\`evalDriver\` is declared beside \`${kind}\`, which cannot use it.\n` +
-    `  Only \`measureTriggerRate\` takes a driver; \`runEval\` always\n` +
-    `  drive Claude Code (see docs/harnesses.md, footnote 2). Remove it, or measure trigger rate.`
+    `  Only a trigger rate takes a driver — measure.triggerRate(spec, { evalDriver }); a\n` +
+    `  \`runEval\` always drives Claude Code (see docs/harnesses.md, footnote 2). Remove it.`
   );
 }
 
@@ -190,8 +190,8 @@ export function notADescriptionMessage(file: string, why: string): string {
   return (
     `${head}\n` +
     `  An eval file must default-export a description:\n` +
-    `      import { defineEval } from "testbud";\n` +
-    `      export default defineEval({ measureTriggerRate: { …spec… }, assert: (r) => … });\n` +
+    `      import { defineEval, measure } from "testbud";\n` +
+    `      export default defineEval(measure.triggerRate({ …spec… }), { assert: (r) => … });\n` +
     `  It must NOT run the eval in the module body — importing such a file spends real\n` +
     `  money, which is why that shape was removed. See docs/harness-testing.md § Eval files.`
   );
@@ -211,11 +211,11 @@ export function declarationProblem(d: {
     case "removed-kind":
       return removedKindProblem(d.kind ?? "measure");
     case "not-a-definition":
-      return "no `export default defineEval({…})` found.";
+      return "no `export default defineEval(measure.<kind>(…))` found.";
     case "declares-nothing":
-      return "`defineEval({…})` declares no measurement (it is empty).";
+      return "`defineEval(…)` declares no measurement (it is empty).";
     case "declares-several":
-      return `\`defineEval({…})\` declares ${String(d.kinds?.length ?? 0)} measurements (${(d.kinds ?? []).join(", ")}) — declare exactly one.`;
+      return `\`defineEval(…)\` declares ${String(d.kinds?.length ?? 0)} measurements (${(d.kinds ?? []).join(", ")}) — declare exactly one, as \`defineEval(measure.<kind>(spec), { assert })\`.`;
   }
 }
 
@@ -228,9 +228,9 @@ function removedKindProblem(kind: RemovedEvalKind): string {
   const arms =
     kind === "measureArms" ? "keep `arms`" : "drop `arms` (one arm, `default`)";
   return (
-    `\`defineEval({ ${kind}: … })\` was folded into \`runEval\` in v55 — rename the key:\n` +
-    `      defineEval({ runEval: { env: { kind: "local", inherit: "all", reason: "…" }, …the same spec… } })\n` +
-    `  \`runEval\` takes \`checks\` as before (${arms}), and needs \`env\`: \`{ kind: "local", inherit: "none" }\`, or\n` +
+    `\`defineEval({ ${kind}: … })\` was folded into \`runEval\` in v55 — declare it with \`measure.outcome\`:\n` +
+    `      defineEval(measure.outcome({ env: { kind: "local", inherit: "all", reason: "…" }, …the same spec… }))\n` +
+    `  \`measure.outcome\` takes \`checks\` as before (${arms}), and needs \`env\`: \`{ kind: "local", inherit: "none" }\`, or\n` +
     `  \`{ kind: "local", inherit: "all", reason }\` for the HOME and environment ${kind} used. Its default model is\n` +
     `  \`haiku\` where ${kind}'s was \`sonnet\` — set \`model\` to keep measuring the same thing.`
   );

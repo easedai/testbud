@@ -85,7 +85,7 @@ import { diskView } from "../host/disk-view.io.js";
 // --- the runner: the programmatic door to what `testbud eval` runs ---
 
 /**
- * Run one eval DESCRIPTION — the value `defineEval({ … })` returns, which an
+ * Run one eval DESCRIPTION — the value `defineEval(measure.<kind>(spec))` returns, which an
  * eval file default-exports — exactly as `testbud eval` runs that file: the
  * same report printed, the same failures, the same `assert`. Spends money.
  *
@@ -98,7 +98,7 @@ import { diskView } from "../host/disk-view.io.js";
  * Since testbud#586 this is the ONE way to run an eval outside the CLI: a model is
  * spawned only inside a testbud runner, so the old `paid_runEval(spec)` and
  * `paid_measureTriggerRate(spec)` calls refuse. Wrap the spec instead:
- * `paid_runEval(defineEval({ runEval: spec }))`.
+ * `paid_runEval(defineEval(measure.outcome(spec)))`.
  *
  * No warranty: testbud is provided as is (MIT). The sandbox is best effort,
  * not a security boundary; what it stops and what it does not is in
@@ -134,8 +134,8 @@ function notADescription(why: string): string {
   return (
     `✗ paid_runEval: ${why}\n` +
     `  paid_runEval takes the description an eval file exports, not a spec (testbud#586):\n` +
-    `      import { defineEval } from "testbud";\n` +
-    `      await paid_runEval(defineEval({ runEval: { …the spec you passed… } }));\n` +
+    `      import { defineEval, measure } from "testbud";\n` +
+    `      await paid_runEval(defineEval(measure.outcome({ …the spec you passed… })));\n` +
     `  See docs/api/migrating.md § Migrating to v57.`
   );
 }

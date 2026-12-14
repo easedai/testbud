@@ -383,7 +383,7 @@ describe("auditScore", () => {
     );
     expect(e?.findings.some((f) => f.startsWith("not measured —"))).toBe(true);
     expect(e?.findings.some((f) => f.includes("npx testbud audit"))).toBe(true);
-    expect(e?.findings.some((f) => f.includes("measureTriggerRate"))).toBe(
+    expect(e?.findings.some((f) => f.includes("measure.triggerRate"))).toBe(
       true,
     );
     // And it still NAMES the gap in skills-whose-firing terms.

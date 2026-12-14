@@ -19,7 +19,7 @@ import type { EvalArm } from "./eval.js";
 import { outputStyleFixture, runHarnessTestOn } from "./harness-test.js";
 
 /**
- * The style on and the style off, ready for `defineEval({ runEval: { arms, checks } })`.
+ * The style on and the style off, ready for `defineEval(measure.outcome({ arms, checks }))`.
  * Each arm's project is `{ files }`: the style file alone, or nothing.
  *
  * @public

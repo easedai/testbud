@@ -76,9 +76,10 @@ function readImport(n: ts.ImportDeclaration, into: Map<string, string>): void {
 }
 
 /**
- * The keys of the `defineEval({ … })` a generated file default-exports, or
- * undefined when it exports no such call or awaits anything at the top level.
- * Read from the syntax tree, so a comment or a string cannot pass for it.
+ * What the `defineEval(measure.<kind>(…), { … })` a generated file
+ * default-exports declares: the measurement call, then the hook keys. Undefined
+ * when it exports no such call or awaits anything at the top level. Read from
+ * the syntax tree, so a comment or a string cannot pass for it.
  */
 function describedKeys(content: string): (string | undefined)[] | undefined {
   const sf = ts.createSourceFile(
@@ -93,11 +94,16 @@ function describedKeys(content: string): (string | undefined)[] | undefined {
   const call = sf.statements.filter(ts.isExportAssignment).at(0)?.expression;
   if (awaitsAtTop || call === undefined || !ts.isCallExpression(call))
     return undefined;
-  const arg = call.arguments.at(0);
-  if (call.expression.getText() !== "defineEval" || arg === undefined)
+  const measurement = call.arguments.at(0);
+  const hooks = call.arguments.at(1);
+  if (call.expression.getText() !== "defineEval") return undefined;
+  if (measurement === undefined || !ts.isCallExpression(measurement))
     return undefined;
-  if (!ts.isObjectLiteralExpression(arg)) return undefined;
-  return arg.properties.map((p) => p.name?.getText());
+  const hookKeys =
+    hooks && ts.isObjectLiteralExpression(hooks)
+      ? hooks.properties.map((p) => p.name?.getText())
+      : [];
+  return [measurement.expression.getText(), ...hookKeys];
 }
 
 describe("scaffoldTest — hook (unit tier)", () => {
@@ -162,7 +168,7 @@ describe("scaffoldTest — skill (eval tier)", () => {
     // Guards: testbud#586 — the old scaffold ran the eval in its module body,
     // so the file the user got from `init` was refused by the runner.
     expect(describedKeys(scaffoldTest(input).content)).toEqual([
-      "measureTriggerRate",
+      "measure.triggerRate",
       "assert",
     ]);
   });

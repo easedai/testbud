@@ -1180,7 +1180,7 @@ export function evalTierQuestion(kind: SurfaceKind): string | null {
         `See the \`test-harness\` skill for which tier answers it ` +
         `(\`measureTriggerRate\`, plus \`irrelevantPrompts\` for the precision ` +
         `side). Pass your harness's driver — ` +
-        `\`defineEval({ measureTriggerRate: spec, evalDriver })\` — because a bare one runs ` +
+        `\`defineEval(measure.triggerRate(spec, { evalDriver }))\` — because a bare one runs ` +
         `the eval tier's DEFAULT harness, which may not be the one this repo ` +
         `targets.`
       );

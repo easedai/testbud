@@ -139,10 +139,12 @@ export function evalLoadRefusal(what: string): string {
     `testbud refused to spawn a model: ${what} while an eval file was being IMPORTED.\n` +
     `  An eval file DESCRIBES its eval; it must not run one at the top level — importing such a\n` +
     `  file spends real money (that is the defect this shape removes).\n` +
-    `  Move the runner call into the description, keyed by the runner's own name:\n` +
-    `      import { defineEval } from "testbud";\n` +
-    `      export default defineEval({ measureTriggerRate: { …the spec you passed… } });\n` +
-    `  and read the report in \`assert(report)\`. See docs/harness-testing.md § Eval files.`
+    `  Move the runner call into the description, the spec you passed unchanged:\n` +
+    `      import { defineEval, measure } from "testbud";\n` +
+    `      export default defineEval(measure.triggerRate({ …the spec you passed… }), {\n` +
+    `        assert: (report) => …,\n` +
+    `      });\n` +
+    `  (\`measure.outcome\` for a \`runEval\` spec.) See docs/harness-testing.md § Eval files.`
   );
 }
 
@@ -151,8 +153,8 @@ export function outsideRunnerRefusal(what: string): string {
   return (
     `testbud refused to spawn a model: ${what} outside a testbud runner.\n` +
     `  Describe the eval in a \`*.eval.mjs\` file and run it with \`npx testbud eval <file>\`:\n` +
-    `      import { defineEval } from "testbud";\n` +
-    `      export default defineEval({ runEval: { …spec… }, assert: (report) => … });\n` +
+    `      import { defineEval, measure } from "testbud";\n` +
+    `      export default defineEval(measure.outcome({ …spec… }), { assert: (report) => … });\n` +
     `  From a script, pass that description to the programmatic door:\n` +
     `      import { paid_runEval } from "testbud/eval";\n` +
     `      const outcome = await paid_runEval(definition); // sets process.exitCode on a failure\n` +

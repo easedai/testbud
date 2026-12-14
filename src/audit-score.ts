@@ -219,7 +219,7 @@ const W_UNTESTED = 3;
 /** The command that answers the firing question — named, not alluded to. */
 const MEASURE_FIRING_COMMAND =
   "run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` " +
-  "(`export default defineEval({ measureTriggerRate: … })`, testbud)";
+  "(`export default defineEval(measure.triggerRate(…))`, testbud)";
 
 export interface AuditScoreOptions {
   /**

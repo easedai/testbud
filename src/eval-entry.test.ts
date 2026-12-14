@@ -82,7 +82,9 @@ test("the not-a-description message teaches the shape, not just the failure", ()
     declarationProblem({ why: "not-a-definition" }),
   );
   assert.match(m, /x\.eval\.mjs/);
-  assert.match(m, /export default defineEval/);
+  // Guards: the shape taught is the `measure.*` spelling, never the object form.
+  assert.match(m, /export default defineEval\(measure\.triggerRate\(/);
+  assert.doesNotMatch(m, /defineEval\(\{/);
   assert.match(m, /spends real/);
   assert.match(
     declarationProblem({ why: "declares-nothing" }),
@@ -93,7 +95,7 @@ test("the not-a-description message teaches the shape, not just the failure", ()
       why: "declares-several",
       kinds: ["runEval", "measureTriggerRate"],
     }),
-    /declares 2 measurements \(runEval, measureTriggerRate\) — declare exactly one/,
+    /declares 2 measurements \(runEval, measureTriggerRate\) — declare exactly one, as `defineEval\(measure\./,
   );
   // A key folded into `runEval` gets its rewrite, with what changed on the way.
   const removed = declarationProblem({
@@ -104,6 +106,8 @@ test("the not-a-description message teaches the shape, not just the failure", ()
     removed,
     /`defineEval\(\{ measureArms: … \}\)` was folded into `runEval` in v55/,
   );
+  // Guards: the rewrite it teaches is `measure.outcome`, not another key.
+  assert.match(removed, /defineEval\(measure\.outcome\(\{ env:/);
   assert.match(removed, /keep `arms`/);
   assert.match(removed, /needs `env`/);
   assert.match(removed, /`haiku` where measureArms's was `sonnet`/);
@@ -119,7 +123,7 @@ test("an evalDriver declared where no seam exists is REFUSED, not ignored", () =
   // hand back the number as theirs.
   assert.match(
     driverMisplaced("runEval", true) ?? "",
-    /cannot use it[\s\S]*measureTriggerRate/,
+    /cannot use it[\s\S]*measure\.triggerRate\(spec, \{ evalDriver \}\)/,
   );
   assert.match(
     driverMisplaced("measureSelectionMatrix", true) ?? "",

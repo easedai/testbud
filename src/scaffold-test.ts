@@ -168,7 +168,7 @@ function skillScaffold(input: ScaffoldInput): string {
     `Starter trigger-rate eval for the \`${id}\` skill (recall + precision).`,
     `npx testbud eval ${suggestedPath(input)}   # real model, on your subscription`,
   )}
-import { defineEval, check } from "testbud";
+import { defineEval, measure, check } from "testbud";
 import { assertRates } from "testbud/eval";
 import { fileURLToPath } from "node:url";
 ${note}
@@ -177,8 +177,8 @@ const pluginDir = fileURLToPath(new URL("../../", import.meta.url));
 const skill = ${JSON.stringify(id)};
 
 // This file DESCRIBES the eval; \`testbud eval\` runs it (a real model, so it costs).
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     pluginDir,
     stubSkillBodies: true, // firing is a frontmatter property — stub bodies, pay less
     prompts: [
@@ -191,9 +191,9 @@ export default defineEval({
     ],
     fired: check.skill(skill),
     trials: 1, // \`testbud eval --trials=N\` overrides it
-  },
-  assert: (report) => assertRates(report, { min: 0.8, maxFalsePositive: 0.3 }),
-});
+  }),
+  { assert: (report) => assertRates(report, { min: 0.8, maxFalsePositive: 0.3 }) },
+);
 `;
 }
 

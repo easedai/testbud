@@ -113,7 +113,7 @@ test("a bare spec — the pre-#586 call — is refused with the migration, befor
   );
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /OUTCOME=refused/);
-  assert.match(r.stderr, /defineEval\(\{ runEval:/);
+  assert.match(r.stderr, /defineEval\(measure\.outcome\(/);
 });
 
 test("a real-model runner called OUTSIDE any testbud runner refuses before spawning", () => {

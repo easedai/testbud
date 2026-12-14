@@ -34,6 +34,9 @@ test("CLOSED by default: outside a runner the spawn refuses and names both doors
   const m = outsideRunnerRefusal("spawning `claude`");
   assert.match(m, /npx testbud eval <file>/);
   assert.match(m, /paid_runEval\(definition\)/);
+  // Guards: the cure is the `measure.*` spelling, never the object form.
+  assert.match(m, /defineEval\(measure\.outcome\(/);
+  assert.doesNotMatch(m, /defineEval\(\{/);
 });
 
 test("inside a runner the spawn is allowed", () => {
@@ -142,8 +145,10 @@ test("the refusal names the call, the cost and the way out", () => {
   const m = evalLoadRefusal("measureTriggerRate");
   assert.match(m, /measureTriggerRate/); // what was called
   assert.match(m, /spends real money/); // why it is refused
-  assert.match(m, /defineEval/); // the shape that fixes it
-  assert.match(m, /assert\(report\)/); // where the result is read
+  // Guards: the shape that fixes it is the `measure.*` spelling.
+  assert.match(m, /defineEval\(measure\.triggerRate\(/);
+  assert.doesNotMatch(m, /defineEval\(\{/);
+  assert.match(m, /assert: \(report\)/); // where the result is read
 });
 
 // --- the product, not just the unit -----------------------------------------

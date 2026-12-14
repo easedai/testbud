@@ -918,7 +918,7 @@ test("skillTestNudge: the firing remedy is runnable on a NON-default harness too
   );
   assert.ok(msg, "a Codex repo's skill must still be nudged about firing");
   assert.match(msg, /FIRES/);
-  // Runnable: `defineEval({ measureTriggerRate: spec, evalDriver: paid_codexEvalDriver })`,
+  // Runnable: `defineEval(measure.triggerRate(spec, { evalDriver: paid_codexEvalDriver }))`,
   // the driver exported from `testbud/harness/codex`, so the tier IS reachable here — what the old
   // wording omitted was the argument that points it at THIS harness.
   assert.match(msg, /evalDriver/);
@@ -1026,7 +1026,10 @@ test("skillTestNudge: the SKILL sentence is untouched — the fix is a branch, n
   });
   assert.ok(msg);
   assert.match(msg, /actually FIRES/);
-  assert.match(msg, /defineEval\(\{ measureTriggerRate: spec, evalDriver \}\)/);
+  assert.match(
+    msg,
+    /defineEval\(measure\.triggerRate\(spec, \{ evalDriver \}\)\)/,
+  );
   // …and it does NOT acquire the agent's vocabulary.
   assert.doesNotMatch(msg, /assertAgentOk/);
   cleanupTmpDir(dir);
