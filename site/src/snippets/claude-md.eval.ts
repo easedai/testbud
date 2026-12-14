@@ -1,14 +1,15 @@
 import { defineEval } from "testbud";
 
-// Is my CLAUDE.md rule followed? An invented
-// rule, so no model could guess it unasked.
+// Is my CLAUDE.md rule followed? The
+// rule is invented, so no model could
+// guess it unasked.
 const RULE = "Start every commit subject with [APP-417].";
 
 export default defineEval({
   runEval: {
     name: "claude-md-followed",
     env: { kind: "local", inherit: "none" },
-    // Same task, with and without the file.
+    // One task, with and without it.
     arms: {
       without: { project: { files: {} } },
       with: { project: { files: { "CLAUDE.md": RULE } } },

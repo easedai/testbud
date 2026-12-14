@@ -1,8 +1,9 @@
 import { defineEval } from "testbud";
 
-// After each write, my hook reminds the agent
-// to add a test. Does the reminder change
-// what it writes? Same task, hook on and off.
+// After each write, my hook reminds
+// the agent to add a test. Does that
+// change what it writes? One task,
+// hook on and off.
 const nudge = {
   matcher: "Write",
   hooks: [

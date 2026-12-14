@@ -1,7 +1,8 @@
 import { check, defineEval } from "testbud";
 
-// Asked to review, does the model hand the
-// work to my code-reviewer subagent, and
+// Asked to review, does the model hand
+// the work to my code-reviewer
+// subagent, and
 // does the subagent read the file?
 export default defineEval({
   runEval: {
