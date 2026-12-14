@@ -44,13 +44,13 @@ checks cheapest first, from `testbud lint` to a real model:
 
 ## What's covered today
 
-What a test and an eval can check today, by surface. This table is the one home for it; the README and testbud.dev link here. Claude Code is the reference adapter; the last row is Codex.
+What a test and an eval can check today, by surface. This table is the one home for it, and the README and testbud.dev link here. Claude Code is the reference adapter. The last row is Codex.
 
 | Surface                                                                   | Unit / static                           | Integration (no key)                     | Eval (real model)               |
 | ------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------- | ------------------------------- |
 | [Hooks](checking/hooks.md), Bash / SessionStart / Stop / UserPromptSubmit | ✅ logic                                | ✅ fires                                 | ✅                              |
 | [Hooks](checking/hooks.md), Edit / Write                                  | ✅ logic                                | ✅ fires (assert by effect)              | ✅                              |
-| [Hooks](checking/hooks.md), PreCompact / Notification / SessionEnd        | ✅ logic                                | — (mock can't trigger)                   | 🟡                              |
+| [Hooks](checking/hooks.md), PreCompact / Notification / SessionEnd        | ✅ logic                                | n/a (mock can't trigger)                 | 🟡                              |
 | [Instruction file](checking/instruction-files.md) (CLAUDE.md / AGENTS.md) | ✅ refs                                 | 🟡 present, not behaviour                | ✅ behaviour                    |
 | [Skills](checking/skills.md)                                              | ✅ loads + description                  | ✅ resolves as a plugin extension        | ✅ activation                   |
 | [Subagents](checking/subagents.md) (`agents/`)                            | ✅ tool rail                            | 🟡 rail not live-armed                   | ✅ via Task                     |
@@ -60,7 +60,7 @@ What a test and an eval can check today, by surface. This table is the one home 
 | Slash commands (`commands/`)                                              | 🔴                                      | 🔴 loaded, not invoked                   | 🔴                              |
 | Any surface, on [Codex](harnesses.md#what-works-on-codex)                 | ✅ refs (`lint`)                        | 🟡 `runHook`, text turns, scripted shell | 🔴 `runEval` does not run       |
 
-✅ shipped · 🟡 partial · 🔴 gap · — n/a.
+✅ shipped · 🟡 partial · 🔴 gap · n/a: not applicable.
 
 Notes on the partial cells, by tier:
 
