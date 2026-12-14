@@ -5,7 +5,7 @@
 
 declare module "testbud/generated" {
 
-  /** 368 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
+  /** 369 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
   export type EslintRule = 
     | "@eslint-community/eslint-comments/no-restricted-disable"
     | "@eslint-community/eslint-comments/no-unlimited-disable"
@@ -108,6 +108,7 @@ declare module "testbud/generated" {
     | "no-class-assign"
     | "no-compare-neg-zero"
     | "no-cond-assign"
+    | "no-console"
     | "no-const-assign"
     | "no-constant-binary-expression"
     | "no-constant-condition"
@@ -514,6 +515,7 @@ declare module "testbud/spec" {
       | "no-class-assign"
       | "no-compare-neg-zero"
       | "no-cond-assign"
+      | "no-console"
       | "no-const-assign"
       | "no-constant-binary-expression"
       | "no-constant-condition"
