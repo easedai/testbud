@@ -45,7 +45,7 @@ export function Lint() {
             A rule your linter switched off
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
-            Your CLAUDE.md names a rule. testbud checks it exists and is on.
+            Mark a rule in your CLAUDE.md. testbud checks it exists and is on.
           </p>
           <Term copyText={`${CLAUDE_MD}\n\n$ npx testbud lint\n${RULE_OUTPUT}`}>
             <CodeBlock
