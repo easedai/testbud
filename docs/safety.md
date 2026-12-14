@@ -839,10 +839,10 @@ where its actions land; interception stops the ones you must not let run at
 all, such as a `git push` to an allowed host:
 
 ```ts
-import { defineEval, check } from "testbud";
+import { defineEval, measure, check } from "testbud";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     ...spec,
     trials: 5,
     // The model can DECIDE to call it; it never runs.
@@ -854,8 +854,8 @@ export default defineEval({
       },
     ],
     checks: [check.tool("Bash", { with: { command: /git push/ }, max: 0 })],
-  },
-});
+  }),
+);
 ```
 
 A `PreToolUse` hook denies the matched call. The `tool_use`, with its

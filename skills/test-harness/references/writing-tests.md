@@ -60,12 +60,12 @@ An eval file **describes** its eval — it must never run one at the top level,
 because importing such a file spends real money. Write `<name>.eval.mjs`:
 
 ```ts
-import { defineEval, check } from "testbud";
+import { defineEval, measure, check } from "testbud";
 // paid_judged is a Check whose default judge bills; assertRates reads the report (free)
 import { paid_judged, assertRates } from "testbud/eval";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" }, // required: a throwaway HOME, or { kind: "local", inherit: "all", reason }
     pluginDir: "./", // no `arms`: one configuration, reported as the arm "default"
     task: "…a task the skill should handle…",
@@ -75,9 +75,12 @@ export default defineEval({
     ],
     trials: 6,
     model: "sonnet", // the default is haiku; measure on the model your users run
+  }),
+  {
+    // each check ≥ 80% of trials
+    assert: (report) => assertRates(report, { min: 0.8 }),
   },
-  assert: (report) => assertRates(report, { min: 0.8 }), // each check ≥ 80% of trials
-});
+);
 ```
 
 Run it with `npx testbud eval <file>` — never `node <file>`, which refuses.
@@ -87,26 +90,28 @@ _lift over no-skill_ (regression, or proving a change isn't noise): A/B the
 change on vs off and gate on significance, not eyeballing:
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 import { assertImproves } from "testbud/eval";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" }, // required: a throwaway HOME, or { kind: "local", inherit: "all", reason }
     arms: { off: {}, on: { pluginDir: "./" } },
     task: "…a task the harness change should affect…",
     measure: (ctx) => ({ ok: /* a bare predicate over the trace */ true }), // or `checks: [...]`
     trials: 6,
     cache: "readwrite",
+  }),
+  {
+    assert: (report) =>
+      assertImproves(report, {
+        baseline: "off",
+        arm: "on",
+        metric: "ok",
+        significant: true,
+      }),
   },
-  assert: (report) =>
-    assertImproves(report, {
-      baseline: "off",
-      arm: "on",
-      metric: "ok",
-      significant: true,
-    }),
-});
+);
 ```
 
 ### Never hand-roll the runner — it silently eats stderr

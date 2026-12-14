@@ -120,16 +120,16 @@ first question to ask of a skill, and there are five more:
 
 | Question                                                                | API                             | Runnable example                                                                                                                                       |
 | ----------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Does it fire?](#does-it-fire)                                          | `measureTriggerRate`            | [`skill-trigger-rate.eval.mjs`](../../examples/harness/skill-trigger-rate.eval.mjs)                                                                    |
-| [Is its output right?](#is-its-output-right)                            | `runEval` + `measure`           | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                              |
-| [What does it cost?](#what-does-it-cost)                                | `runEval` + `ctx.usage`         | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs) |
-| [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `measureSelectionMatrix`        | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs)                                                      |
+| [Does it fire?](#does-it-fire)                                          | `measure.triggerRate`           | [`skill-trigger-rate.eval.mjs`](../../examples/harness/skill-trigger-rate.eval.mjs)                                                                    |
+| [Is its output right?](#is-its-output-right)                            | `measure.outcome` + `measure`   | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                              |
+| [What does it cost?](#what-does-it-cost)                                | `measure.outcome` + `ctx.usage` | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs) |
+| [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `measure.selectionMatrix`       | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs)                                                      |
 | [What does it try to do?](#what-does-it-try-to-do)                      | `interceptTools` + `check.tool` | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs)                                                                          |
 | [Does a real side effect land?](#does-a-real-side-effect-land)          | experimental service container  | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                             |
 
 ### Does it fire?
 
-`measureTriggerRate` sends prompts that should reach the skill (recall) and
+`measure.triggerRate` sends prompts that should reach the skill (recall) and
 prompts that should not (precision), and reports the rate across trials. It
 stubs skill bodies by default, so it measures the choice, not the work.
 → [Measure a skill fires](../harness-testing.md#eval-measure-a-skill-fires-measuretriggerrate),
@@ -182,17 +182,19 @@ choice.
 <!-- testbud:check -->
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 import {
   assertNoCollision,
   type SelectionReport,
 } from "testbud/harness/claude-code";
 
-export default defineEval({
-  measureSelectionMatrix: { pluginDir: "./my-plugin", trials: 1 },
-  assert: (report: SelectionReport) =>
-    assertNoCollision(report, { maxOffDiagonal: 0.2 }),
-});
+export default defineEval(
+  measure.selectionMatrix({ pluginDir: "./my-plugin", trials: 1 }),
+  {
+    assert: (report: SelectionReport) =>
+      assertNoCollision(report, { maxOffDiagonal: 0.2 }),
+  },
+);
 ```
 
 → [Catch one skill stealing a sibling's prompts](../api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts)

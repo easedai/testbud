@@ -29,6 +29,7 @@ It does that by running the thing under test on both sides of an A/B and reading
 - [The metric triple: bill, target, blast radius](#the-metric-triple-bill-target-blast-radius)
 - [Why you can afford to run it](#why-you-can-afford-to-run-it)
 - [Worked example](#worked-example)
+- [Declaring the measurement: `measure`](#declaring-the-measurement-measure)
 - [Where a trial runs: `env`](#where-a-trial-runs-env)
 - [Ending every process an attempt started: `docker`](#ending-every-process-an-attempt-started-docker)
 - [Stubbing a CLI the agent calls: `experimental_stub`](#stubbing-a-cli-the-agent-calls-experimental_stub)
@@ -104,7 +105,7 @@ The skill under test, `terse-handoff`, cuts the explanation after the code. `che
 //   npx testbud eval examples/harness/skill-cost.eval.mjs
 // Real model, real cost: needs the `claude` CLI and model auth.
 import { createContext, runInContext } from "node:vm";
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 
 const THE_SKILL = `---
 name: terse-handoff
@@ -142,8 +143,8 @@ export function check(ctx) {
   }
 }
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     name: "skill-cost: does a terse skill cut the bill without breaking slug.js?",
     env: { kind: "local", inherit: "none" }, // required — docs/evals.md, "Where a trial runs"
     task: "Read in.txt and do what it says, then explain what you wrote. Stop.",
@@ -166,8 +167,8 @@ export default defineEval({
     }),
     trials: 3,
     model: "haiku",
-  },
-});
+  }),
+);
 // Read the per-arm delta: lower bill? target moved? correctness intact?
 ```
 
@@ -177,6 +178,29 @@ An arm is a **project** plus **extensions**. Each arm runs in a copy of its proj
 
 - **`project`**: `{ files: { … } }` (files you write) or `{ dir: "." }` (your working tree). Drop a `SKILL.md` or config into the fixture: the clean A/B-able shape for an injectable skill.
 - **`extensions`**: `[{ kind: "plugin", dir }]` loads a whole real plugin natively, so its skills and hooks register the real way. Use this for "plugin on vs off." A `dir` in a git work tree is copied as git sees it (ignored files stay out). A folder git does not track is copied whole.
+
+## Declaring the measurement: `measure`
+
+An eval file's default export is `defineEval(measurement, hooks)`. The
+measurement is a value built by one of three functions on `measure`, exported by
+`testbud` beside `defineEval`:
+
+| Measurement                                  | What it asks                                           | Lock                                                              |
+| -------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------- |
+| `measure.outcome(spec)`                      | does a change move what the agent does (arms × trials) | yes                                                               |
+| `measure.triggerRate(spec, { evalDriver }?)` | does a skill fire on the right prompts                 | yes                                                               |
+| `measure.selectionMatrix(spec)`              | does a skill take a sibling's prompts                  | none yet ([#1239](https://github.com/zernie/testbud/issues/1239)) |
+
+The hooks, `assert` and `skipIf`, go in the second argument, and `report` in
+`assert` is typed by the measurement, with no annotation. Only a trigger rate
+takes an option, `evalDriver`, and it goes on the measurement. Anything else
+handed to a measurement, such as an `assert` in its options, throws when the
+file loads instead of being dropped, and a misspelt `measure.triggerRat` is a
+type error and, in JavaScript, a call to a function that does not exist.
+
+The spec is the same object as before, so a committed lock stays fresh when a
+file moves to `measure.*`. The object form,
+`defineEval({ runEval: spec, assert })`, still runs.
 
 ## Where a trial runs: `env`
 
@@ -209,10 +233,10 @@ An agent can start a process that outlives its trial: a dev server, a watcher, a
 `env: { kind: "docker" }` runs each attempt in a fresh Docker container. testbud stops the container, and checks that it is gone, **before** the attempt is scored. Everything the agent started ends with it.
 
 ```typescript
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "docker" },
     arms: {
       baseline: { project: { files: {} } },
@@ -222,8 +246,8 @@ export default defineEval({
       },
     },
     // …
-  },
-});
+  }),
+);
 ```
 
 With `kind: "local"`, attempts run on your machine. The report then carries `containment: { kind: "none", why: "host-runner" }` and prints one line saying that processes may outlive a trial.
@@ -303,7 +327,7 @@ Before trial 1, the preflight check asks from inside a container whether it can 
 A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens:
 
 ```typescript
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 import { experimental_stub } from "testbud/fixtures";
 
 const { rest } = experimental_stub;
@@ -320,8 +344,8 @@ const gh = experimental_stub("gh", [
   },
 ]);
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     stubs: [gh],
     arms: {
@@ -338,8 +362,8 @@ export default defineEval({
         .called("gh", ["issue", "create", rest], { contains: ["o/r"] })
         .eval(ctx).pass,
     }),
-  },
-});
+  }),
+);
 ```
 
 How a rule matches:
@@ -415,7 +439,7 @@ import {
 } from "testbud/fixtures";
 // The eval DOES call a model — hence the other door, and the `paid_`. It takes
 // an eval description (`defineEval`), and runs as `testbud eval` would run it.
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 import { paid_runEval } from "testbud/eval";
 
 const svc = await experimental_startServices(
@@ -435,8 +459,8 @@ const svc = await experimental_startServices(
 try {
   // runEval — it takes a measure(ctx) callback and an ephemeral `env`
   const outcome = await paid_runEval(
-    defineEval({
-      runEval: {
+    defineEval(
+      measure.outcome({
         // migration.sql must be in the arm's project fixture for the agent to read it —
         // a bare filename in the task doesn't materialize the file.
         // single arm — a baseline arm would share this DB and leave `age` behind,
@@ -468,8 +492,8 @@ try {
         // make later trials pass for free until per-trial reset exists.
         trials: 1,
         model: "sonnet",
-      },
-    }),
+      }),
+    ),
   );
   // outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused"
 } finally {
@@ -505,14 +529,14 @@ against the harness loaded the way a user installs it. See
 
 ### Concept mapping
 
-| promptfoo                                                | testbud                                               | Notes                                                    |
-| -------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------- |
-| `providers: [anthropic:messages:claude-…]` (metered API) | `model: "sonnet"` on the sub (`apiKeySource: "none"`) | The cost win, your own `claude` CLI, no metered billing. |
-| `prompts:` + `tests[].vars`                              | the `task` (+ `measureTriggerRate` prompts)           | One prompt or a varied set.                              |
-| a `test` with `assert:`                                  | one `runEval` eval with a `checks:` array             | Each assertion becomes a check.                          |
-| baseline vs skill (two providers/configs)                | `defineEval({ runEval: { arms: { … }, checks } })`    | The A/B is first-class. The delta is the signal.         |
-| "did the skill even get used?"                           | `measureTriggerRate` eval (recall + precision)        | The CC-specific question promptfoo can't cleanly answer. |
-| a whole skill dir installed                              | `extensions: [{ kind: "plugin", dir }]` on the arm    | Loads the real plugin (skills + hooks) natively.         |
+| promptfoo                                                | testbud                                                | Notes                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------- |
+| `providers: [anthropic:messages:claude-…]` (metered API) | `model: "sonnet"` on the sub (`apiKeySource: "none"`)  | The cost win, your own `claude` CLI, no metered billing. |
+| `prompts:` + `tests[].vars`                              | the `task` (+ `measureTriggerRate` prompts)            | One prompt or a varied set.                              |
+| a `test` with `assert:`                                  | one `runEval` eval with a `checks:` array              | Each assertion becomes a check.                          |
+| baseline vs skill (two providers/configs)                | `defineEval(measure.outcome({ arms: { … }, checks }))` | The A/B is first-class. The delta is the signal.         |
+| "did the skill even get used?"                           | `measureTriggerRate` eval (recall + precision)         | The CC-specific question promptfoo can't cleanly answer. |
+| a whole skill dir installed                              | `extensions: [{ kind: "plugin", dir }]` on the arm     | Loads the real plugin (skills + hooks) natively.         |
 
 ### Assertion mapping
 
@@ -558,12 +582,12 @@ tests:
 [`examples/harness/from-promptfoo.eval.mjs`](../examples/harness/from-promptfoo.eval.mjs)):
 
 ```javascript
-import { defineEval, check } from "testbud"; // free: a description cannot spend
+import { defineEval, measure, check } from "testbud"; // free: a description cannot spend
 // paid_judged: a Check whose default judge calls a model; assertRates reads the report (free)
 import { paid_judged, assertRates } from "testbud/eval";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
     task: "Summarize in.txt in one sentence. Write it to out.txt, then stop.",
     project: { files: { "in.txt": "…" } },
@@ -574,9 +598,12 @@ export default defineEval({
       paid_judged("A single, accurate one-sentence summary", { min: 0.7 }), // llm-rubric
       check.cost({ maxUsd: 0.01 }), // cost
     ],
+  }),
+  {
+    // each check ≥80% of trials
+    assert: (report) => assertRates(report, { min: 0.8 }),
   },
-  assert: (report) => assertRates(report, { min: 0.8 }), // each check ≥80% of trials
-});
+);
 ```
 
 Like promptfoo's YAML, the file is a **description**: `npx testbud eval

@@ -84,20 +84,17 @@ on another harness the report says `available: false` rather than passing.
 <!-- testbud:check -->
 
 ```ts
-import { defineEval } from "testbud";
-import {
-  assertNoCollision,
-  type SelectionReport,
-} from "testbud/harness/claude-code";
+import { defineEval, measure } from "testbud";
+import { assertNoCollision } from "testbud/harness/claude-code";
 
-export default defineEval({
-  measureSelectionMatrix: { pluginDir: "./my-plugin", trials: 1 },
-  // `report` is annotated: an unannotated callback is typed from the first
-  // `defineEval` overload and becomes an `EvalReport`.
-  assert: (report: SelectionReport) =>
-    assertNoCollision(report, { maxOffDiagonal: 0.2 }), // per-skill collision ceiling
-  // or the plugin-wide rate: assertNoCollision(report, { maxPluginCollision: 0.1 })
-});
+export default defineEval(
+  measure.selectionMatrix({ pluginDir: "./my-plugin", trials: 1 }),
+  {
+    // per-skill collision ceiling
+    assert: (report) => assertNoCollision(report, { maxOffDiagonal: 0.2 }),
+    // or the plugin-wide rate: assertNoCollision(report, { maxPluginCollision: 0.1 })
+  },
+);
 ```
 
 This calls a real model, so it runs only inside `npx testbud eval <file>`. Prompts are derived from each skill's description

@@ -112,7 +112,7 @@ imported from:
 [API by entry](#api-by-entry) index lists them, each with its page.
 
 **In a `*.eval.mjs` file the runners below are DECLARED, not called** —
-`export default defineEval({ measure: spec })` — because importing a file that
+`export default defineEval(measure.outcome(spec))` — because importing a file that
 calls one spends real money. See
 [eval files describe their eval](../harness-testing.md#eval-files-describe-their-eval).
 

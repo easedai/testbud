@@ -1241,7 +1241,7 @@ a human to consent (there's **no execution flag**, see below):
   one-line nudge; never hangs, never silently executes.
 - **No execution flag.** `audit` is a local report. It runs the executing checks
   only when a human can consent. For automation, test the harness through the
-  [testbud testing API](harness-testing.md) (`defineEval({ measureTriggerRate })` run by `testbud eval`, `guardrail-check` on `testbud`)
+  [testbud testing API](harness-testing.md) (`defineEval(measure.triggerRate(spec))` run by `testbud eval`, `guardrail-check` on `testbud`)
   - skills, the layered tiers that exist for exactly that. The deterministic read is
     identical on every OS. There's deliberately no `--measure`/`--fast`.
 

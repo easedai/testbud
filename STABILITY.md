@@ -27,8 +27,8 @@ their exit codes. Most of the churn is in the library API underneath it.
     compile with the CLI (`testbud compile`). (`testbud/linting`, a strict subset
     of this door, was removed in v50.)
   - `testbud` (the package root) — the free harness-test + check vocabulary,
-    the report types, plus `defineEval`, which declares what a `*.eval.mjs` file
-    measures.
+    the report types, plus `defineEval` and `measure`, which declare what a
+    `*.eval.mjs` file measures.
     **`*.eval.*` FILE SHAPE IS A CONTRACT** and it changed in a major release —
     an eval file DESCRIBES its eval, it does not run one; see
     [eval files describe their eval](docs/harness-testing.md#eval-files-describe-their-eval)

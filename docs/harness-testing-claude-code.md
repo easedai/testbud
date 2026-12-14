@@ -131,10 +131,10 @@ answer. Install OMC natively (`pluginDir`) and measure how reliably its `verify`
 skill fires on prompts about confirming a change works:
 
 ```ts
-import { defineEval, check } from "testbud";
+import { defineEval, measure, check } from "testbud";
 
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     pluginDir: "test/dogfood/oh-my-claudecode@deee3a4",
     prompts: [
       "I think the pagination fix is done — can you confirm it actually works?",
@@ -142,8 +142,8 @@ export default defineEval({
     ],
     fired: check.skill("oh-my-claudecode:verify"),
     trials: 3,
-  },
-});
+  }),
+);
 ```
 
 This is the **one** tier that needs model auth, so — unlike Tiers 0–2 — it's
@@ -152,7 +152,7 @@ This is the **one** tier that needs model auth, so — unlike Tiers 0–2 — it
 
 **Multi-skill plugin? Also gate _selection collision_.** `measureTriggerRate`
 tests one skill in isolation; for a plugin where several skills do similar things,
-`defineEval({ measureSelectionMatrix: { pluginDir, … }, assert })` with
+`defineEval(measure.selectionMatrix({ pluginDir, … }), { assert })` with
 `assertNoCollision` catches one skill hijacking a
 sibling's prompt. It's **Claude-Code-only** (it reads which skill the selector
 chose) — `assertNoCollision` comes from `testbud/harness/claude-code`, and see the

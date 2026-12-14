@@ -107,11 +107,11 @@ than pass on nothing.
 ## Eval tier: does a real model follow it?
 
 A style is not chosen by the model, so there is no trigger rate to measure
-(`measureTriggerRate` does not apply). Compare runs with and without the style,
+(`measure.triggerRate` does not apply). Compare runs with and without the style,
 and check every reply of each run.
 
 ```ts
-import { check, defineEval } from "testbud";
+import { check, defineEval, measure } from "testbud";
 import { experimental_outputStyleArms } from "testbud/eval";
 
 // Free: one run with the scripted model proves the style reaches the model,
@@ -121,8 +121,8 @@ const arms = await experimental_outputStyleArms(
 );
 
 // Paid: a real model, both arms — run by `npx testbud eval <file>`.
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     arms,
     task: "summarise README.md",
@@ -131,8 +131,8 @@ export default defineEval({
       check.output(/\*\*Status\*\*(?:\n- [^\n]*)+\s*$/), // …and the message ends with it
     ],
     trials: 10,
-  },
-});
+  }),
+);
 ```
 
 `experimental_outputStyleArms` throws before the first paid trial when the harness has no

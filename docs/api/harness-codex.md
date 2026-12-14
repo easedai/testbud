@@ -49,22 +49,26 @@ can throw away, it takes two opt-ins: `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` in
 <!-- testbud:check -->
 
 ```ts
-import { defineEval, check, type TriggerRateReport } from "testbud";
+import { defineEval, measure, check, type TriggerRateReport } from "testbud";
 import { assertRates } from "testbud/eval";
 import { paid_codexEvalDriver } from "testbud/harness/codex";
 
-export default defineEval({
-  measureTriggerRate: {
-    skillsDir: ".agents/skills",
-    prompts: ["...tasks the skill should handle..."],
-    irrelevantPrompts: ["...unrelated tasks..."],
-    fired: check.skill("greet"),
-    trials: 2,
-    sandbox: { dangerouslyUnsandboxed: "a VM I throw away" },
+export default defineEval(
+  measure.triggerRate(
+    {
+      skillsDir: ".agents/skills",
+      prompts: ["...tasks the skill should handle..."],
+      irrelevantPrompts: ["...unrelated tasks..."],
+      fired: check.skill("greet"),
+      trials: 2,
+      sandbox: { dangerouslyUnsandboxed: "a VM I throw away" },
+    },
+    { evalDriver: paid_codexEvalDriver },
+  ),
+  {
+    assert: (report: TriggerRateReport) => assertRates(report, { min: 0.5 }),
   },
-  evalDriver: paid_codexEvalDriver,
-  assert: (report: TriggerRateReport) => assertRates(report, { min: 0.5 }),
-});
+);
 ```
 
 ### Drive the Responses mock directly

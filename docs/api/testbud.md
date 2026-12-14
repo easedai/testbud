@@ -109,16 +109,16 @@ Import [`testbud/vitest` or `testbud/jest`](matchers.md) once and `expect(r).toP
 `defineEval` describes what a `*.eval.mjs` file measures; `npx testbud eval` runs it. The file imports nothing that bills.
 
 ```ts
-import { defineEval, check } from "testbud";
+import { defineEval, measure, check } from "testbud";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     task: "Write hello.txt containing 'hi'",
     trials: 3,
     checks: [check.writes({ include: ["hello.txt"] })],
-  },
-});
+  }),
+);
 ```
 
 The model-calling runners and report readers are on [`testbud/eval`](eval.md).
@@ -212,10 +212,10 @@ assertChecks(runHook(cmd, event), [
 // SCORED (eval): the SAME checks, as a rate ± se across trials. An eval file
 // describes the run; `npx testbud eval <file>` spends the money.
 // reading the report (assertRates) is free
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 import { assertRates } from "testbud/eval";
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     pluginDir: "./my-plugin", // or skillsDir: ".claude/skills" (loose, auto-packaged)
     task: "…",
@@ -223,12 +223,14 @@ export default defineEval({
     stubSkillBodies: true, // firing check: stub bodies → a fraction of the tokens
     trials: 10,
     model: "sonnet",
+  }),
+  {
+    assert: (report) => {
+      assertRates(report, { min: 0.8 }); // gate the rate, not one noisy run
+      assertRates(report, { passK: 1 }); // or: every check passed on EVERY trial
+    },
   },
-  assert: (report) => {
-    assertRates(report, { min: 0.8 }); // gate the rate, not one noisy run
-    assertRates(report, { passK: 1 }); // or: every check passed on EVERY trial
-  },
-});
+);
 ```
 
 A check's **failure message is the product** (`expected the agent to use tool
@@ -305,9 +307,10 @@ Names in `code` are the exact export names. Every name below is exported from `t
 
 ### Declare an eval
 
-| Name         | What it is                                                                                                                                                                    |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defineEval` | Declare what an eval file measures: exactly one of `runEval`, `measureTriggerRate`, `measureSelectionMatrix` (the keys keep their names; the runners they call are `paid_*`). |
+| Name         | What it is                                                                                                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `defineEval` | Declare what an eval file measures: `defineEval(measurement, { assert, skipIf })`, the measurement built by `measure`. The object form, one of the keys `runEval`, `measureTriggerRate`, `measureSelectionMatrix`, still runs. |
+| `measure`    | Build the one measurement of an eval file: `measure.outcome(spec)`, `measure.triggerRate(spec, { evalDriver }?)` or `measure.selectionMatrix(spec)`. Spends nothing; the runners it names are `paid_*`.                        |
 
 ### Typed results, emit channel (experimental)
 
@@ -439,7 +442,10 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | Type                     | What it describes                                                                              |
 | ------------------------ | ---------------------------------------------------------------------------------------------- |
 | `EvalDefinition`         | What `defineEval` returns.                                                                     |
-| `AnyEvalDefinitionInput` | What `defineEval` accepts: one measurement key, which types `assert`.                          |
+| `AnyEvalDefinitionInput` | What the object form of `defineEval` accepts: one measurement key, which types `assert`.       |
+| `Measurement`            | What a `measure.*` function returns: one measurement, for `defineEval`'s first argument.       |
+| `MeasurementHooks`       | `defineEval`'s second argument beside a measurement: `assert` and `skipIf`.                    |
+| `MeasureVocabulary`      | The type of `measure`.                                                                         |
 | `EvalDefinitionInput`    | One measurement and its hooks, for a chosen measurement key.                                   |
 | `EvalHooks`              | `skipIf` and the report assertion of an eval file.                                             |
 | `EvalKind`               | The three measurement keys.                                                                    |

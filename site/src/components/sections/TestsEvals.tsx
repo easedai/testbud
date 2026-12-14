@@ -142,11 +142,12 @@ const SURFACES: readonly Surface[] = [
       },
       {
         question: "Does it steal a sibling's prompts?",
-        code: `measureSelectionMatrix: {
-  pluginDir: "./my-plugin" },
-assert: (report) =>
-  assertNoCollision(report,
-    { maxOffDiagonal: 0.2 }),`,
+        code: `defineEval(
+  measure.selectionMatrix({
+    pluginDir: "./my-plugin" }),
+  { assert: (report) =>
+    assertNoCollision(report,
+      { maxOffDiagonal: 0.2 }) })`,
         example: "skill-selection-collision.eval.mjs",
       },
       {

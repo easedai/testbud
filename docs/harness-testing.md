@@ -526,24 +526,25 @@ it (see [Eval files describe their eval](#eval-files-describe-their-eval)):
 <!-- testbud:check -->
 
 ```ts
-import { defineEval, check, type TriggerRateReport } from "testbud";
+import { defineEval, measure, check } from "testbud";
 import { assertRates } from "testbud/eval";
 
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     skillsDir: ".claude/skills", // loose repo skills — auto-packaged
     stubSkillBodies: true, // measure SELECTION only (stub bodies → much cheaper)
     prompts: ["…≥10 varied tasks the skill should handle…"], // recall
     irrelevantPrompts: ["…≥10 unrelated tasks it should ignore…"], // precision
     fired: check.skill("testbud-loose-skills:greet"), // loose skills install under this namespace
     trials: 2,
+  }),
+  {
+    // the report is printed for you — this is the part only you can write.
+    // `report` is a TriggerRateReport: its type follows measure.triggerRate.
+    assert: (report) =>
+      assertRates(report, { min: 0.8, maxFalsePositive: 0.1 }),
   },
-  // the report is printed for you — this is the part only you can write.
-  // Annotate `report`: TypeScript types a callback from the first `defineEval`
-  // overload (`runEval`), so an unannotated parameter is an `EvalReport`.
-  assert: (report: TriggerRateReport) =>
-    assertRates(report, { min: 0.8, maxFalsePositive: 0.1 }),
-});
+);
 ```
 
 ```bash
@@ -641,12 +642,12 @@ N trials × arm and aggregates **mean ± se** with **significance**, so you can 
 a real gap from sampling noise:
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 
 const files = { "src/billing.ts": "export function chargeCard() {}" };
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     arms: {
       vanilla: { project: { files } },
@@ -660,8 +661,8 @@ export default defineEval({
       marked: ctx.file("SKILL.md")?.includes("testbud:symbol") === true,
     }),
     trials: 6,
-  },
-});
+  }),
+);
 // vanilla marked=0.00   gated marked=0.50±0.20   ($0.07 · 1.2s/run)
 ```
 
@@ -800,24 +801,27 @@ A `*.harness.mjs` is a **program**: it is free, so running it is the point. A
 to run itself.
 
 ```js
-import { defineEval, check } from "testbud";
+import { defineEval, measure, check } from "testbud";
 import { assertRates } from "testbud/eval";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     pluginDir: ".",
     task: "…",
     checks: [check.skill("me:greet")],
     trials: 3,
+  }),
+  {
+    assert: (report) => assertRates(report, { min: 0.6 }),
   },
-  assert: (report) => assertRates(report, { min: 0.6 }),
-});
+);
 ```
 
-Exactly one measurement, `runEval` · `measureTriggerRate` ·
-`measureSelectionMatrix` (the collision matrix of `testbud/harness/claude-code`), keyed by the runner's own name,
-plus two optional hooks: `skipIf()` returns a reason to skip (a loud `⊘ SKIPPED`,
+Exactly one measurement, built with `measure.outcome` · `measure.triggerRate` ·
+`measure.selectionMatrix` (the collision matrix of `testbud/harness/claude-code`)
+and passed as `defineEval`'s first argument, plus two optional hooks in its
+second: `skipIf()` returns a reason to skip (a loud `⊘ SKIPPED`,
 never a silent green) and `assert(report)` says what the report has to show.
 `testbud eval` runs the measurement, prints the report with the right formatter,
 fails a run that executed zero trials, and then calls your `assert`.
@@ -854,19 +858,19 @@ assertRates(report, { min: 0.8 });
 with
 
 ```js
-export default defineEval({
-  measureTriggerRate: { …spec…, trials: 3 },
+export default defineEval(measure.triggerRate({ …spec…, trials: 3 }), {
   assert: (report) => assertRates(report, { min: 0.8 }),
 });
 ```
 
 This drops the `testbud/eval` import, the trials line, the `format…` print and
-the `report.n === 0` check, because the runner now does all four. The key is the
-runner's own name (`runEval` · `measureTriggerRate` · `measureSelectionMatrix`). Declare exactly one. A capability probe that used to
+the `report.n === 0` check, because the runner now does all four. The
+measurement is `measure.outcome` · `measure.triggerRate` · `measure.selectionMatrix`.
+Declare exactly one. A capability probe that used to
 sit at the top of the file becomes `skipIf()`. The old `paid_measureSelectionMatrix` call's
 directory argument becomes a `pluginDir` field of the eval spec, and
-`paid_measureTriggerRate(spec, { evalDriver })`'s second argument becomes a top-level
-`evalDriver` key. Run with `testbud eval x.eval.mjs`. A file left on the old
+`paid_measureTriggerRate(spec, { evalDriver })` keeps its second argument:
+`measure.triggerRate(spec, { evalDriver })`. Run with `testbud eval x.eval.mjs`. A file left on the old
 shape fails with a message naming this section, never silently.
 
 All 19 eval files in this repository were migrated in the same change.

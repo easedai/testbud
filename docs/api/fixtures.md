@@ -21,7 +21,7 @@ A stub answers per invocation, by rules over the argv. A call no rule answers
 fails the eval.
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 import { experimental_stub } from "testbud/fixtures";
 
 const { rest } = experimental_stub;
@@ -32,8 +32,8 @@ const gh = experimental_stub("gh", [
   },
 ]);
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     stubs: [gh],
     arms: {
@@ -49,8 +49,8 @@ export default defineEval({
         .called("gh", ["issue", "create", rest], { contains: ["o/r"] })
         .eval(ctx).pass,
     }),
-  },
-});
+  }),
+);
 ```
 
 ### Check how often a stub was called

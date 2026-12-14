@@ -2,6 +2,20 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
+## Declaring a measurement with `measure`
+
+`defineEval` takes the measurement as a value, built by `measure` from
+`testbud`, and the hooks as its second argument. The spec is the same object,
+so a committed lock stays fresh. The object form still runs; nothing has to
+change today.
+
+| Was                                                            | Write instead                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `defineEval({ runEval: spec, assert })`                        | `defineEval(measure.outcome(spec), { assert })`                     |
+| `defineEval({ measureTriggerRate: spec, evalDriver, assert })` | `defineEval(measure.triggerRate(spec, { evalDriver }), { assert })` |
+| `defineEval({ measureSelectionMatrix: spec, skipIf })`         | `defineEval(measure.selectionMatrix(spec), { skipIf })`             |
+| `assert: (report: TriggerRateReport) => …`                     | `assert: (report) => …`: the measurement types `report`             |
+
 ## The battery's bypass refuses what it cannot honour
 
 `runGuardrail` and `experimental_runPluginGuards` parse `unconfinedBattery`

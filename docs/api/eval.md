@@ -26,11 +26,11 @@ measurement; `testbud eval` runs it.
 <!-- testbud:check -->
 
 ```ts
-import { defineEval, check, type TriggerRateReport } from "testbud";
+import { defineEval, measure, check } from "testbud";
 import { assertRates } from "testbud/eval";
 
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     skillsDir: ".claude/skills",
     stubSkillBodies: true,
     prompts: ["...tasks the skill should handle..."],
@@ -38,19 +38,19 @@ export default defineEval({
     // Loose skills are packaged under the namespace `testbud-loose-skills`.
     fired: check.skill("testbud-loose-skills:greet"),
     trials: 2,
+  }),
+  {
+    assert: (report) =>
+      assertRates(report, { min: 0.8, maxFalsePositive: 0.1 }),
   },
-  // Annotate `report`: an unannotated callback is typed from the first
-  // `defineEval` overload and becomes an `EvalReport`.
-  assert: (report: TriggerRateReport) =>
-    assertRates(report, { min: 0.8, maxFalsePositive: 0.1 }),
-});
+);
 ```
 
 `assert` is what makes it a gate. An eval with no `assert` still runs and
 prints its rates, but nothing can fail it: `testbud eval` lists it as
 `◦ measured, not gated` with its lowest rate, counts it apart from the passed
 files, and exits 0. `report` needs no annotation: its type follows the
-measurement key you declared.
+measurement you declared.
 
 ### Prove a change beats the baseline
 
@@ -60,11 +60,11 @@ An A/B on the same task, then `assertImproves` with `significant: true`. A
 `assert` gates.
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 import { assertImproves } from "testbud/eval";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     arms: {
       off: { project: { dir: "." } },
@@ -77,15 +77,17 @@ export default defineEval({
     task: "...a task the change should affect...",
     measure: (ctx) => ({ ok: ctx.output.length > 0 }),
     trials: 6,
+  }),
+  {
+    assert: (report) =>
+      assertImproves(report, {
+        baseline: "off",
+        arm: "on",
+        metric: "ok",
+        significant: true,
+      }),
   },
-  assert: (report) =>
-    assertImproves(report, {
-      baseline: "off",
-      arm: "on",
-      metric: "ok",
-      significant: true,
-    }),
-});
+);
 ```
 
 ### Fail CI on a regression against a committed baseline
@@ -107,11 +109,11 @@ is the synchronous call for inside a `measure(ctx)` callback. Both run only
 inside a runner (`testbud eval`); a standalone call refuses.
 
 ```ts
-import { check, defineEval } from "testbud";
+import { check, defineEval, measure } from "testbud";
 import { paid_judged, assertRates } from "testbud/eval";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     task: "Summarize in.txt in one sentence.",
     project: { files: { "in.txt": "..." } },
@@ -121,9 +123,12 @@ export default defineEval({
       paid_judged("A single, accurate one-sentence summary", { min: 0.7 }),
     ],
     trials: 5,
+  }),
+  {
+    // each check, in the one arm `default`
+    assert: (report) => assertRates(report, { min: 0.8 }),
   },
-  assert: (report) => assertRates(report, { min: 0.8 }), // each check, in the one arm `default`
-});
+);
 ```
 
 ### Gate a cost, a turn count, a latency
@@ -151,8 +156,7 @@ file. See [checking output styles](../checking/output-styles.md).
 ### `measureTriggerRate` options
 
 ```ts
-defineEval({
-  measureTriggerRate: {
+defineEval(measure.triggerRate({
   skillsDir: ".claude/skills", // loose skills — auto-packaged. XOR pluginDir.
   pluginDir: "./my-plugin", //    already-packaged plugin. XOR skillsDir.
   prompts: [...], //              recall set (≥ minPrompts, NCD-diverse)
@@ -168,9 +172,10 @@ defineEval({
   minPrompts: 10, //              diversity-gate floor
   env: { kind: "local", inherit: "none" }, // the default: a throwaway HOME, scrubbed env
   sandbox: "auto", //             the default: in the sandbox, refused without one
-  },
-  assert: (report) =>
-    assertRates(report, { min: 0.8, maxFalsePositive: 0.1 }), // recall, precision side
+  }), {
+assert: (report) =>
+    assertRates(report, { min: 0.8, maxFalsePositive: 0.1 }),
+// recall, precision side
 });
 ```
 
@@ -313,10 +318,10 @@ copies your working tree. To measure your harness on a commit of your own
 repository instead, give a `runEval` a `RepoWorkspace`:
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     experimental_workspace: {
       kind: "repo",
@@ -326,8 +331,8 @@ export default defineEval({
     },
     task: "Fix the failing test in src/parse.test.ts",
     measure: (ctx) => ({ edited: ctx.experimental_workspace !== undefined }),
-  },
-});
+  }),
+);
 ```
 
 What each trial gets, and why:
@@ -370,10 +375,10 @@ benchmark someone else picked. Each entry is a `RegressionCaseEntry`: a
 `RegressionCaseSpec` plus the `id` that names it in the report and in refusals.
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     experimental_regressionCases: [
       {
@@ -389,8 +394,8 @@ export default defineEval({
       },
     ],
     trials: 5,
-  },
-});
+  }),
+);
 ```
 
 What the agent gets, and what scores it:
@@ -632,7 +637,7 @@ needs enough trials to support the floor.
 
 ### Runners (can spend money)
 
-- `paid_runEval`: the programmatic door to an eval. Takes an eval description (the value `defineEval` returns, e.g. `defineEval({ runEval: spec, assert })`), runs it exactly as `testbud eval` runs a file, and returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "skipped" | "refused" }` (`passed`, `measured` and `failed` carry `report`). `measured` is an eval that declares no `assert`: it ran and printed its rates, but nothing could fail it, so `testbud eval` lists it as "measured but not gated", not as passed, and still exits 0. Never throws on a failed run; sets `process.exitCode` as `testbud eval` would.
+- `paid_runEval`: the programmatic door to an eval. Takes an eval description (the value `defineEval` returns, e.g. `defineEval(measure.outcome(spec), { assert })`), runs it exactly as `testbud eval` runs a file, and returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "skipped" | "refused" }` (`passed`, `measured` and `failed` carry `report`). `measured` is an eval that declares no `assert`: it ran and printed its rates, but nothing could fail it, so `testbud eval` lists it as "measured but not gated", not as passed, and still exits 0. Never throws on a failed run; sets `process.exitCode` as `testbud eval` would.
 - `paid_judge`: grade one output against a rubric with a model, synchronously.
 - `paid_judged`: a check that grades the output against a rubric; takes an injectable judge that costs nothing.
 - `paid_claudeEvalDriver`: the Claude Code transport the runners use by default, for passing explicitly.
