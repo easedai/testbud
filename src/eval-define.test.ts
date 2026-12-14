@@ -25,7 +25,9 @@ import {
   ranAsEntryRefusal,
   EVAL_KINDS,
   EVAL_DEFINITION,
+  type EvalKind,
 } from "./eval-define.js";
+import { measure, MEASURE_NAMES, MEASUREMENT } from "./eval-measure.js";
 
 const DIST = resolve("dist");
 
@@ -104,6 +106,12 @@ test("moduleDefault reaches through CJS interop — the three shapes an eval fil
   assert.equal(moduleDefault({ default: 42 }), 42);
   assert.equal(moduleDefault({}), undefined);
   assert.equal(moduleDefault(undefined), undefined);
+  // The measurement form is the same branded value through every shape.
+  const fromMeasure = defineEval(measure.outcome(SPEC), {});
+  assert.equal(
+    moduleDefault({ default: { __esModule: true, default: fromMeasure } }),
+    fromMeasure,
+  );
   const withOwnDefault = defineEval({
     runEval: SPEC,
     // a field named `default` on the definition itself
@@ -119,6 +127,60 @@ test("every declarable measurement is in EVAL_KINDS", () => {
     [...EVAL_KINDS].sort(),
     ["measureSelectionMatrix", "measureTriggerRate", "runEval"].sort(),
   );
+});
+
+// --- `measure.*`: the same descriptor, built from a measurement -------------
+
+/** One spec per kind: data, never run. */
+const SPECS: Readonly<Record<EvalKind, object>> = {
+  runEval: SPEC,
+  measureTriggerRate: { pluginDir: "/p", prompts: ["x one"] },
+  measureSelectionMatrix: { pluginDir: "/p" },
+};
+
+/** What a JavaScript-style call returned, checked to be an object. */
+function objectOf(v: unknown): object {
+  assert.ok(typeof v === "object" && v !== null, "an object");
+  return v;
+}
+
+/** A descriptor with its `measure.*` mark blanked, to compare with today's. */
+const unmarked = (def: object): object => ({
+  ...def,
+  [MEASUREMENT]: undefined,
+});
+
+test("measure.* builds today's descriptor for every kind, bar the mark, spec by reference", () => {
+  const hooks = { skipIf: () => false, assert: () => undefined };
+  const evalDriver = { runner: () => undefined, parse: () => undefined };
+  // Iterates EVAL_KINDS, so a fourth kind cannot be skipped here.
+  for (const kind of EVAL_KINDS) {
+    const spec = SPECS[kind];
+    const driven = kind === "measureTriggerRate" ? [{ evalDriver }] : [];
+    // Called as a JavaScript eval file calls them: no static types in the way.
+    const old = objectOf(
+      Reflect.apply(defineEval, undefined, [
+        { [kind]: spec, ...driven[0], ...hooks },
+      ]),
+    );
+    const m: unknown = Reflect.apply(measure[MEASURE_NAMES[kind]], measure, [
+      spec,
+      ...driven,
+    ]);
+    const now = objectOf(Reflect.apply(defineEval, undefined, [m, hooks]));
+    // Guards: the engine reads the same five things from either spelling.
+    assert.equal(Reflect.get(now, MEASUREMENT), kind);
+    assert.deepEqual(unmarked(now), unmarked(old), kind);
+    const d = Result.getOrUndefined(declaredEval(now));
+    assert.equal(d?.kind, kind);
+    // Guards: the lock is keyed and hashed from the spec — the same object.
+    assert.ok(d?.spec === spec, `${kind}: spec passed by reference`);
+    // And with no hooks at all, the one-argument form.
+    const bare = Result.getOrUndefined(
+      declaredEval(Reflect.apply(defineEval, undefined, [m])),
+    );
+    assert.equal(bare?.kind, kind);
+  }
 });
 
 // --- the entry-point refusal -------------------------------------------------
@@ -243,4 +305,24 @@ test("`node x.eval.mjs` fails LOUDLY instead of doing nothing", () => {
 
   // …and the free syntax check people SHOULD be using still works on it.
   assert.equal(spawnSync("node", ["--check", f]).status, 0);
+});
+
+test("importing the `measure.*` spelling spends nothing either: a measurement is data", () => {
+  const dir = tmp();
+  PAY(dir);
+  standin(
+    dir,
+    "measure.standin.mjs",
+    `import { pay } from "./fake-pay.mjs";\n` +
+      `import { defineEval, measure } from "${DIST}/entries/index.js";\n` +
+      `export default defineEval(measure.outcome({ task: String(typeof pay), checks: [] }));\n`,
+  );
+  const out = execFileSync("node", [
+    "-e",
+    `const m = await import("${join(dir, "measure.standin.mjs")}");` +
+      `const { declaredEval } = await import("${DIST}/eval-define.js");` +
+      `console.log(declaredEval(m.default).success.kind);`,
+  ]);
+  assert.equal(existsSync(join(dir, "SPENT")), false);
+  assert.equal(out.toString().trim(), "runEval");
 });

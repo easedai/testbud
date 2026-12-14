@@ -298,7 +298,15 @@ export type { SkillContract, SkillContractOptions } from "../skill-contract.js";
 // point rather than an oversight: after this shape an eval file needs nothing
 // that bills. It describes the run; `testbud eval` performs it. The paid runners
 // moved out of an eval author's vocabulary entirely.
+// `measure` builds the first argument: `defineEval(measure.triggerRate(spec),
+// { assert })`. It replaces the three measurement keys of the object form.
 export { defineEval } from "../eval-define.js";
+export { measure } from "../eval-measure.js";
+export type {
+  Measurement,
+  MeasurementHooks,
+  MeasureVocabulary,
+} from "../eval-measure.js";
 export type {
   EvalDefinition,
   AnyEvalDefinitionInput,

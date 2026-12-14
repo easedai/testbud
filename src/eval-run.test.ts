@@ -5,6 +5,16 @@
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { EXIT, exitCodeFor } from "./core/exit-code.js";
 
@@ -12,7 +22,8 @@ import {
   UNANSWERED_STUB_EXIT_CODE,
   UNANSWERED_STUB_VERB_EXIT,
 } from "./eval-entry.js";
-import { EVAL_DEFINITION } from "./eval-define.js";
+import { EVAL_DEFINITION, defineEval } from "./eval-define.js";
+import { measure } from "./eval-measure.js";
 import { diskView } from "./host/disk-view.io.js";
 import {
   exitCodeOf,
@@ -120,4 +131,99 @@ test("a description with no `assert` ends `measured`, not `passed`, exit 0", asy
   assert.equal(exitCodeOf(ungated), 0);
   // The quiet half: with an `assert` that holds, it passed.
   assert.equal((await run(definition(() => undefined))).kind, "passed");
+});
+
+// --- the `measure.*` spelling writes the lock the object form wrote ----------
+
+/** A trigger-rate spec whose lock goes to `dir`, run by a fake driver below. */
+const lockedSpec = (plugin: string, dir: string) => ({
+  name: "measure-eq",
+  pluginDir: plugin,
+  stubSkillBodies: false,
+  prompts: ["x one"],
+  minPrompts: 1,
+  minDistance: 0,
+  fired: () => false,
+  trials: 1,
+  spacingSec: 0,
+  sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
+  lock: { mode: "update", dir },
+});
+
+/** A driver that answers every trial with a run in which nothing fired. */
+const FAKE_DRIVER = {
+  runner: () => Promise.resolve({ code: 0, stdout: "" }),
+  parse: () => ({
+    turns: 1,
+    output: "",
+    replies: { observable: true, items: [] },
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    subagents: [],
+    usage: {
+      costUsd: 0,
+      durationMs: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+    },
+  }),
+};
+
+/** The one lock file in `dir`: its name, and its body bar the build time. */
+function lockIn(dir: string): { file: string; body: object } {
+  const files = readdirSync(dir);
+  assert.equal(files.length, 1, `one lock in ${dir}`);
+  const file = files.join("");
+  const body = objectOf(JSON.parse(readFileSync(join(dir, file), "utf-8")));
+  return { file, body: { ...body, builtAt: undefined } };
+}
+
+/** What a JavaScript-style call returned, checked to be an object. */
+function objectOf(v: unknown): object {
+  assert.ok(typeof v === "object" && v !== null, "an object");
+  return v;
+}
+
+const runAs = (def: object) =>
+  runDefinition(def, {
+    label: "t.eval.mjs",
+    trials: undefined,
+    host: undefined,
+    viewOf: diskView,
+  });
+
+test("trigger rate: both spellings write the same lock and report under --update", async () => {
+  const root = mkdtempSync(join(tmpdir(), "testbud-measure-lock-"));
+  const plugin = join(root, "plugin");
+  mkdirSync(join(plugin, "skills", "s"), { recursive: true });
+  writeFileSync(
+    join(plugin, "skills", "s", "SKILL.md"),
+    "---\nname: s\ndescription: does s things\n---\nbody\n",
+  );
+  const [oldDir, newDir] = [join(root, "old"), join(root, "new")];
+  const evalDriver = FAKE_DRIVER;
+  try {
+    // Called as a JavaScript eval file calls them: no static types in the way.
+    const before = await runAs(
+      objectOf(
+        Reflect.apply(defineEval, undefined, [
+          { measureTriggerRate: lockedSpec(plugin, oldDir), evalDriver },
+        ]),
+      ),
+    );
+    const m: unknown = Reflect.apply(measure.triggerRate, measure, [
+      lockedSpec(plugin, newDir),
+      { evalDriver },
+    ]);
+    const after = await runAs(
+      objectOf(Reflect.apply(defineEval, undefined, [m])),
+    );
+    // Guards: a migrated file replays the lock its old spelling committed.
+    assert.deepEqual(lockIn(newDir), lockIn(oldDir));
+    assert.deepEqual(after, before);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

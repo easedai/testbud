@@ -53,6 +53,14 @@
 import { basename } from "node:path";
 import * as Result from "effect/Result";
 import { isEvalScript } from "./source-kinds.js";
+import {
+  hookProblem,
+  isMeasurement,
+  MEASUREMENT,
+  NOT_A_MEASUREMENT,
+  type Measurement,
+  type MeasurementHooks,
+} from "./eval-measure.js";
 
 import type {
   EvalDriver,
@@ -333,29 +341,80 @@ export function ranAsEntryRefusal(argv1: string): string {
  * nothing, spends nothing, and touches no filesystem.
  *
  * ```js
- * import { defineEval, check } from "testbud";
+ * import { defineEval, measure, check } from "testbud";
  * import { assertRates } from "testbud/eval";
  *
- * export default defineEval({
- *   runEval: {
+ * export default defineEval(
+ *   measure.outcome({
  *     env: { kind: "local", inherit: "none" },
  *     project: { dir: "." },
  *     extensions: [{ kind: "plugin", dir: pluginDir }],
  *     task: "…", checks: [check.skill("my:skill")], trials: 3,
- *   },
- *   assert: (report) => assertRates(report, { min: 0.6 }),
- * });
+ *   }),
+ *   { assert: (report) => assertRates(report, { min: 0.6 }) },
+ * );
  * ```
  *
+ * The object form, `defineEval({ runEval: spec, assert })`, declares the same
+ * eval and still works.
+ *
+ * @param def - the measurement key with its hooks (the object form), or a
+ *   measurement from {@link measure} with no hooks.
  * @throws if node was pointed straight at the eval file — see the module doc.
  *   That is the ONE thing this function does besides build a value, and it is
  *   here rather than in each file precisely so that no author can forget it.
  *
  * @public
  */
+/* eslint-disable no-redeclare -- TypeScript function overloads (the base
+   no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 export function defineEval(
-  def: AnyEvalDefinitionInput,
-): { [K in EvalKind]: EvalDefinition<K> }[EvalKind] {
+  // A measurement with no hooks shares this one-argument signature, with every
+  // object-form key `never`, so an object literal is never typed against it:
+  // an error inside one stays on its own line, and #422's lambda typing holds.
+  def:
+    | AnyEvalDefinitionInput
+    | (Measurement<EvalKind> & {
+        readonly [P in keyof AnyEvalDefinitionInput]?: never;
+      }),
+): { [K in EvalKind]: EvalDefinition<K> }[EvalKind];
+/**
+ * Declare the eval a file describes from a {@link measure} measurement and its
+ * hooks: `defineEval(measure.outcome(spec), { assert })`. Its `assert` gets the
+ * report of the measurement declared.
+ *
+ * @param def - the measurement, from {@link measure}.
+ * @param hooks - `assert` and `skipIf`.
+ * @throws TypeError on a hook it would otherwise drop.
+ *
+ * @public
+ */
+export function defineEval<K extends EvalKind>(
+  def: Measurement<K>,
+  // Required: a one-argument call meets only the signature above, so an
+  // object-form mistake is reported as one error, not as a two-overload TS2769.
+  hooks: MeasurementHooks<K>,
+): EvalDefinition<K>;
+export function defineEval(
+  def: AnyEvalDefinitionInput | Measurement<EvalKind>,
+  hooks?: MeasurementHooks<EvalKind>,
+): object {
+  if (!isMeasurement(def)) {
+    if (hooks !== undefined) throw new TypeError(NOT_A_MEASUREMENT);
+    return branded(def);
+  }
+  const problem = hookProblem(def[MEASUREMENT], hooks);
+  if (problem !== undefined) throw new TypeError(problem);
+  // Today's descriptor, built from the same fields, plus the MEASUREMENT mark.
+  return branded({ ...hooks, ...def });
+}
+/* eslint-enable no-redeclare */
+
+/**
+ * The branded value, after the entry-point refusal. Typed by the overloads of
+ * {@link defineEval}, which say what each spelling returns.
+ */
+function branded(def: object): object {
   /* v8 ignore next 3 -- the entry-point branch is exercised through a child process (eval-define.test.ts) */
   const argv1 = process.argv[1];
   if (argv1 !== undefined && ranAsEntry(argv1))

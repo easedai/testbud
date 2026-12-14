@@ -8,7 +8,7 @@
  * the thing that spends money. `// @ts-expect-error` marks must-NOT-compile
  * cases; a line that starts compiling turns the gate red.
  */
-import { defineEval, check } from "../../dist/entries/index.js";
+import { defineEval, measure, check } from "../../dist/entries/index.js";
 import { experimental_stub } from "../../dist/entries/fixtures.js";
 import {
   assertImproves,
@@ -16,13 +16,16 @@ import {
   assertRates,
   compare,
 } from "../../dist/entries/eval.js";
-import type { BaselineFile } from "../../dist/entries/eval.js";
+import type { BaselineFile, paid_runEval } from "../../dist/entries/eval.js";
 import type {
   EvalReport,
   EvalSpec,
+  SelectionMatrixSpec,
   TriggerRateReport,
+  TriggerRateSpec,
 } from "../../dist/entries/index.js";
 import type { SelectionReport } from "../../dist/entries/harness/claude-code.js";
+import type { EvalDriver } from "../../dist/eval.js";
 
 const env = {
   kind: "local",
@@ -228,3 +231,66 @@ assertRates(report, { min: 0.8, bound: "lower" });
 assertRates(report, { min: 0.8, bound: "upper" });
 declare const baselineFile: BaselineFile;
 assertNoRegression(report, { baseline: baselineFile, minDetectableDrop: 0.3 });
+
+// --- `measure.*`: the measurement is a value, the hooks its second argument ---
+declare const outcomeSpec: EvalSpec;
+declare const triggerSpec: TriggerRateSpec;
+declare const selectionSpec: SelectionMatrixSpec;
+declare const driver: EvalDriver;
+
+// An UNANNOTATED `assert` gets the report of the measurement declared (#422).
+const m1 = defineEval(measure.triggerRate(triggerSpec), {
+  assert: (r) => assertRates(r, { min: 0.6 }),
+});
+const m2 = defineEval(measure.outcome(outcomeSpec), {
+  assert: (r) => void r.totalCostUsd,
+});
+const m3 = defineEval(measure.selectionMatrix(selectionSpec), {
+  assert: (r) => void r.collisionRate,
+  skipIf: () => false,
+});
+const m4 = defineEval(measure.triggerRate(triggerSpec, { evalDriver: driver }));
+// The result is what the paid runner already accepts, either spelling.
+const fits: Parameters<typeof paid_runEval>[0][] = [m1, m2, m3, m4];
+void fits;
+
+// A misspelt report field, one per kind.
+defineEval(measure.triggerRate(triggerSpec), {
+  // @ts-expect-error `rat` is not on TriggerRateReport
+  assert: (r) => void r.rat,
+});
+defineEval(measure.outcome(outcomeSpec), {
+  // @ts-expect-error `arm` is not on EvalReport (it is `arms`)
+  assert: (r) => void r.arm,
+});
+defineEval(measure.selectionMatrix(selectionSpec), {
+  // @ts-expect-error `collisonRate` is misspelt
+  assert: (r) => void r.collisonRate,
+});
+defineEval(measure.selectionMatrix(selectionSpec), {
+  // @ts-expect-error assertRates takes no SelectionReport
+  assert: (r) => assertRates(r, { min: 0.6 }),
+});
+
+// A driver goes on the trigger-rate measurement and nowhere else.
+// @ts-expect-error measure.outcome takes one argument
+measure.outcome(outcomeSpec, { evalDriver: driver });
+// @ts-expect-error measure.selectionMatrix takes one argument
+measure.selectionMatrix(selectionSpec, { evalDriver: driver });
+// @ts-expect-error evalDriver is not a hook beside a measurement
+defineEval(measure.outcome(outcomeSpec), { evalDriver: driver });
+measure.triggerRate(triggerSpec, {
+  evalDriver: driver,
+  // @ts-expect-error `assert` is not an option of the measurement
+  assert: () => undefined,
+});
+
+// Exactly one measurement.
+// @ts-expect-error a second measurement is not hooks
+defineEval(measure.outcome(outcomeSpec), measure.triggerRate(triggerSpec));
+// @ts-expect-error a measurement key inside hooks
+defineEval(measure.outcome(outcomeSpec), { measureTriggerRate: triggerSpec });
+// @ts-expect-error the object form takes no second argument
+defineEval({ runEval: outcomeSpec }, { assert: () => undefined });
+// @ts-expect-error a plain spec is not a measurement
+defineEval(outcomeSpec, {});

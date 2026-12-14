@@ -301,9 +301,14 @@ export interface DeclaredHook {
 }
 
 // @public
-export function defineEval(def: AnyEvalDefinitionInput): {
+export function defineEval(def: AnyEvalDefinitionInput | (Measurement<EvalKind> & {
+    readonly [P in keyof AnyEvalDefinitionInput]?: never;
+})): {
     [K in EvalKind]: EvalDefinition<K>;
 }[EvalKind];
+
+// @public
+export function defineEval<K extends EvalKind>(def: Measurement<K>, hooks: MeasurementHooks<K>): EvalDefinition<K>;
 
 // @public
 export type DeliveryChannel =
@@ -836,6 +841,26 @@ export { LockMode_2 as LockMode }
 export interface MatcherOutput {
     message: () => string;
     pass: boolean;
+}
+
+// @public
+export const measure: MeasureVocabulary;
+
+// @public
+export interface Measurement<K extends EvalKind> {
+    readonly [MEASUREMENT]: K;
+}
+
+// @public
+export type MeasurementHooks<K extends EvalKind> = Pick<EvalHooks<K>, "skipIf" | "assert"> & {
+    readonly [P in EvalKind | "evalDriver"]?: never;
+};
+
+// @public
+export interface MeasureVocabulary {
+    readonly outcome: (spec: EvalSpec) => Measurement<"runEval">;
+    readonly selectionMatrix: (spec: SelectionMatrixSpec) => Measurement<"measureSelectionMatrix">;
+    readonly triggerRate: (spec: TriggerRateSpec, options?: Pick<EvalHooks<"measureTriggerRate">, "evalDriver">) => Measurement<"measureTriggerRate">;
 }
 
 // @public
