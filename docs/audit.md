@@ -25,9 +25,9 @@ testbud audit · my-repo                                D  64/100
   2 skills · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Wiring      74  ⚠ 1 skill with no usable description (can't trigger)
-  Safety      90  ⚠ 2 skills inherit every tool, so they can leak data
-  Coverage     –  ○ 0 of 3 tested · evals not measured   not graded
+  Wiring      74  ⚠ 1 skill has no description
+  Safety      90  ⚠ 2 skills can leak data
+  Coverage     –  ○ 0/3 have tests · evals not run
 
   ℹ 1 note, not graded · run with --verbose
 

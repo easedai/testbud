@@ -24,10 +24,12 @@ import {
 import { applyRules, gradedView } from "./core/apply-rules.js";
 import { defaultSeverities } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
+import { skillsHome } from "./core/layout.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { auditAlertList, scanPlugin, type AuditAlert } from "./scan.js";
 import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
+import { PRINTED_RINGS } from "./score-core.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
 /**
@@ -143,7 +145,7 @@ it("speaks plainly: no ring or Note prefix, counts by kind, zero counts left out
   for (const l of items) expect(l).not.toMatch(/\bunits?\b/);
   expect(out).toContain("2 skills can leak secrets");
   // Guards: the Safety row counting "units" rather than skills.
-  expect(out).toContain("2 of 3 skills can read data");
+  expect(out).toContain("2 of 3 skills can leak data");
   // Guards: a zero count in the inventory line.
   expect(out).not.toMatch(/\b0 (agents|commands)\b/);
 });
@@ -219,7 +221,7 @@ it("the Coverage row never invents a denominator and never reads as failing", ()
   });
   const row = out.split("\n").find((l) => l.trimStart().startsWith("Coverage"));
   // Guards: a zero denominator printed as "0 of 0 tested" over a real gap.
-  expect(row).not.toMatch(/ of 0\b/);
+  expect(row).not.toMatch(/ of 0\b|\/0\b/);
   // Guards: an advisory row drawn with a failing glyph (owner decision 3).
   expect(row).toContain("○");
   expect(row).not.toMatch(/[✗⚠]/);
@@ -262,9 +264,9 @@ it("the Coverage row keeps the placement-only caveat when no run is on record", 
     coverageEvidence: { executed: 1, colocated: 1, configured: 0 },
   };
   // Guards: coverage by file placement alone reading as plain "tested" (Codex on #1209).
-  expect(row(placed)).toMatch(/placement only/);
+  expect(row(placed)).toMatch(/have tests, not run/);
   // Guards: the caveat printed once any run exists, as the Tested ring stays quiet then.
-  expect(row(ran)).not.toMatch(/placement only/);
+  expect(row(ran)).not.toMatch(/have tests, not run/);
 });
 
 /**
@@ -303,6 +305,64 @@ sharedSuite("the Wiring all-clear claims only what it checked", (adapter) => {
       // Guards: an all-clear claiming files and scripts no check read (B1).
       expect(clear).not.toMatch(/\bevery file\b|\bfile, tool\b|\band script\b/);
       for (const noun of wiringChecked(scan)) expect(clear).toContain(noun);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+/** The ring rows of a first screen: every line that starts with a printed ring's name. */
+const ringRows = (out: string): readonly string[] =>
+  out
+    .split("\n")
+    .filter((l) => PRINTED_RINGS.some((r) => l.startsWith(`  ${r.label} `)));
+
+sharedSuite("every ring row fits the first screen", (adapter) => {
+  it("the all-clear rows and the widest Coverage row fit 64 columns", () => {
+    const { layout, dialect } = adapter;
+    const dir = mkdtempSync(join(tmpdir(), "testbud-row-width-"));
+    try {
+      writeFileSync(join(dir, layout.instructionFile), "# Rules\n");
+      // One skill with every leg closed: Tested has a surface, Safety is clean.
+      const skillDir = join(dir, skillsHome(layout) ?? "skills", "notes");
+      mkdirSync(skillDir, { recursive: true });
+      writeFileSync(
+        join(skillDir, "SKILL.md"),
+        "---\nname: notes\ndescription: Summarise the meeting notes in this folder when asked for a recap.\nallowed-tools: Read\ndisallowed-tools: WebFetch, WebSearch, Bash\n---\n\nRead the notes.\n",
+      );
+      const scan = applyRules(
+        RULES,
+        RULE_GROUPS,
+        ruleResolver(defaultSeverities(RULES)),
+        scanPlugin(diskView(dir), layout, dialect),
+      );
+      // Two-digit counts, tests found only by placement, and evals measured:
+      // the longest Coverage row there is.
+      const wide = {
+        ...scan,
+        evaluable: 99,
+        untested: 1,
+        untestedHarness: 1,
+        unevaluated: 1,
+        coverageEvidence: { executed: 0, colocated: 98, configured: 0 },
+      };
+      const report = buildAuditReport(wide, {
+        harness: layout.name,
+        testbudVersion: "0.0.0-test",
+      });
+      const out = formatFirstScreen({
+        name: "repo",
+        report,
+        scan: gradedView(wide),
+        rules: RULES,
+        alerts: [],
+        fullReport: null,
+      });
+      const rows = ringRows(out);
+      // Guards: a ring left out of the width check by a filter that matches nothing.
+      expect(rows.length).toBe(PRINTED_RINGS.length);
+      // Guards: the Wiring all-clear, the Safety all-clear or the Coverage row wrapping.
+      for (const row of rows) expect(row.length, row).toBeLessThanOrEqual(64);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

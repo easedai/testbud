@@ -10,29 +10,30 @@ import {
 } from "./score-core.js";
 
 /**
- * The kind of named reference each check resolves, or `null` for a check that
- * resolves none. Exhaustive, so a new check decides what the all-clear may
- * claim for it: the Wiring all-clear names only these, never a prose path or
- * an npm script, which no Wiring check reads.
+ * The kind of named reference each check resolves, as the plural noun the
+ * all-clear prints, or `null` for a check that resolves none. Exhaustive, so a
+ * new check decides what the all-clear may claim for it: the Wiring all-clear
+ * names only these, never a prose path or an npm script, which no Wiring check
+ * reads. Short on purpose: the row fits the first screen's 64 columns.
  */
 const REFERENCE_KIND: { readonly [K in DeductionId]: string | null } = {
   "trifecta-unit": null,
   "trifecta-session": null,
-  "missing-hook": "hook",
-  "hook-event": "hook",
+  "missing-hook": "hooks",
+  "hook-event": "hooks",
   "hook-block": null,
-  "dead-matcher": "hook",
-  import: "@-import",
-  "skill-ref": "skill reference",
+  "dead-matcher": "hooks",
+  import: "imports",
+  "skill-ref": "skill names",
   "no-description": null,
   overlap: null,
-  "dead-tool": "tool name",
-  "disallowed-typo": "tool name",
-  "allowed-tools-typo": "tool name",
+  "dead-tool": "tools",
+  "disallowed-typo": "tools",
+  "allowed-tools-typo": "tools",
   frontmatter: null,
   "frontmatter-value": null,
-  "mcp-server": "MCP server",
-  "mcp-hook": "MCP server",
+  "mcp-server": "MCP",
+  "mcp-hook": "MCP",
   fence: null,
   "plugin-layout": null,
   unclaimed: null,
@@ -51,15 +52,14 @@ export function wiringChecked(
 }
 
 /**
- * The Wiring all-clear: `every a, b and c it names resolves`, plus the skill
- * trigger only when `triggered` (a skill was read and its ring scored).
+ * The Wiring all-clear: `a, b and c all resolve`. It names the kinds of
+ * reference only; whether the skills can trigger is the ring's number, and
+ * `--verbose` prints the Triggering ring on its own line.
  */
 export function wiringResolved(
   scan: Parameters<typeof ringDeductions>[0],
-  triggered: boolean,
 ): string {
-  const resolved = `every ${andList(wiringChecked(scan))} it names resolves`;
-  return triggered ? `${resolved}, and its skills can trigger` : resolved;
+  return `${andList(wiringChecked(scan))} all resolve`;
 }
 
 /** `a, b and c`. */

@@ -740,9 +740,9 @@ testbud audit · notes                                  A  90/100
   2 skills
 ────────────────────────────────────────────────────────────────
 
-  Wiring     100  ✓ every @-import, hook, tool name and MCP server it names resolves, and its skills can trigger
-  Safety      90  ⚠ 2 skills inherit every tool, so they can leak data
-  Coverage     –  ○ 0 of 2 tested · evals not measured   not graded
+  Wiring     100  ✓ imports, hooks, tools and MCP all resolve
+  Safety      90  ⚠ 2 skills can leak data
+  Coverage     –  ○ 0/2 have tests · evals not run
 
 Fix first
   1. 2 skills inherit every tool because they have no
