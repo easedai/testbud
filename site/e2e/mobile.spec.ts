@@ -90,17 +90,25 @@ test("the full report page never bleeds past a 390px viewport", async ({
 // on a phone. A comment is prose we write, so we keep it short enough to fit.
 test("a code comment fits on one line at 390px", async ({ page }) => {
   await page.goto("/");
-  const lines = await page.evaluate(() =>
-    [...document.querySelectorAll("pre > div")]
-      .filter((line) => (line as HTMLElement).offsetParent !== null)
-      .filter((line) => (line.textContent ?? "").trim().startsWith("//"))
-      .map((line) => ({
-        text: (line.textContent ?? "").trim(),
-        rows:
-          line.getBoundingClientRect().height /
-          parseFloat(getComputedStyle(line).lineHeight),
-      })),
-  );
+  const visibleCommentLines = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("pre > div")]
+        .filter((line) => (line as HTMLElement).offsetParent !== null)
+        .filter((line) => (line.textContent ?? "").trim().startsWith("//"))
+        .map((line) => ({
+          text: (line.textContent ?? "").trim(),
+          rows:
+            line.getBoundingClientRect().height /
+            parseFloat(getComputedStyle(line).lineHeight),
+        })),
+    );
+  // A tabbed block shows one panel at a time, so open every tab and measure
+  // what each one shows; a hidden panel has no layout to measure.
+  const lines = await visibleCommentLines();
+  for (const tab of await page.getByRole("tab").all()) {
+    await tab.click();
+    lines.push(...(await visibleCommentLines()));
+  }
   // Guards: a selector that matches nothing would pass while checking nothing.
   expect(lines.length).toBeGreaterThan(0);
   // Guards: a comment line that wraps into two rows on a phone.
