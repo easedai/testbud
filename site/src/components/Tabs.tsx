@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 
 /**
  * A tiny hand-rolled tab row whose ONE selection drives whatever the caller
@@ -12,7 +13,7 @@ import { useState, type ReactNode } from "react";
  */
 export interface Tab {
   readonly label: string;
-  /** A short visible mark beside the label, e.g. "partial". */
+  /** A short badge inside the tab, after the label, e.g. "partial". */
   readonly mark?: string;
 }
 
@@ -49,9 +50,12 @@ export function Tabs({
           >
             {tab.label}
             {tab.mark ? (
-              <span className="ml-1.5 text-[11px] text-muted-foreground">
+              <Badge
+                variant="signal"
+                className="ml-2 px-1.5 py-0 align-middle text-[10px] leading-4"
+              >
                 {tab.mark}
-              </span>
+              </Badge>
             ) : null}
           </button>
         ))}
