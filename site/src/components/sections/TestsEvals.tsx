@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import { formatEvalReport, formatTriggerRateReport } from "@engine/eval-format";
 import type { EvalReport } from "testbud";
 import { CodeBlock } from "@/components/CodeBlock";
@@ -56,17 +57,33 @@ interface Pane {
 
 interface Surface {
   readonly label: string;
-  /** Why this surface is only partly covered, shown under the tabs. */
-  readonly partial?: string;
+  /**
+   * A caveat shown at the top of the tab's content. Two kinds, because they
+   * are different facts: `experimental` means the API shown may change;
+   * `limit` means a stable API that proves less than a reader might assume.
+   */
+  readonly note?: {
+    readonly kind: "experimental" | "limit";
+    readonly text: string;
+  };
   readonly test: Pane;
   readonly eval: Pane;
+  /** The surface's full checking guide: one example per tab, the rest there. */
+  readonly guide: { readonly text: string; readonly doc: string };
 }
+
+const NOTE_LABEL = {
+  experimental: "Experimental",
+  limit: "Limit",
+} as const satisfies Record<NonNullable<Surface["note"]>["kind"], string>;
 
 const SURFACES: readonly Surface[] = [
   {
     label: "CLAUDE.md",
-    partial:
-      "The test proves your CLAUDE.md reached the model, not that it is followed. Following is the eval.",
+    note: {
+      kind: "limit",
+      text: "The test proves your CLAUDE.md reached the model, not that it is followed. Following is the eval.",
+    },
     test: {
       code: claudeMdTest,
       cmd: "npx testbud test claude-md.test.ts",
@@ -76,6 +93,10 @@ const SURFACES: readonly Surface[] = [
       code: claudeMdEval,
       cmd: "npx testbud eval claude-md.eval.ts",
       output: claudeMdEvalOutput(claudeMdLock.report),
+    },
+    guide: {
+      text: "Every way to check a CLAUDE.md",
+      doc: "docs/checking/instruction-files.md",
     },
   },
   {
@@ -90,13 +111,23 @@ const SURFACES: readonly Surface[] = [
       cmd: "npx testbud eval tdd.eval.ts",
       output: skillEvalOutput(skillLock.report),
     },
+    guide: {
+      text: "Firing is one skill eval. Others score its output, its cost, prompts it steals from sibling skills, and what it tries to do",
+      doc: "docs/checking/skills.md#3-eval-real-model",
+    },
   },
   {
     label: "Subagent",
-    partial:
-      "The test checks the result contract. Enforcing its tool list in a live session is not solved yet.",
+    note: {
+      kind: "experimental",
+      text: "The result contract API may change. Enforcing the subagent's tool list in a live session is not solved yet.",
+    },
     test: { code: subagentTest, cmd: "npx testbud test subagent.test.ts" },
     eval: { code: subagentEval, cmd: "npx testbud eval subagent.eval.ts" },
+    guide: {
+      text: "Every way to check a subagent",
+      doc: "docs/checking/subagents.md",
+    },
   },
   {
     label: "Hook",
@@ -106,6 +137,7 @@ const SURFACES: readonly Surface[] = [
       output: HOOK_TEST_OUTPUT,
     },
     eval: { code: hookEval, cmd: "npx testbud eval hook.eval.ts" },
+    guide: { text: "Every way to check a hook", doc: "docs/checking/hooks.md" },
   },
 ];
 
@@ -158,22 +190,21 @@ export function TestsEvals() {
         A test checks your CLAUDE.md, skill, subagent or hook works as built. An
         eval measures whether the model follows it.
       </p>
-      <Tabs
-        id="surface"
-        tabs={SURFACES.map((s) => ({
-          label: s.label,
-          mark: s.partial ? "partial" : undefined,
-        }))}
-      >
+      <Tabs id="surface" tabs={SURFACES.map((s) => ({ label: s.label }))}>
         {(i) => {
           const s = SURFACES[i];
           if (!s) return null;
           return (
             <>
-              {s.partial ? (
+              {s.note ? (
                 <p className="-mt-2 mb-6 text-[15px] text-muted-foreground">
-                  <span className="font-medium text-foreground">Partial:</span>{" "}
-                  {s.partial}
+                  <Badge
+                    variant="signal"
+                    className="mr-2 px-1.5 py-0 align-middle text-[10px] leading-4"
+                  >
+                    {NOTE_LABEL[s.note.kind]}
+                  </Badge>
+                  {s.note.text}
                 </p>
               ) : null}
               <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
@@ -188,6 +219,14 @@ export function TestsEvals() {
                   pane={s.eval}
                 />
               </div>
+              <a
+                href={`${REPO}/${s.guide.doc}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-8 inline-block text-[15px] font-medium text-accent no-underline hover:underline"
+              >
+                {s.guide.text} ›
+              </a>
             </>
           );
         }}
@@ -196,7 +235,7 @@ export function TestsEvals() {
         href={COVERAGE}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-8 inline-block text-[15px] font-medium text-accent no-underline hover:underline"
+        className="mt-3 block text-[15px] font-medium text-accent no-underline hover:underline"
       >
         What each surface covers today ›
       </a>

@@ -133,6 +133,17 @@ compares with and without it.
 [one runner, two choices](../api/eval.md#runeval-one-runner-two-choices),
 [Evals](../evals.md)
 
+Firing is one question. These are the others an eval can answer about a
+skill, each with a runnable example:
+
+| Question                           | How                                                                                   | Runnable example                                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is its output right?               | `runEval` with and without the skill, `measure` reads the file the agent wrote        | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                                                             |
+| What does it cost?                 | `measure` returns `ctx.usage.costUsd` and `outputTokens` beside a correctness check   | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs)                                |
+| Does it steal a sibling's prompts? | `measureSelectionMatrix` with `assertNoCollision` (Claude Code only)                  | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs), [guide](../api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts) |
+| What does it try to do?            | `interceptTools` blocks a tool, and `check.tool(name, { with })` asserts the attempt  | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs), [guide](../safety.md#preventing-a-models-side-effects-intercepttools)                                  |
+| Does a real side effect land?      | Experimental: the skill runs against a throwaway service container, then you check it | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                                                            |
+
 ## On Codex
 
 What works on Codex, and why, is one table: [What works on Codex](../harnesses.md#what-works-on-codex).
