@@ -16,7 +16,6 @@ Measured 2026-12-09 on one pull request head (d3511be, #1128), one run per job:
 
 | job                               | workflow       |     wall-clock | against the goal |
 | --------------------------------- | -------------- | -------------: | ---------------- |
-| `macos-container`                 | `platform.yml` |       18.9 min | over the ceiling |
 | `macos-unit`                      | `platform.yml` |       17.5 min | over the ceiling |
 | `test`                            | `ci.yml`       |       13.5 min | over the ceiling |
 | `check`                           | `ci.yml`       |        6.5 min | over the ideal   |
@@ -24,7 +23,6 @@ Measured 2026-12-09 on one pull request head (d3511be, #1128), one run per job:
 | `e2e`, `harness`, `macos-harness` | both           | 2.4 to 2.9 min | within           |
 
 ```
-macos-container  ███████████████████  18.9
 macos-unit       █████████████████▌   17.5
 test (linux)     █████████████▌       13.5
 check            ██████▌               6.5
@@ -90,7 +88,6 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 | lever                                                                                                                                                                                                                                                                 | measured or estimated saving                                   | issue                                                |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
 | **Shard `test`** (done, [#1132](https://github.com/zernie/testbud/issues/1132)): four `test-shard` jobs and a merge job named `test`. See [Sharding the test job](#sharding-the-test-job).                                                                            | wall-clock only; billed minutes go up                          | [#439](https://github.com/zernie/testbud/issues/439) |
-| **macOS container boot.** `macos-container` starts Colima on an Intel runner: ~9.4 min of its 18.9 min before a test runs.                                                                                                                                            | up to ~9 min of the critical path                              | [#438](https://github.com/zernie/testbud/issues/438) |
 | **`npm ci` in every job** (done, [#1133](https://github.com/zernie/testbud/issues/1133)): `.github/actions/node-deps` restores `node_modules` from a cache keyed on the OS, CPU architecture, Node version and `package-lock.json`, and runs `npm ci` only on a miss. | `npm ci` took 63 s in `check`; a restore is ~141 MB compressed | [#440](https://github.com/zernie/testbud/issues/440) |
 | **`platform.yml` triggers.** It runs when a pull request is opened or marked ready, on dispatch, and nightly, not on every push. Which of its jobs run on each event decides what a push waits for.                                                                   | not measured                                                   | [#438](https://github.com/zernie/testbud/issues/438) |
 | **Fewer jobs.** Each job repeats checkout, `npm ci` and build. Merging small jobs removes the repeats.                                                                                                                                                                | one setup per merged job                                       | [#902](https://github.com/zernie/testbud/issues/902) |
