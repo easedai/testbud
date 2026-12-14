@@ -10,12 +10,12 @@
  * it through and the one trial answers. Without one, the preflight stops the run before trial 1
  * with the `claude setup-token` cure, so the assert below is never reached.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 
 const WORD = "TESTBUD-PONG";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     name: "macos-probe: a scrubbed local run logs in and reaches the model",
     env: { kind: "local", inherit: "none" },
     task: `Reply with exactly the word ${WORD} and nothing else. Do not use any tool.`,
@@ -27,16 +27,18 @@ export default defineEval({
     }),
     trials: 1,
     model: "haiku",
+  }),
+  {
+    assert: (report) => {
+      const arm = report.arms.default;
+      if (arm === undefined) throw new Error("no default arm in the report");
+      for (const key of ["replied", "answered"]) {
+        if (arm.metrics[key] !== 1)
+          throw new Error(
+            `${key} = ${String(arm.metrics[key])}: the model did not answer`,
+          );
+      }
+      console.log(`✓ the model answered ${WORD} in a scrubbed run`);
+    },
   },
-  assert: (report) => {
-    const arm = report.arms.default;
-    if (arm === undefined) throw new Error("no default arm in the report");
-    for (const key of ["replied", "answered"]) {
-      if (arm.metrics[key] !== 1)
-        throw new Error(
-          `${key} = ${String(arm.metrics[key])}: the model did not answer`,
-        );
-    }
-    console.log(`✓ the model answered ${WORD} in a scrubbed run`);
-  },
-});
+);

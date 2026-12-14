@@ -3,7 +3,7 @@
  *
  * Exercises the new eval-side checks together: does the skill FIRE
  * (`skill`), is its suggestion actually GOOD (`judged`, model-graded), and is the
- * run CHEAP (`cost`)? `runEval` scores each check across trials (rate ± se + pass^k);
+ * run CHEAP (`cost`)? `measure.outcome` scores each check across trials (rate ± se + pass^k);
  * `assertRates` gates them. This is the promptfoo-class scored path, dogfooded.
  *
  *   npx testbud eval examples/harness/dogfood/skill-quality.eval.mjs
@@ -11,7 +11,7 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import { defineEval } from "../../../dist/entries/index.js";
+import { defineEval, measure } from "../../../dist/entries/index.js";
 import { assertRates } from "../../../dist/entries/eval.js";
 import { check, judged } from "../../../dist/check.js";
 import { fileURLToPath } from "node:url";
@@ -19,8 +19,8 @@ import { fileURLToPath } from "node:url";
 // The testbud plugin root (holds .claude-plugin/) — its skills activate natively.
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
     extensions: [{ kind: "plugin", dir: pluginDir }],
     // A repo whose CLAUDE.md spec has a guidance() rule that a linter could enforce.
@@ -43,12 +43,14 @@ export default defineEval({
       ),
       check.cost({ maxUsd: 0.1 }), // the run stayed cheap
     ],
+  }),
+  {
+    assert: (report) => {
+      // Gate: every check holds at least 60% of the time.
+      assertRates(report, { min: 0.6 });
+      console.log(
+        "\n✓ strengthen: fires, suggests a real rule, and stays cheap.",
+      );
+    },
   },
-  assert: (report) => {
-    // Gate: every check holds at least 60% of the time.
-    assertRates(report, { min: 0.6 });
-    console.log(
-      "\n✓ strengthen: fires, suggests a real rule, and stays cheap.",
-    );
-  },
-});
+);

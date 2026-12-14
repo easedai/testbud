@@ -1,5 +1,5 @@
 /**
- * Worked example — verify a TOKEN-COMPRESSION claim with `runEval`.
+ * Worked example — verify a TOKEN-COMPRESSION claim with `measure.outcome`.
  *
  * Tools like "Caveman Mode" make the agent answer in a telegraphic style to cut
  * output tokens (claims ~65–75%). That's a harness change with TWO questions, and
@@ -48,7 +48,7 @@
  * +11% (762 → 842 tok/run) at +$0.002/run, correctness intact on both (Canberra) —
  * a headline "cuts tokens %" would have lied. Exactly the failure mode this catches.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 
 const CAVEMAN = `# answer-style
 
@@ -63,8 +63,8 @@ const TASK =
   "name the capital city of Australia, then write it alone on the last line " +
   "prefixed with 'ANSWER: '. Write the whole reply to REPLY.txt. Then stop.";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     name: "skill-compression: does telegraphic style cut tokens without dropping the fact?",
     env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
     arms: {
@@ -83,40 +83,42 @@ export default defineEval({
     },
     trials: 3,
     model: "haiku",
-  },
-  assert: (report) => {
-    // The three questions, answered from the arm means (`metrics` = mean per metric):
-    const verbose = report.arms.verbose.metrics;
-    const caveman = report.arms.caveman.metrics;
+  }),
+  {
+    assert: (report) => {
+      // The three questions, answered from the arm means (`metrics` = mean per metric):
+      const verbose = report.arms.verbose.metrics;
+      const caveman = report.arms.caveman.metrics;
 
-    // 1. Output side: did telegraphic style actually cut output tokens?
-    const outputSaved =
-      verbose.outputTokens > 0
-        ? ((verbose.outputTokens - caveman.outputTokens) /
-            verbose.outputTokens) *
-          100
-        : 0;
-    console.log(
-      `\ncaveman output-token delta vs verbose: ${outputSaved.toFixed(0)}% ` +
-        `(${verbose.outputTokens.toFixed(0)} → ${caveman.outputTokens.toFixed(0)} tok/run)`,
-    );
-
-    // 2. Input side: did injecting the SKILL.md raise input tokens?
-    // SkillBenchmark finding: a compression skill injects text into the system prompt
-    // every turn, so the net cost delta is (inputDelta + outputDelta). Measure both —
-    // a headline output saving is misleading if the injection cost erases it.
-    const inputDelta = caveman.inputTokens - verbose.inputTokens;
-    console.log(
-      `caveman input-token delta vs verbose: ${inputDelta >= 0 ? "+" : ""}${inputDelta.toFixed(0)} tok/run ` +
-        `(${verbose.inputTokens.toFixed(0)} → ${caveman.inputTokens.toFixed(0)})`,
-    );
-
-    // 3. The behavioural guardrail: a token saving that dropped the answer is not a win.
-    if (caveman.correct < verbose.correct) {
-      throw new Error(
-        `caveman regressed correctness: ${caveman.correct} < ${verbose.correct} ` +
-          `(verbose) — the token saving cost the answer, so it does not count`,
+      // 1. Output side: did telegraphic style actually cut output tokens?
+      const outputSaved =
+        verbose.outputTokens > 0
+          ? ((verbose.outputTokens - caveman.outputTokens) /
+              verbose.outputTokens) *
+            100
+          : 0;
+      console.log(
+        `\ncaveman output-token delta vs verbose: ${outputSaved.toFixed(0)}% ` +
+          `(${verbose.outputTokens.toFixed(0)} → ${caveman.outputTokens.toFixed(0)} tok/run)`,
       );
-    }
+
+      // 2. Input side: did injecting the SKILL.md raise input tokens?
+      // SkillBenchmark finding: a compression skill injects text into the system prompt
+      // every turn, so the net cost delta is (inputDelta + outputDelta). Measure both —
+      // a headline output saving is misleading if the injection cost erases it.
+      const inputDelta = caveman.inputTokens - verbose.inputTokens;
+      console.log(
+        `caveman input-token delta vs verbose: ${inputDelta >= 0 ? "+" : ""}${inputDelta.toFixed(0)} tok/run ` +
+          `(${verbose.inputTokens.toFixed(0)} → ${caveman.inputTokens.toFixed(0)})`,
+      );
+
+      // 3. The behavioural guardrail: a token saving that dropped the answer is not a win.
+      if (caveman.correct < verbose.correct) {
+        throw new Error(
+          `caveman regressed correctness: ${caveman.correct} < ${verbose.correct} ` +
+            `(verbose) — the token saving cost the answer, so it does not count`,
+        );
+      }
+    },
   },
-});
+);

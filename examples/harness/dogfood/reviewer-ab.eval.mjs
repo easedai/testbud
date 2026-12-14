@@ -54,15 +54,15 @@
  * `subagent(code-reviewer)` — they're nested checks — so the report keys them
  * `subagent(code-reviewer)`, `… #2`, `… #3`, in the order (1)/(2)/(3) above.)
  */
-import { defineEval } from "../../../dist/entries/index.js";
+import { defineEval, measure } from "../../../dist/entries/index.js";
 import { compare } from "../../../dist/entries/eval.js";
 import { check } from "../../../dist/check.js";
 import { fileURLToPath } from "node:url";
 
 const dir = (p) => fileURLToPath(new URL(p, import.meta.url));
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
     // A planted, unambiguous defect: `add` subtracts.
     project: {
@@ -102,30 +102,32 @@ export default defineEval({
       // (3) PAYOFF — the sub RETURNED a parseable typed block. Only `spec` can pass.
       check.subagent("code-reviewer", [check.output(/```testbud:(ok|err)/)]),
     ],
-  },
-  assert: (report) => {
-    for (const [name, r] of Object.entries(report.arms))
-      if (r.runs === 0) throw new Error(`arm "${name}": no runs executed`);
+  }),
+  {
+    assert: (report) => {
+      for (const [name, r] of Object.entries(report.arms))
+        if (r.runs === 0) throw new Error(`arm "${name}": no runs executed`);
 
-    // The significance read, prose = baseline. Each check is one 0/1 metric,
-    // keyed by its label in the order declared (`report.checks`):
-    //   check 2 = foundBug (QUALITY) — want NOT significantly worse on `spec`.
-    //   check 3 = typedOutcome (PAYOFF) — want significantly higher on `spec`.
-    const [, foundBug, typedOutcome] = Object.keys(report.checks ?? {});
-    const byCheck = compare(report, "prose", "spec");
-    const read = (key) => {
-      const c = byCheck[key];
-      return c === undefined
-        ? "n/a (an arm scored no trial)"
-        : `${c.verdict.kind}, gap ${c.gap.toFixed(2)}`;
-    };
-    console.log(`\nquality  (foundBug, spec vs prose):    ${read(foundBug)}`);
-    console.log(
-      `payoff   (typedOutcome, spec vs prose): ${read(typedOutcome)}`,
-    );
-    console.log(
-      "\nVerdict: the spec HELPED iff quality is not `worse` (`no-signal` or `better`) " +
-        "AND payoff is `better` (raise --trials while it reads `no-signal`).",
-    );
+      // The significance read, prose = baseline. Each check is one 0/1 metric,
+      // keyed by its label in the order declared (`report.checks`):
+      //   check 2 = foundBug (QUALITY) — want NOT significantly worse on `spec`.
+      //   check 3 = typedOutcome (PAYOFF) — want significantly higher on `spec`.
+      const [, foundBug, typedOutcome] = Object.keys(report.checks ?? {});
+      const byCheck = compare(report, "prose", "spec");
+      const read = (key) => {
+        const c = byCheck[key];
+        return c === undefined
+          ? "n/a (an arm scored no trial)"
+          : `${c.verdict.kind}, gap ${c.gap.toFixed(2)}`;
+      };
+      console.log(`\nquality  (foundBug, spec vs prose):    ${read(foundBug)}`);
+      console.log(
+        `payoff   (typedOutcome, spec vs prose): ${read(typedOutcome)}`,
+      );
+      console.log(
+        "\nVerdict: the spec HELPED iff quality is not `worse` (`no-signal` or `better`) " +
+          "AND payoff is `better` (raise --trials while it reads `no-signal`).",
+      );
+    },
   },
-});
+);

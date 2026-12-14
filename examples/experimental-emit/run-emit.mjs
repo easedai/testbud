@@ -42,7 +42,7 @@ import {
 } from "../../dist/experimental-emit.js";
 // A real model is spawned only inside a testbud runner (testbud#586): the run
 // goes through the programmatic door, which prints the report itself.
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 import { paid_runEval } from "../../dist/entries/eval.js";
 
 const skillDir = resolve(process.argv[2] ?? "");
@@ -208,8 +208,8 @@ let seq = 0;
 let emitSeq = 0;
 
 const outcome = await paid_runEval(
-  defineEval({
-    runEval: {
+  defineEval(
+    measure.outcome({
       name: `emit from an UNFORKED skill (${skillName})`,
       env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
       arms: { emit: { project: { files: FIXTURE } } },
@@ -280,8 +280,8 @@ const outcome = await paid_runEval(
       // because on a PAID script a silent re-run is the expensive failure and a real
       // rate limit is a visible one.
       rateLimitRetries: 0,
-    },
-  }),
+    }),
+  ),
 );
 if (!("report" in outcome) || outcome.report === undefined) process.exit();
 const report = outcome.report;

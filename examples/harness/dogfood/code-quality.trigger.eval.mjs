@@ -14,7 +14,7 @@
  * "public-API hygiene", `ship-a-feature` via "a new export / public function").
  * None of those prompts appear in EITHER bank below — a per-skill precision arm
  * would only paper the overlap over. That question belongs to
- * a `measureSelectionMatrix` eval + `assertNoCollision` over the whole `.claude/skills/`.
+ * a `measure.selectionMatrix` eval + `assertNoCollision` over the whole `.claude/skills/`.
  *
  *   npx testbud eval examples/harness/dogfood/code-quality.trigger.eval.mjs
  *
@@ -22,7 +22,7 @@
  * Write-don't-run in a keyless env; runs where a key is. The thresholds are the
  * template's defaults, not calibrated by a run.
  */
-import { defineEval } from "../../../dist/entries/index.js";
+import { defineEval, measure } from "../../../dist/entries/index.js";
 import { check } from "../../../dist/check.js";
 import { assertRates } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
@@ -32,8 +32,8 @@ const skillsDir = fileURLToPath(
 );
 const skill = "testbud-loose-skills:code-quality";
 
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     skillsDir,
     stubSkillBodies: true, // trigger = frontmatter only; stop at selection
     // SHOULD fire — a refactor / clean-up / design pass over existing code (>= 10):
@@ -66,9 +66,11 @@ export default defineEval({
     ],
     fired: check.skill(skill),
     trials: 1,
+  }),
+  {
+    assert: (report) => {
+      assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
+      console.log(`\n✓ ${skill}: recall + precision within bounds.`);
+    },
   },
-  assert: (report) => {
-    assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
-});
+);

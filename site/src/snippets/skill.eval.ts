@@ -1,4 +1,4 @@
-import { check, defineEval } from "testbud";
+import { check, defineEval, measure } from "testbud";
 
 // Abridged from the file the result
 // below was measured with:
@@ -7,8 +7,8 @@ import { check, defineEval } from "testbud";
 
 // Asked for test-first work, does
 // the model pick the TDD skill?
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     pluginDir: "./plugins/superpowers",
     // Skill bodies become stubs: this
     // scores the CHOICE, not the work.
@@ -23,5 +23,5 @@ export default defineEval({
     fired: check.skill("superpowers:test-driven-development"),
     // The report lists each missed prompt.
     trials: 3,
-  },
-});
+  }),
+);

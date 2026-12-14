@@ -21,7 +21,7 @@ import {
 } from "../../dist/entries/fixtures.js";
 // A real model is spawned only inside a testbud runner (testbud#586): the run
 // goes through the programmatic door, which prints the report itself.
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 import { paid_runEval } from "../../dist/entries/eval.js";
 
 if (!experimental_dockerRuntime.available()) {
@@ -48,10 +48,10 @@ const svc = await experimental_startServices(
 // Tear the containers down even when the run throws.
 let report;
 try {
-  // runEval — takes a measure(ctx) callback and an ephemeral `env`
+  // measure.outcome — takes a measure(ctx) callback and an ephemeral `env`
   const outcome = await paid_runEval(
-    defineEval({
-      runEval: {
+    defineEval(
+      measure.outcome({
         name: "migrator: applies the migration to a real Postgres",
         // The task carries the FULL connection string incl. the password — with
         // an ephemeral env there is no ambient PGPASSWORD, so the agent needs it here.
@@ -88,8 +88,8 @@ try {
         // make later trials pass for free. See docs § Experimental.
         trials: 1,
         model: "sonnet",
-      },
-    }),
+      }),
+    ),
   );
   report = "report" in outcome ? outcome.report : undefined;
 } finally {

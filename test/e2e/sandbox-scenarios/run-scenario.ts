@@ -598,16 +598,16 @@ const RUNNERS: Readonly<Record<ScenarioId, Runner>> = {
 };
 
 /** A local/none eval: its preflight must refuse before any trial when no host is reachable. */
-const PREFLIGHT_EVAL = `import { defineEval } from "testbud";
-export default defineEval({
-  runEval: {
+const PREFLIGHT_EVAL = `import { defineEval, measure } from "testbud";
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     task: "Reply DONE.",
     measure: () => ({ done: 1 }),
     trials: 1,
     model: "haiku",
-  },
-});
+  }),
+);
 `;
 
 /** Plan row 5: the exact cure on a stock distro image, then a confined run after it. */

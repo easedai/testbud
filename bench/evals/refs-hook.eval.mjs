@@ -1,5 +1,5 @@
 /**
- * Worked example: the refs-hook A/B as a `runEval` (the library form of
+ * Worked example: the refs-hook A/B as a `measure.outcome` (the library form of
  * bench/run-refs.sh).
  *
  * Question: does forcing the agent to mark its code references actually make
@@ -14,7 +14,7 @@
  * Needs the `claude` CLI + model auth, and a built dist/ (`npm run build`).
  */
 import { resolve } from "node:path";
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 
 const CLI = resolve("dist/cli.js");
 
@@ -32,8 +32,8 @@ const shop = {
     "export function cartTotalCents(cart) { return cart.items.length; }\n",
 };
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     name: "refs-hook: forcing marks → verifiable references?",
     env: { kind: "local", inherit: "none" },
     arms: {
@@ -70,5 +70,5 @@ export default defineEval({
     },
     trials: 3,
     model: "haiku",
-  },
-});
+  }),
+);

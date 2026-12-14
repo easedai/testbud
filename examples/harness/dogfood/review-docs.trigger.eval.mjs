@@ -14,7 +14,7 @@
  *
  * Boundary NOT asserted here: marketing copy on `site/` is a front door too, but
  * `landing-site` claims "reviewing … marketing copy" for site/. No site-copy
- * review prompt appears in either bank; that is a `measureSelectionMatrix`
+ * review prompt appears in either bank; that is a `measure.selectionMatrix`
  * question over the whole `.claude/skills/`.
  *
  *   npx testbud eval examples/harness/dogfood/review-docs.trigger.eval.mjs
@@ -23,7 +23,7 @@
  * Write-don't-run in a keyless env; runs where a key is. The thresholds are the
  * template's defaults, not calibrated by a run.
  */
-import { defineEval } from "../../../dist/entries/index.js";
+import { defineEval, measure } from "../../../dist/entries/index.js";
 import { check } from "../../../dist/check.js";
 import { assertRates } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
@@ -33,8 +33,8 @@ const skillsDir = fileURLToPath(
 );
 const skill = "testbud-loose-skills:review-docs";
 
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     skillsDir,
     stubSkillBodies: true, // trigger = frontmatter only; stop at selection
     // SHOULD fire — review / critique / grade a front-door doc as real readers (>= 10):
@@ -67,9 +67,11 @@ export default defineEval({
     ],
     fired: check.skill(skill),
     trials: 1,
+  }),
+  {
+    assert: (report) => {
+      assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
+      console.log(`\n✓ ${skill}: recall + precision within bounds.`);
+    },
   },
-  assert: (report) => {
-    assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
-});
+);

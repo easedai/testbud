@@ -1,5 +1,5 @@
 /**
- * Dogfood — the CHEAP firing-only path: `runEval` + `checks` + `stubSkillBodies`.
+ * Dogfood — the CHEAP firing-only path: `measure.outcome` + `checks` + `stubSkillBodies`.
  *
  * The sibling `skill-quality.eval.mjs` keeps each skill BODY because it grades
  * the suggestion (`judged`) — quality needs the body to run. This eval asks the
@@ -19,7 +19,7 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import { defineEval } from "../../../dist/entries/index.js";
+import { defineEval, measure } from "../../../dist/entries/index.js";
 import { assertRates } from "../../../dist/entries/eval.js";
 import { check } from "../../../dist/check.js";
 import { fileURLToPath } from "node:url";
@@ -27,8 +27,8 @@ import { fileURLToPath } from "node:url";
 // The testbud plugin root (holds .claude-plugin/) — its skills activate natively.
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
     extensions: [{ kind: "plugin", dir: pluginDir }],
     stubSkillBodies: true, // measure SELECTION only — bodies stubbed, ~18x cheaper
@@ -39,12 +39,14 @@ export default defineEval({
       check.skill("testbud:strengthen"), // the right skill fired
       check.latency({ maxMs: 180000 }), // a stubbed firing run is fast — no procedure runs
     ],
+  }),
+  {
+    assert: (report) => {
+      // Gate: the skill fires reliably (and the stubbed run stays fast).
+      assertRates(report, { min: 0.8 });
+      console.log(
+        "\n✓ strengthen fires reliably — measured cheaply with bodies stubbed.",
+      );
+    },
   },
-  assert: (report) => {
-    // Gate: the skill fires reliably (and the stubbed run stays fast).
-    assertRates(report, { min: 0.8 });
-    console.log(
-      "\n✓ strengthen fires reliably — measured cheaply with bodies stubbed.",
-    );
-  },
-});
+);

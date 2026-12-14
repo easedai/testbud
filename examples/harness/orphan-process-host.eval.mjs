@@ -16,11 +16,11 @@
  * Real model → real cost. Needs the `claude` CLI + model auth and a built
  * dist/; no Docker. External users import `defineEval` from `"testbud"`.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 import { measureOrphan, ORPHAN_TASK } from "./orphan-process-task.mjs";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     // Named, so `testbud eval --update` writes a committed lock.
     name: "orphan-process-host",
     env: { kind: "local", inherit: "none" }, // the container twin's HOME, on your machine
@@ -28,5 +28,5 @@ export default defineEval({
     measure: measureOrphan,
     trials: 3,
     model: "haiku",
-  },
-});
+  }),
+);

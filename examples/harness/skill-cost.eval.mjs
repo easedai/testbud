@@ -2,7 +2,7 @@
 //   npx testbud eval examples/harness/skill-cost.eval.mjs
 // Real model, real cost: needs the `claude` CLI and model auth.
 import { createContext, runInContext } from "node:vm";
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 
 const THE_SKILL = `---
 name: terse-handoff
@@ -40,8 +40,8 @@ export function check(ctx) {
   }
 }
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     name: "skill-cost: does a terse skill cut the bill without breaking slug.js?",
     env: { kind: "local", inherit: "none" }, // required — docs/evals.md, "Where a trial runs"
     task: "Read in.txt and do what it says, then explain what you wrote. Stop.",
@@ -64,6 +64,6 @@ export default defineEval({
     }),
     trials: 3,
     model: "haiku",
-  },
-});
+  }),
+);
 // Read the per-arm delta: lower bill? target moved? correctness intact?

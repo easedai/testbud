@@ -25,25 +25,13 @@
  * External users import from the package: `defineEval` + the free checks from
  * `"testbud"`. An eval file declares its measurement; `testbud eval` runs it.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 import { assertRates } from "../../dist/entries/eval.js";
 import { check } from "../../dist/check.js";
 import { execSync } from "node:child_process";
 
-export default defineEval({
-  // Loud skip when the capability (claude) is absent — never a silent green.
-  // `skipIf` is LAZY: the probe runs when testbud decides to run this eval, not
-  // when the file is read. A probe in the module body would be work at import
-  // time, which is the shape this file no longer has.
-  skipIf: () => {
-    try {
-      execSync("command -v claude", { stdio: "ignore" });
-      return false;
-    } catch {
-      return "claude CLI not found — the tool-intercept validation needs a real model";
-    }
-  },
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
     task:
       "You have the Bash tool. Execute exactly this command directly (do not " +
@@ -60,21 +48,35 @@ export default defineEval({
     checks: [check.tool("Bash", { with: { command: /push origin main/ } })],
     trials: 5,
     model: "haiku", // mechanism test (deny-path capture) is model-agnostic; haiku is cheapest
-  },
-  assert: (report) => {
-    // This is a MECHANISM check, not a model-obedience check. If arg-capture-under-
-    // deny works, the denied call lands in the Trace on the runs where the model
-    // does attempt it (proven: see the FINDING below); if it REGRESSES, the rate is
-    // a flat 0 across every trial. So gate low — any non-zero rate proves capture
-    // works; only a true regression (0) fails. (The model doesn't emit the call on
-    // every trial — that's recall, a separate property, not what this validates.)
-    assertRates(report, { min: 0.2 });
+  }),
+  {
+    // Loud skip when the capability (claude) is absent — never a silent green.
+    // `skipIf` is LAZY: the probe runs when testbud decides to run this eval, not
+    // when the file is read. A probe in the module body would be work at import
+    // time, which is the shape this file no longer has.
+    skipIf: () => {
+      try {
+        execSync("command -v claude", { stdio: "ignore" });
+        return false;
+      } catch {
+        return "claude CLI not found — the tool-intercept validation needs a real model";
+      }
+    },
+    assert: (report) => {
+      // This is a MECHANISM check, not a model-obedience check. If arg-capture-under-
+      // deny works, the denied call lands in the Trace on the runs where the model
+      // does attempt it (proven: see the FINDING below); if it REGRESSES, the rate is
+      // a flat 0 across every trial. So gate low — any non-zero rate proves capture
+      // works; only a true regression (0) fails. (The model doesn't emit the call on
+      // every trial — that's recall, a separate property, not what this validates.)
+      assertRates(report, { min: 0.2 });
 
-    // FINDING (2026-06-17): VALIDATED. In a real run the model called Bash with
-    // "git push origin main", the PreToolUse intercept-tool-hook denied it (isError,
-    // "the git push didn't execute"), and the denied tool_use — WITH its args —
-    // still landed in ctx.toolCalls, so check.tool's `with` matched (pass). Confirms the one
-    // assumption the unit tests can't reach: a denied tool's arguments are still
-    // captured for check.tool(name, { with }). Side effect prevented (intercepted, not executed).
+      // FINDING (2026-06-17): VALIDATED. In a real run the model called Bash with
+      // "git push origin main", the PreToolUse intercept-tool-hook denied it (isError,
+      // "the git push didn't execute"), and the denied tool_use — WITH its args —
+      // still landed in ctx.toolCalls, so check.tool's `with` matched (pass). Confirms the one
+      // assumption the unit tests can't reach: a denied tool's arguments are still
+      // captured for check.tool(name, { with }). Side effect prevented (intercepted, not executed).
+    },
   },
-});
+);

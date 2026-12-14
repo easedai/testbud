@@ -1,12 +1,12 @@
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 
 // Is my CLAUDE.md rule followed? The
 // rule is invented, so no model could
 // guess it unasked.
 const RULE = "Start every commit subject with [APP-417].";
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     name: "claude-md-followed",
     env: { kind: "local", inherit: "none" },
     // One task, with and without it.
@@ -22,5 +22,5 @@ export default defineEval({
     }),
     model: "haiku",
     trials: 10,
-  },
-});
+  }),
+);

@@ -23,15 +23,15 @@
  *
  *   npx testbud eval examples/harness/from-promptfoo.eval.mjs
  */
-import { defineEval, check } from "../../dist/entries/index.js";
+import { defineEval, measure, check } from "../../dist/entries/index.js";
 import { assertRates } from "../../dist/entries/eval.js";
 import { judged } from "../../dist/check.js";
 
 // The testbud counterpart of a promptfooconfig.yaml: this file DESCRIBES the
 // eval and `testbud eval` runs it. Like the YAML — and unlike a script that
 // calls the runner at the top — reading this file cannot spend anything.
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
     name: "summary: one accurate sentence, mentions the invoice, cheap",
     project: {
@@ -51,8 +51,10 @@ export default defineEval({
       judged("A single, accurate one-sentence summary", { min: 0.7 }), // promptfoo: llm-rubric
       check.cost({ maxUsd: 0.01 }), // promptfoo: cost threshold
     ],
+  }),
+  {
+    // promptfoo passes/fails a run; testbud reports a RATE ± se across trials.
+    // assertRates gates each check's pass-rate (the scored equivalent of `assert`).
+    assert: (report) => assertRates(report, { min: 0.8 }),
   },
-  // promptfoo passes/fails a run; testbud reports a RATE ± se across trials.
-  // assertRates gates each check's pass-rate (the scored equivalent of `assert`).
-  assert: (report) => assertRates(report, { min: 0.8 }),
-});
+);

@@ -5,7 +5,7 @@
  * activation rate is the second, cleaner half of the debunk: install it, code
  * normally, and it stays dormant → 0% savings before any compression argument.
  *
- * Uses testbud's own measureTriggerRate (real model, on the subscription). The
+ * Uses testbud's own measure.triggerRate (real model, on the subscription). The
  * `fired` predicate matches any Skill tool call naming caveman (robust to the
  * plugin:skill id). Neutral prompts = real coding asks; the trigger-phrase set is
  * a control showing the skill CAN fire when actually invoked.
@@ -16,7 +16,7 @@
 // A real model is spawned only inside a testbud runner (testbud#586), so this
 // script runs its measurement through the programmatic door, which also prints
 // the report and sets the exit code on a failure.
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 import { paid_runEval } from "../../dist/entries/eval.js";
 
 const here = new URL("./skills/caveman-plugin", import.meta.url);
@@ -50,14 +50,14 @@ const fired = (t) =>
 
 console.log(`\n=== caveman trigger-rate — ${label} ===`);
 await paid_runEval(
-  defineEval({
-    measureTriggerRate: {
+  defineEval(
+    measure.triggerRate({
       name: `caveman-trigger-${process.env.TRIGGER ? "control" : "neutral"}`,
       pluginDir,
       prompts,
       fired,
       trials: Number(process.env.TESTBUD_TRIALS || 3),
       model: process.env.TESTBUD_MODEL || "sonnet",
-    },
-  }),
+    }),
+  ),
 );

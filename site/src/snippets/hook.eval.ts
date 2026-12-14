@@ -1,4 +1,4 @@
-import { defineEval } from "testbud";
+import { defineEval, measure } from "testbud";
 
 // After each write, my hook reminds
 // the agent to add a test. Does that
@@ -14,8 +14,8 @@ const nudge = {
   ],
 };
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     env: { kind: "local", inherit: "none" },
     arms: {
       off: { project: { files: {} } },
@@ -28,5 +28,5 @@ export default defineEval({
     task: "Add a slugify(s) function in src/slug.ts. Then stop.",
     measure: (ctx) => ({ tested: ctx.file("src/slug.test.ts") !== undefined }),
     trials: 10,
-  },
-});
+  }),
+);

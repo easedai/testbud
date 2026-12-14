@@ -14,7 +14,7 @@
  * Known neighbour it competes with, NOT asserted here: `landing-site` (see that
  * eval's header). Site prompts DO appear in this recall bank — the description
  * names `site/` explicitly — but no rendering prompt is asserted quiet for
- * `landing-site`; the overlap is a `measureSelectionMatrix` question.
+ * `landing-site`; the overlap is a `measure.selectionMatrix` question.
  *
  *   npx testbud eval examples/harness/dogfood/screenshot.trigger.eval.mjs
  *
@@ -22,7 +22,7 @@
  * Write-don't-run in a keyless env; runs where a key is. The thresholds are the
  * template's defaults, not calibrated by a run.
  */
-import { defineEval } from "../../../dist/entries/index.js";
+import { defineEval, measure } from "../../../dist/entries/index.js";
 import { check } from "../../../dist/check.js";
 import { assertRates } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
@@ -32,8 +32,8 @@ const skillsDir = fileURLToPath(
 );
 const skill = "testbud-loose-skills:screenshot";
 
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     skillsDir,
     stubSkillBodies: true, // trigger = frontmatter only; stop at selection
     // SHOULD fire — render/capture a local page and look at it (>= 10):
@@ -66,9 +66,11 @@ export default defineEval({
     ],
     fired: check.skill(skill),
     trials: 1,
+  }),
+  {
+    assert: (report) => {
+      assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
+      console.log(`\n✓ ${skill}: recall + precision within bounds.`);
+    },
   },
-  assert: (report) => {
-    assertRates(report, { min: 0.7, maxFalsePositive: 0.2 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
-});
+);

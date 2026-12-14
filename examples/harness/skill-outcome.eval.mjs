@@ -1,5 +1,5 @@
 /**
- * Canonical example — a skill-outcome *eval* (`runEval`).
+ * Canonical example — a skill-outcome *eval* (`measure.outcome`).
  *
  * The eval tier is the empirical half of harness testing: it drives the *real*
  * model N trials per arm and measures whether a harness change actually moves
@@ -26,7 +26,7 @@
  * `extensions: [{ kind: "plugin", dir: "/path/to/a/whole/plugin" }]` instead — that
  * installs it natively via `claude --plugin-dir`. See `src/harness-test.test.ts` and the coverage matrix.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 
 const SKILL = `# commit-message
 
@@ -37,8 +37,8 @@ Conventional Commits type and colon: \`feat:\`, \`fix:\`, \`chore:\`, \`docs:\`,
 
 const BASE = { "package.json": JSON.stringify({ name: "app", private: true }) };
 
-export default defineEval({
-  runEval: {
+export default defineEval(
+  measure.outcome({
     name: "skill-outcome: does the commit-message skill change the output?",
     env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
     arms: {
@@ -55,5 +55,5 @@ export default defineEval({
     },
     trials: 3,
     model: "haiku",
-  },
-});
+  }),
+);

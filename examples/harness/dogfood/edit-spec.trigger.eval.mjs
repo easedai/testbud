@@ -13,7 +13,7 @@
  * Real model → real cost. Needs the `claude` CLI + model auth + a built dist/.
  * Write-don't-run in a keyless env; this is the artifact that runs where a key is.
  */
-import { defineEval } from "../../../dist/entries/index.js";
+import { defineEval, measure } from "../../../dist/entries/index.js";
 import { check } from "../../../dist/check.js";
 import { assertRates } from "../../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
@@ -21,8 +21,8 @@ import { fileURLToPath } from "node:url";
 const pluginDir = fileURLToPath(new URL("../../../", import.meta.url));
 const skill = "testbud:edit-spec";
 
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     pluginDir,
     stubSkillBodies: true, // trigger = frontmatter only; stub the body to stop at selection
     // SHOULD fire — requests to change the compiled instruction file via its spec
@@ -54,10 +54,12 @@ export default defineEval({
     ],
     fired: check.skill(skill),
     trials: 1,
+  }),
+  {
+    assert: (report) => {
+      // Auto (model-invocable) skill: >= 80% recall, low false-positive rate.
+      assertRates(report, { min: 0.8, maxFalsePositive: 0.3 });
+      console.log(`\n✓ ${skill}: recall + precision within bounds.`);
+    },
   },
-  assert: (report) => {
-    // Auto (model-invocable) skill: >= 80% recall, low false-positive rate.
-    assertRates(report, { min: 0.8, maxFalsePositive: 0.3 });
-    console.log(`\n✓ ${skill}: recall + precision within bounds.`);
-  },
-});
+);

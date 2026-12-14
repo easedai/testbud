@@ -1,5 +1,5 @@
 /**
- * Canonical example — a skill *selection-collision* eval (`defineEval({ measureSelectionMatrix })`).
+ * Canonical example — a skill *selection-collision* eval (`defineEval(measure.selectionMatrix(…))`).
  *
  * Per-skill trigger-rate asks each skill in ISOLATION. It can't see the failure
  * that actually breaks a MULTI-skill plugin: one skill hijacking a SIBLING's
@@ -15,7 +15,7 @@
  * auto-derived from each skill's description here (zero setup); pass your own for
  * a curated benchmark. Real model → real cost; needs `claude` + auth + a built dist/.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 import { assertNoCollision } from "../../dist/entries/harness/claude-code.js";
 import { fileURLToPath } from "node:url";
 
@@ -24,18 +24,22 @@ const pluginDir = fileURLToPath(
   new URL("../../test/dogfood/superpowers@6fd4507", import.meta.url),
 );
 
-export default defineEval({
-  measureSelectionMatrix: {
+export default defineEval(
+  measure.selectionMatrix({
     // The old runner took its directory positionally; a
     // description has no argument positions, so the directory is a field.
     pluginDir,
     // no `prompts` → auto-derived from each skill's description (zero setup)
     trials: 1,
+  }),
+  {
+    assert: (report) => {
+      // Gate: no skill may hijack a sibling's prompt more than 20% of the time.
+      // (Loosen maxOffDiagonal, or set maxPluginCollision, to taste.)
+      assertNoCollision(report, { maxOffDiagonal: 0.2 });
+      console.log(
+        `\n✓ no collisions above threshold across ${report.n} run(s).`,
+      );
+    },
   },
-  assert: (report) => {
-    // Gate: no skill may hijack a sibling's prompt more than 20% of the time.
-    // (Loosen maxOffDiagonal, or set maxPluginCollision, to taste.)
-    assertNoCollision(report, { maxOffDiagonal: 0.2 });
-    console.log(`\n✓ no collisions above threshold across ${report.n} run(s).`);
-  },
-});
+);

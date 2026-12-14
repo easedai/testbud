@@ -1,5 +1,5 @@
 /**
- * oh-my-claudecode walkthrough — Tier 3: eval (`measureTriggerRate`).
+ * oh-my-claudecode walkthrough — Tier 3: eval (`measure.triggerRate`).
  *
  * The deterministic tier (Tier 2) proves a skill *resolves* when invoked. But
  * whether the REAL model *chooses* a skill from its description — across varied
@@ -19,7 +19,7 @@
  */
 import { fileURLToPath } from "node:url";
 
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval, measure } from "../../dist/entries/index.js";
 import { check } from "../../dist/check.js";
 
 const pluginDir = fileURLToPath(
@@ -27,8 +27,8 @@ const pluginDir = fileURLToPath(
 );
 const skill = "oh-my-claudecode:verify";
 
-export default defineEval({
-  measureTriggerRate: {
+export default defineEval(
+  measure.triggerRate({
     pluginDir,
     // A short walkthrough set — lower the diversity gate's default minimum (10)
     // for the example. Real evals should use >= 10 varied prompts.
@@ -41,10 +41,12 @@ export default defineEval({
     // Reuse a bare predicate: did the real model activate the skill (no error)?
     fired: check.skill(skill),
     trials: 1,
+  }),
+  {
+    assert: (report) => {
+      // A trigger-rate eval is a measurement; gate it in CI (where auth exists) with
+      // assertRates(report, { min: 0.6 }) from testbud/eval.
+      console.log(`\n✓ measured ${report.n} run(s).`);
+    },
   },
-  assert: (report) => {
-    // A trigger-rate eval is a measurement; gate it in CI (where auth exists) with
-    // assertRates(report, { min: 0.6 }) from testbud/eval.
-    console.log(`\n✓ measured ${report.n} run(s).`);
-  },
-});
+);
