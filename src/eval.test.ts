@@ -401,7 +401,18 @@ test("formatTriggerRateReport shortens a long prompt to one line, at a word when
   assert.ok((shown[1]?.length ?? 0) <= 60);
   // Guards: a prompt with no space is still cut, and still marked.
   assert.ok(shown[2]?.endsWith("…"), shown[2]);
-  assert.ok((shown[2]?.length ?? 0) <= 60);
+  assert.ok((shown[2]?.length ?? 0) <= 60); // Guards: an irrelevant prompt is listed under false-positive, shortened the same way.
+  const withFp = formatTriggerRateReport({
+    rate: 1,
+    n: 2,
+    perPrompt: [],
+    falsePositiveRate: 0.5,
+    perIrrelevant: [stat(worded)],
+    competitors: 0,
+    usage: zeroUsage,
+  });
+  const irrelevant = withFp.split("\n").find((l) => l.includes("[irrelevant]"));
+  assert.ok(irrelevant?.endsWith("…"), irrelevant);
 });
 
 test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trace)", async () => {
@@ -3452,7 +3463,15 @@ test("formatEvalReport never shows a run that reported no cost as $0", () => {
   // a killed run with no ceiling to charge against: still not "$0"
   const unknown = head({ ...base, totalCostUsd: 0, unknownCostRuns: 1 });
   assert.ok(!unknown.includes("$"));
-  assert.notEqual(unknown, head({ ...base, totalCostUsd: 0 }));
+  assert.notEqual(unknown, head({ ...base, totalCostUsd: 0 })); // Guards: a partly reported run shows what was reported beside what was charged.
+  const partly = head({
+    ...base,
+    totalCostUsd: 0.2,
+    chargedUsd: 0.7,
+    unknownCostRuns: 1,
+  });
+  assert.ok(partly.includes("$0.2000"));
+  assert.ok(partly.includes("$0.7000"));
 });
 
 test("assertRates gates a trigger-rate report on the minimum rate", () => {

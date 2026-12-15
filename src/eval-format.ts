@@ -12,7 +12,11 @@ import type {
   MetricStat,
   TriggerRateReport,
 } from "./core/eval-report.js";
-import { describeVerdict } from "./core/evidence.js";
+import {
+  describeVerdict,
+  verdictLabel,
+  type Verdict,
+} from "./core/evidence.js";
 import { experimental_verdict } from "./stats.js";
 import { contextSummaryLines } from "./core/context-evidence.js";
 import { inheritLine, skillZeroNote } from "./eval-check-report.js";
@@ -53,18 +57,18 @@ function formatUsage(u: ArmUsage): string {
   return `  ($${u.totalCostUsd.toFixed(4)} · ${(u.meanDurationMs / 1000).toFixed(1)}s/run · ${tok} tok)`;
 }
 
-/** One `verdict` line per arm × metric against `baseline`; none without one. */
 /** The verdict's leading label in its tone: BETTER good, WORSE bad, the rest a warning. */
-function paintVerdict(line: string, paint: Paint): string {
-  const label = /^(BETTER|WORSE|NO SIGNAL|UNMEASURED)/.exec(line)?.[0];
-  if (label === undefined) return line;
-  return `${paint(VERDICT_TONE.get(label) ?? "warn", label)}${line.slice(label.length)}`;
+function paintVerdict(v: Verdict, paint: Paint): string {
+  const label = verdictLabel(v);
+  return `${paint(VERDICT_TONE[v.kind], label)}${describeVerdict(v).slice(label.length)}`;
 }
 
-const VERDICT_TONE: ReadonlyMap<string, Tone> = new Map<string, Tone>([
-  ["BETTER", "good"],
-  ["WORSE", "bad"],
-]);
+const VERDICT_TONE: Readonly<Record<Verdict["kind"], Tone>> = {
+  better: "good",
+  worse: "bad",
+  "no-signal": "warn",
+  unmeasured: "warn",
+};
 
 /** A context line's leading mark in its tone: ✓ good, ✗ bad, ⚠ a warning. */
 function paintMark(line: string, paint: Paint): string {
@@ -80,6 +84,7 @@ const MARK_TONE: ReadonlyMap<string, Tone> = new Map<string, Tone>([
   ["⚠", "warn"],
 ]);
 
+/** One `verdict` line per arm × metric against `baseline`; none without one. */
 function verdictLines(
   report: EvalReport,
   baseline: string | undefined,
@@ -92,7 +97,7 @@ function verdictLines(
     .flatMap(([arm, r]) =>
       Object.keys(r.stats).map(
         (metric) =>
-          `  verdict    ${arm} vs ${baseline} on ${metric}: ${paintVerdict(describeVerdict(experimental_verdict(report, baseline, arm, metric)), paint)}`,
+          `  verdict    ${arm} vs ${baseline} on ${metric}: ${paintVerdict(experimental_verdict(report, baseline, arm, metric), paint)}`,
       ),
     );
 }

@@ -167,13 +167,18 @@ const LABEL = {
   "no-signal": "NO SIGNAL",
 } as const;
 
+/** The verdict's leading word, as `describeVerdict` prints it. */
+export function verdictLabel(v: Verdict): string {
+  return v.kind === "unmeasured" ? "UNMEASURED" : LABEL[v.kind];
+}
+
 /** One line a person reads: the verdict and the numbers it rests on. */
 export function describeVerdict(v: Verdict): string {
-  if (v.kind === "unmeasured") return `UNMEASURED (${v.why})`;
+  if (v.kind === "unmeasured") return `${verdictLabel(v)} (${v.why})`;
   const why =
     v.test === "wilson"
       ? `${tally(v.arm)} vs ${tally(v.baseline)}; likely ranges ${range(v.arm)} vs ${range(v.baseline)}, Wilson`
       : `difference ${v.delta.toFixed(3)}, p=${v.pValue.toFixed(3)}, Welch`;
   const hint = v.kind === "no-signal" ? "; run more trials" : "";
-  return `${LABEL[v.kind]} (${why})${hint}`;
+  return `${verdictLabel(v)} (${why})${hint}`;
 }
