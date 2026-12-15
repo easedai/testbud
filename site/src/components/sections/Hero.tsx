@@ -135,7 +135,7 @@ export function Hero() {
           </h1>
           <p className="mb-6 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
             Claude ignores a CLAUDE.md rule, a hook stops firing, a skill never
-            triggers, and nothing tells you.
+            triggers, and you never find out.
           </p>
           <dl className="mb-10 grid max-w-[480px] grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-[15px]">
             {STEPS.map(([verb, what, href]) => (
