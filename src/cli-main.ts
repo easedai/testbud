@@ -10678,7 +10678,7 @@ function formatNothingToAudit(
   if (!existsSync(root)) {
     return [
       `✗ testbud audit: ${root} does not exist`,
-      "  Nothing was scanned. this is NOT a grade, and NOT an empty repo.",
+      "  Nothing was scanned. This is NOT a grade, and NOT an empty repo.",
       "  Check the path, and that a flag didn't swallow it",
       "  (flags take values with `=`: `--out=dir`, never `--out dir`).",
     ].join("\n");
@@ -10686,7 +10686,7 @@ function formatNothingToAudit(
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
     `  No instruction file and no ${harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
-    "  This is NOT a grade. there was nothing to measure, so no score is reported.",
+    "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
   if (market && market.onDisk.length === 0 && market.total > 0) {
     lines.push(
