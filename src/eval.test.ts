@@ -378,6 +378,32 @@ test("formatTriggerRateReport prints an EXPERIMENTAL caveat only when flagged", 
   assert.ok(exp.includes("trigger-rate: 50%"));
 });
 
+test("formatTriggerRateReport shortens a long prompt to one line, at a word when it can", () => {
+  const stat = (prompt: string) => ({ prompt, fired: 1, trials: 1, rate: 1 });
+  const worded = `${"word ".repeat(20)}end`;
+  const unbroken = "x".repeat(80);
+  const out = formatTriggerRateReport({
+    rate: 1,
+    n: 3,
+    perPrompt: [stat("short"), stat(worded), stat(unbroken)],
+    competitors: 0,
+    usage: zeroUsage,
+  });
+  const promptOf = (line: string) => line.replace(/^\s*\d\.\d\d\s+/, "");
+  const shown = out
+    .split("\n")
+    .filter((l) => /^\s+\d\.\d\d\s/.test(l))
+    .map(promptOf);
+  // Guards: a short prompt is shown whole.
+  assert.equal(shown[0], "short");
+  // Guards: a long prompt is cut at a word boundary and marked as cut.
+  assert.ok(shown[1]?.endsWith("word…"), shown[1]);
+  assert.ok((shown[1]?.length ?? 0) <= 60);
+  // Guards: a prompt with no space is still cut, and still marked.
+  assert.ok(shown[2]?.endsWith("…"), shown[2]);
+  assert.ok((shown[2]?.length ?? 0) <= 60);
+});
+
 test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trace)", async () => {
   // Prove the trace-parser seam: a runner emitting a NON-Claude format + a custom
   // parser that understands it → firing is detected without any Claude stream-json.
