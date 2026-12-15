@@ -62,6 +62,7 @@ import {
 } from "./core/layout.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
+import { hasInlineRules } from "./core/inline.js";
 import {
   deadReferences,
   type DeadReference,
@@ -469,6 +470,12 @@ export interface ScanHook {
 export interface ScanInstructions {
   readonly file: string;
   readonly state: InstructionSpecState;
+  /**
+   * Whether the file declares a reference for `lint` to check: an inline mark
+   * (`testbud:enforce`, `testbud:file`, `testbud:cmd`). Prose alone declares
+   * nothing, so a hand-written file without a mark has nothing verified.
+   */
+  readonly references: "marked" | "unmarked";
 }
 
 export interface ScanReport {
@@ -1104,6 +1111,7 @@ function scanInstructions(
       hookDiskOf(view).exists(join(view.root, `${file}.spec.ts`)),
       scannedKind(view, harnesses)(file, text),
     ),
+    references: hasInlineRules(text) ? "marked" : "unmarked",
   };
 }
 
@@ -2108,6 +2116,7 @@ export function auditAlertList(
     ).filter((l) => l !== "");
   return [
     ...(isEmptyMachine(r) ? [own(NOTHING_READ)] : []),
+    ...unverifiedReferences(r.instructions).map(own),
     ...budgetAlerts(r).map(own),
     ...(r.deprecatedKeyFiles ?? []).map((f) =>
       counted(`⚠ ${f.path}: ${keyFilesCost(f)}`),
@@ -2147,6 +2156,21 @@ function ungradedAlert(g: UngradedGroup): readonly string[] {
   if (n === 0) return [];
   const findings = n === 1 ? "finding" : "findings";
   return [`ℹ ${g.label}:`, `  ${String(n)} ${findings} · run with --verbose`];
+}
+
+/**
+ * A hand-written instruction file with no mark declares nothing to check, so
+ * the grade says nothing about the rules, scripts and paths its prose names
+ * (#1244). Two lines, the next step under the fact, so neither passes the
+ * first screen's width.
+ */
+function unverifiedReferences(i: ScanInstructions | null): readonly string[] {
+  if (i === null || i.state !== "hand-written" || i.references === "marked")
+    return [];
+  return [
+    `ℹ ${i.file}: rules, scripts and paths it names are not verified`,
+    "  verify them: /adopt-spec",
+  ];
 }
 
 /** The verdict when nothing was read: zero is not "nothing is wrong" (#240). */

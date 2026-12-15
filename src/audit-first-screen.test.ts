@@ -386,3 +386,46 @@ sharedSuite("every ring row fits the first screen", (adapter) => {
     }
   });
 });
+
+/**
+ * A hand-written instruction file with no mark declares nothing, so the first
+ * screen says its references are not verified (#1244); one inline mark is a
+ * declaration and silences it. Real scans, on every harness.
+ */
+sharedSuite(
+  "an unmarked hand-written file is said to be unverified",
+  (adapter) => {
+    const alertsFor = (text: string): readonly AuditAlert[] => {
+      const { layout, dialect } = adapter;
+      const dir = mkdtempSync(join(tmpdir(), "testbud-unverified-"));
+      try {
+        writeFileSync(join(dir, layout.instructionFile), text);
+        const scan = applyRules(
+          RULES,
+          RULE_GROUPS,
+          ruleResolver(defaultSeverities(RULES)),
+          scanPlugin(diskView(dir), layout, dialect),
+        );
+        return auditAlertList(scan);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const naming = (alerts: readonly AuditAlert[]): readonly AuditAlert[] =>
+      alerts.filter(
+        (a) =>
+          a.shown === "own-line" &&
+          a.line.includes(adapter.layout.instructionFile),
+      );
+    const prose = "# Rules\n\n- Typecheck: `npm run check`.\n";
+
+    it("names the unmarked file on its own line, and not the marked one", () => {
+      // Guards: a hand-written file graded with no word that nothing in it was checked.
+      expect(naming(alertsFor(prose))).toHaveLength(1);
+      // Guards: a file that declares a reference still told it is unverified.
+      expect(
+        naming(alertsFor(`${prose}\n<!-- testbud:cmd "npm run check" -->\n`)),
+      ).toHaveLength(0);
+    });
+  },
+);

@@ -3,7 +3,8 @@
     "dir": "<ROOT>",
     "instructions": {
       "file": "AGENTS.md",
-      "state": "hand-written"
+      "state": "hand-written",
+      "references": "unmarked"
     },
     "skills": [
       {
