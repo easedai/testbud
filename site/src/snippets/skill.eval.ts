@@ -10,8 +10,6 @@ import { check, defineEval } from "testbud";
 export default defineEval({
   measureTriggerRate: {
     pluginDir: "./plugins/superpowers",
-    // Skill bodies become stubs: this
-    // scores the CHOICE, not the work.
     stubSkillBodies: true,
     // Ten phrasings of one request.
     prompts: [
@@ -21,7 +19,6 @@ export default defineEval({
     ],
     // A hit: this skill was invoked.
     fired: check.skill("superpowers:test-driven-development"),
-    // The report lists each missed prompt.
     trials: 3,
   },
 });

@@ -11,8 +11,8 @@ import { Footer } from "@/components/Footer";
  *
  *   Hero        — left: the problem, `npx testbud audit`; right: the real
  *                 terminal output it prints on a small broken setup.
- *   TestsEvals  — `#tests`: per feature (CLAUDE.md, skill, subagent, hook), a
- *                 deterministic test beside a real-model eval, with real output.
+ *   TestsEvals  — `#tests`: a deterministic hook test beside a real-model
+ *                 skill eval, each with real output; guides per feature below.
  *   Lint        — `#lint`: what `testbud lint` catches in an instruction file
  *                 (a rule switched off, a context that keeps growing).
  *   DemoAudit   — `#try`: grade a public repo in the browser with the same
