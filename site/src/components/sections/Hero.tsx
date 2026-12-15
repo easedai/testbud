@@ -121,13 +121,13 @@ export function Hero() {
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-16 pt-6 sm:pt-12 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
         <div className="min-w-0 min-[1000px]:pt-6">
-          <h1 className="mb-5 text-[clamp(30px,4.2vw,46px)] font-bold leading-[1.1] tracking-[-0.03em]">
+          <h1 className="mb-6 text-[clamp(30px,4.2vw,46px)] font-bold leading-[1.1] tracking-[-0.03em]">
             Lint and test your Claude Code setup.
           </h1>
-          <p className="mb-7 max-w-[480px] text-base leading-[1.55] text-foreground/80 sm:text-lg">
+          <p className="mb-10 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
             A CLAUDE.md can import a file that doesn&apos;t exist, and a
             subagent can ask for a tool that isn&apos;t real. Claude Code
-            doesn&apos;t show an error for either. testbud finds them.
+            won&apos;t tell you about either, but testbud will.
           </p>
           <div className="flex items-center gap-3 font-mono text-[15px]">
             <span>
@@ -147,7 +147,7 @@ export function Hero() {
               )}
             </button>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">
+          <p className="mt-4 text-sm text-muted-foreground">
             It runs on your machine without an API key and doesn&apos;t upload
             your files.
           </p>

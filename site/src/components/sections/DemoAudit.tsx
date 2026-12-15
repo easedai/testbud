@@ -442,8 +442,8 @@ export function DemoAudit() {
       ) : (
         <>
           <p className="text-muted-foreground">
-            This is a real audit of a popular repo, run in your browser. Pick
-            another one below or enter your own.
+            Real audits of public repos, run in your browser. Pick one, or enter
+            any public repo.
           </p>
           <button
             type="button"
@@ -451,9 +451,9 @@ export function DemoAudit() {
               track("demo_open_input");
               setInput("click");
             }}
-            className="mt-5 inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-4 py-2 font-medium transition-colors hover:border-foreground"
+            className="mt-4 text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
           >
-            Grade your own repo →
+            Grade another public repo →
           </button>
         </>
       )}
@@ -554,7 +554,7 @@ export function DemoAudit() {
   return (
     <section id="try" className="band band-try scroll-mt-20">
       <div className="mx-auto w-full max-w-[1180px] px-6">
-        <h2 className="section-title">Grade a public repo in your browser.</h2>
+        <h2 className="section-title">What it finds in popular plugins.</h2>
         {/* Phone: input, result, examples. Wide: input and examples on the
             left, the result beside them. */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8 [grid-template-areas:'intro'_'result'_'examples'] min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:grid-rows-[auto_1fr] min-[1000px]:gap-x-16 min-[1000px]:[grid-template-areas:'intro_result'_'examples_result']">

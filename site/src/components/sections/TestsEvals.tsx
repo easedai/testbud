@@ -89,7 +89,6 @@ const SURFACES: readonly Surface[] = [
       code: claudeMdTest,
       cmd: "npx testbud test claude-md.test.ts",
       output: CLAUDE_MD_TEST_OUTPUT,
-      needs: "It needs the claude CLI but no API key.",
       scope:
         "This test checks that your CLAUDE.md reached the model. Whether the model follows it is what the eval measures.",
     },
@@ -108,7 +107,6 @@ const SURFACES: readonly Surface[] = [
     test: {
       code: skillTest,
       cmd: "npx testbud test skill.test.ts",
-      needs: "It needs the claude CLI but no API key.",
     },
     eval: {
       code: skillEval,
@@ -331,12 +329,12 @@ export function TestsEvals({ initialTab = 0 }: { initialTab?: number }) {
               <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
                 <Column
                   title="Tests"
-                  line="Checks the wiring. Same result every run, so it runs in CI."
+                  line="A CLAUDE.md, skill or hook can stop loading after a rename or a Claude Code update, and nothing tells you. A deterministic test catches it in CI, with no live model or API key."
                   pane={s.test}
                 />
                 <Column
                   title="Evals"
-                  line="Runs a real model through your claude CLI and measures whether it follows what you wrote. On a Claude subscription, the dollar figure is what the API would charge, not a bill."
+                  line="Loaded doesn't mean followed. An eval runs a real model with and without your setup and shows whether it changes what the model does."
                   pane={s.eval}
                 />
               </div>
