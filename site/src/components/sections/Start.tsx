@@ -13,16 +13,11 @@ const TOKENS =
   u.totalCacheCreationTokens +
   u.totalCacheReadTokens;
 
-function Box({ label, text }: { label: string; text: string }) {
+function Box({ text }: { text: string }) {
   return (
-    <div className="grid items-start gap-1.5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-4">
-      <span className="font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground sm:pt-3">
-        {label}
-      </span>
-      <div className="relative rounded-[10px] bg-[#18181b] py-3 pl-4 pr-24 font-mono text-sm leading-[1.55] text-[#e4e4e7] [overflow-wrap:anywhere] whitespace-pre-wrap">
-        {text}
-        <CopyPill text={text} className="absolute right-2.5 top-[9px]" />
-      </div>
+    <div className="relative rounded-[10px] bg-[#18181b] py-3 pl-4 pr-24 font-mono text-sm leading-[1.55] text-[#e4e4e7] [overflow-wrap:anywhere] whitespace-pre-wrap">
+      {text}
+      <CopyPill text={text} className="absolute right-2.5 top-[9px]" />
     </div>
   );
 }
@@ -42,13 +37,12 @@ export function Start() {
       className="band band-start mx-auto w-full max-w-[1180px] px-6"
     >
       <div className="max-w-[760px]">
-        <h2 className="section-title">
-          Run one command, or ask your agent to set it up.
-        </h2>
-        <div className="grid gap-3.5">
-          <Box label="Run it" text="npx testbud audit" />
-          <Box label="Or ask your agent" text={AGENT_PROMPT} />
-        </div>
+        <h2 className="section-title">Run it in your repo.</h2>
+        <Box text="npx testbud audit" />
+        <p className="mt-3 text-[15px] text-muted-foreground">
+          To set up tests as well, ask your agent:{" "}
+          <span className="text-foreground">&ldquo;{AGENT_PROMPT}&rdquo;</span>
+        </p>
         <div className="mt-9 text-[15px]">
           <details className="mb-2.5">
             <summary className="font-semibold">

@@ -22,12 +22,15 @@ const RULE_OUTPUT = `✗ CLAUDE.md.spec.ts: 1 error
   [invalid-rule] Rule "eslint/no-console" exists but is disabled in eslint config (eslint/no-console)
   → CLAUDE.md was not written; the previous version is left in place.`;
 
-// Real output of `testbud lint`, captured 2026-11-27: a 64,813-char CLAUDE.md
-// with a recorded baseline, then one line added. Do not hand-edit the numbers.
+// Real output of `testbud lint`, captured 2026-12-15: a 63,011-char CLAUDE.md
+// with a recorded baseline, then two lines added. Exit code 2. Lines are cut,
+// never edited: the other checks' sections and the advice list are left out.
+// Do not hand-edit the numbers.
 const CREEP_OUTPUT = `$ npx testbud lint
-✗ [context-creep] always-loaded context is over the harness's limit: instructions 64,874 chars, limit 40,000 (the harness's own) — 24,874 over
-  Grew 64,813 → 64,874 chars (+61) over the recorded baseline. Changed: CLAUDE.md (instructions) +61.
-1 finding(s): 1 error, 0 warning — exit 2`;
+  ✗ [context-creep] always-loaded context is over the harness's limit: instructions (with the selected output style) 63,091 chars, limit 40,000 (the harness's own), 23,091 over; the harness warns and still loads it, so every character is paid on every request
+  Grew 63,011 → 63,091 chars (+80) over the recorded baseline. Changed: CLAUDE.md (instructions) +80.
+
+1 finding: 1 error, 0 warnings (exit 2)`;
 
 function DocLink({ href, children }: { href: string; children: string }) {
   return (
@@ -48,15 +51,15 @@ export function Lint() {
       id="lint"
       className="band band-lint mx-auto w-full max-w-[1180px] px-6"
     >
-      <h2 className="section-title">Check the rules your CLAUDE.md names.</h2>
+      <h2 className="section-title">Keep CLAUDE.md honest and small.</h2>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
         <div className="min-w-0">
           <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
             A rule your linter switched off
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
-            Put a linter rule in a spec file. testbud checks that the rule
-            exists and is turned on, and won't write CLAUDE.md until it is.
+            Name a linter rule next to the instruction it backs. testbud checks
+            that the rule exists and is turned on, and fails until it is.
           </p>
           <Term
             title="CLAUDE.md.spec.ts"
@@ -82,7 +85,7 @@ export function Lint() {
             No TypeScript? The same rule works as a comment in your CLAUDE.md.
           </p>
           <DocLink href={`${DOCS}/verifying-instruction-files.md`}>
-            How lint works →
+            How rule checks work →
           </DocLink>
         </div>
         <div className="min-w-0">
@@ -91,18 +94,19 @@ export function Lint() {
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
             Claude Code loads it into each session, so it costs tokens each
-            time. <code className="font-mono text-[15px]">lint</code> fails when
-            it grows past the size you recorded.
+            time, and warns past 40,000 characters.{" "}
+            <code className="font-mono text-[15px]">lint</code> fails when it
+            grows past the size you recorded.
           </p>
           <Term copyText={CREEP_OUTPUT}>
             {CREEP_OUTPUT.split("\n").map((line, n) => (
-              <pre key={n}>
+              <pre key={n} className="whitespace-pre-wrap">
                 {line.startsWith("$ ") ? (
                   <>
                     <span className="t-mut">$</span>
                     {line.slice(1)}
                   </>
-                ) : line.startsWith("✗") ? (
+                ) : line.trimStart().startsWith("✗") ? (
                   <span className="t-bad">{line}</span>
                 ) : (
                   line
@@ -122,7 +126,7 @@ export function Lint() {
           href={`${DOCS}/compiled-hooks.md`}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-foreground"
+          className="text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
         >
           compiled hooks
         </a>

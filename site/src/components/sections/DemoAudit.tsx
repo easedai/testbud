@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { Check, Copy, Link2, Star, Lock } from "lucide-react";
-import type { AuditReport } from "@testbud/report-view";
+import { band, TEXT, type AuditReport } from "@testbud/report-view";
 import { Term } from "@/components/Term";
 import { AuditLines, plainText } from "@/components/AuditTerminal";
 import { CachedBadge } from "@/components/CachedBadge";
@@ -67,10 +67,9 @@ function reportHref(view: View): string {
 }
 
 /** Grade → band color token (matches the report's bands: A passing, B–D warn, F bad). */
-function gradeTone(grade: string): string {
-  if (grade === "A") return "text-good";
-  if (grade === "F") return "text-bad";
-  return "text-warn";
+/** The grade letter's colour: the report's own score band, as the CLI colours it. */
+function gradeTone(score: AuditReport["score"]): string {
+  return TEXT[band("overall" in score ? score.overall : null)];
 }
 
 // ---------------------------------------------------------------------------
@@ -423,8 +422,10 @@ export function DemoAudit() {
       : frameView.k === "report"
         ? "your repo"
         : "";
+  // The label leads: a phone truncates the end of the title, and "example"
+  // versus "your repo" is the part that must never be cut.
   const title = label
-    ? `${headerSlug(frameView)} · ${label}`
+    ? `${label} · ${headerSlug(frameView)}`
     : headerSlug(frameView);
 
   const intro = (
@@ -480,7 +481,7 @@ export function DemoAudit() {
               >
                 <span
                   className={cn(
-                    "min-w-0 flex-1 truncate font-mono text-sm",
+                    "min-w-0 flex-1 font-mono text-sm break-all",
                     active && "font-medium",
                   )}
                 >
@@ -499,7 +500,7 @@ export function DemoAudit() {
                 <span
                   className={cn(
                     "w-5 text-right font-display text-lg font-bold",
-                    gradeTone(grade),
+                    gradeTone(f.report.score),
                   )}
                   aria-label={`grade ${grade}`}
                 >
@@ -514,7 +515,7 @@ export function DemoAudit() {
         <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
         For a private repo, run{" "}
         <code className="font-mono text-foreground">npx testbud audit</code> in
-        its folder. It reads your files locally.
+        its folder.
       </p>
     </div>
   );

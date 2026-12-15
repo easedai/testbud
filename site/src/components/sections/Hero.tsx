@@ -15,14 +15,15 @@ my-app                                                 D  64/100
   1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Wiring      74  ⚠ 1 skill has no description
+  Wiring      74  ⚠ 1 skill has no usable description
   Safety      90  ⚠ 1 skill can leak data
   Coverage     –  ○ 0/2 tested · evals not run
 
   ℹ 1 info finding, not graded · run with --verbose
 
 Fix first
-  1. subagent reviewer asks for "Bassh", which is not a real tool
+  1. subagent reviewer asks for "Bassh", which is not a real
+     tool
      → use "Bash"
                                           subagent-tool-contract
 
@@ -124,9 +125,9 @@ export function Hero() {
             Lint and test your Claude Code setup.
           </h1>
           <p className="mb-7 max-w-[480px] text-base leading-[1.55] text-foreground/80 sm:text-lg">
-            A CLAUDE.md can import a file that doesn't exist, and a hook can let
-            a command through. Claude Code doesn&apos;t show an error for
-            either. testbud finds them.
+            A CLAUDE.md can import a file that doesn&apos;t exist, and a
+            subagent can ask for a tool that isn&apos;t real. Claude Code
+            doesn&apos;t show an error for either. testbud finds them.
           </p>
           <div className="flex items-center gap-3 font-mono text-[15px]">
             <span>

@@ -22,6 +22,11 @@ const COVERAGE = `${REPO}/docs/harness-testing.md#whats-covered-today`;
 // src/check.ts (`firedAlone`); `assertChecks` prefixes "  ✗ ", and the summary
 // ("0 passed, 1 failed.") is `formatScriptSummary` in
 // src/adapters/claude-code/run-scripts.ts.
+// A real `npx testbud test claude-md.test.ts` run of the snippet on this page
+// (2026-12-15), the run header cut.
+const CLAUDE_MD_TEST_OUTPUT = `  ✓ claude-md.test.ts
+1 passed.`;
+
 const HOOK_TEST_OUTPUT = `  ✗ expected the hook to block PreToolUse, but it allowed (exit 0)
 0 passed, 1 failed.`;
 
@@ -83,6 +88,7 @@ const SURFACES: readonly Surface[] = [
     test: {
       code: claudeMdTest,
       cmd: "npx testbud test claude-md.test.ts",
+      output: CLAUDE_MD_TEST_OUTPUT,
       needs: "It needs the claude CLI but no API key.",
       scope:
         "This test checks that your CLAUDE.md reached the model. Whether the model follows it is what the eval measures.",
@@ -330,7 +336,7 @@ export function TestsEvals({ initialTab = 0 }: { initialTab?: number }) {
                 />
                 <Column
                   title="Evals"
-                  line="Runs a real model on your Claude subscription and measures whether it follows what you wrote. Prints the cost."
+                  line="Runs a real model through your claude CLI and measures whether it follows what you wrote. On a Claude subscription, the dollar figure is what the API would charge, not a bill."
                   pane={s.eval}
                 />
               </div>

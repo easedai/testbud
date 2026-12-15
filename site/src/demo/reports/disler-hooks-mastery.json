@@ -22,7 +22,7 @@
         "key": "Triggering",
         "score": null,
         "weight": 1,
-        "findings": ["no skill read — nothing whose triggering could be scored"]
+        "findings": ["no skill read, so no triggering could be scored"]
       },
       {
         "key": "Structure",
@@ -38,7 +38,7 @@
         "score": 81,
         "weight": 1,
         "findings": [
-          "10 of 19 units can read data, reach the web, and run commands — the \"lethal trifecta\", so a prompt injection could exfiltrate secrets",
+          "10 of 19 units can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could exfiltrate secrets",
           "team:builder, team:validator: no `tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → list the tools it needs in `tools:`, leaving out one leg"
         ],
         "groups": [
@@ -66,7 +66,7 @@
         "notMeasured": true,
         "findings": [
           "27 surfaces never measured with a real model",
-          "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
+          "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
         ]
       }
     ],
@@ -74,10 +74,10 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "B — 10 of 19 units can read data, reach the web, and run commands — the \"lethal trifecta\", so a prompt injection could exfiltrate secrets; fixing everything testbud can fix still leaves it below an A.",
+    "sentence": "B: 10 of 19 units can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could exfiltrate secrets; fixing everything testbud can fix still leaves it below an A.",
     "headline": "10 of 19 units can read data, reach the web, and run commands",
     "detail": "That is the \"lethal trifecta\": a prompt injection could exfiltrate secrets. Fixing everything testbud can fix still leaves it below an A.",
-    "lead": "10 of 19 units can read data, reach the web, and run commands — the \"lethal trifecta\", so a prompt injection could exfiltrate secrets",
+    "lead": "10 of 19 units can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could exfiltrate secrets",
     "grade": "B",
     "pointsToNextGrade": 9,
     "fixesToNextGrade": null,
