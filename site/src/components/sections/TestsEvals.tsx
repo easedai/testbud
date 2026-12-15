@@ -300,18 +300,7 @@ export function TestsEvals({ initialTab = 0 }: { initialTab?: number }) {
       id="tests"
       className="band band-tests mx-auto w-full max-w-[1180px] px-6"
     >
-      <h2 className="section-title mb-4">Test your setup like code.</h2>
-      <dl className="mb-10 grid max-w-[640px] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-[17px] sm:text-[19px]">
-        <dt className="font-semibold">Test</dt>
-        <dd className="text-muted-foreground">
-          Checks that a CLAUDE.md, skill, subagent or hook is wired up. No API
-          key.
-        </dd>
-        <dt className="font-semibold">Eval</dt>
-        <dd className="text-muted-foreground">
-          Runs a real model and measures whether it does what they say.
-        </dd>
-      </dl>
+      <h2 className="section-title mb-10">Test your setup like code.</h2>
       <Tabs
         id="surface"
         tabs={SURFACES.map((s) => ({ label: s.label }))}
@@ -336,12 +325,12 @@ export function TestsEvals({ initialTab = 0 }: { initialTab?: number }) {
               <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
                 <Column
                   title="Tests"
-                  line="Gives the same result on every run, so it can run in CI."
+                  line="Checks the wiring. Same result every run, so it runs in CI."
                   pane={s.test}
                 />
                 <Column
                   title="Evals"
-                  line="Runs a real model on your Claude subscription and prints what the run cost."
+                  line="Runs a real model on your Claude subscription and measures whether it follows what you wrote. Prints the cost."
                   pane={s.eval}
                 />
               </div>
