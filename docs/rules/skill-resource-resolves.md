@@ -16,7 +16,7 @@ measured as reliable enough to grade you on. That means:
 - it is **off** unless you turn it on;
 - turned on, it reports at **`warn`** — `testbud lint` still exits 0;
 - it **never counts toward the `audit` score**. Its findings appear in a separate
-  **"Experimental — doesn't change your grade"** block, after the grade, and do not move a
+  **"Experimental: doesn't change your grade"** block, after the grade, and do not move a
   category, the overall score, the grade or the verdict.
 
 **Why it is experimental.** We ran it over 236 public repositories that commit a
@@ -60,7 +60,7 @@ resolve on disk:
 
 ```
 ✗ skills/pdf-extract/SKILL.md:14: pdf-extract: bundled resource "scripts/extract.py"
-  is referenced but missing — the agent reads the instruction and gets nothing.
+  is referenced but missing, so the agent reads the instruction and gets nothing.
 ```
 
 A file that is missing beside the SKILL.md but **exists at the repository root**
@@ -109,11 +109,11 @@ With the rule on (`testbud audit --preset=experimental`), both sit in the
 experimental block, after the grade:
 
 ```
-Experimental — doesn't change your grade:
+Experimental: doesn't change your grade:
   Checks testbud ships but has not measured as reliable enough to grade you on. They never move the score.
   skill-resource-resolves (2):
     ℹ .claude/skills/release-check/SKILL.md:8: release-check: bundled resource "scripts/check-changelog.sh" resolves only from the repo root, not from the skill directory — it breaks once the skill is installed outside this repository. If repo-root resolution is intended, add "scripts" to sharedDirs in .testbudrc.json.
-    ✗ .claude/skills/release-check/SKILL.md:10: release-check: bundled resource "references/release-policy.md" is referenced but missing — the agent reads the instruction and gets nothing.
+    ✗ .claude/skills/release-check/SKILL.md:10: release-check: bundled resource "references/release-policy.md" is referenced but missing, so the agent reads the instruction and gets nothing.
 ```
 
 `testbud lint --preset=experimental` prints the same two lines, in the same
@@ -123,7 +123,7 @@ words:
 skill-resource-resolves:
 
   ℹ .claude/skills/release-check/SKILL.md:8: release-check: bundled resource "scripts/check-changelog.sh" resolves only from the repo root, not from the skill directory — it breaks once the skill is installed outside this repository. If repo-root resolution is intended, add "scripts" to sharedDirs in .testbudrc.json.
-  ⚠ .claude/skills/release-check/SKILL.md:10: release-check: bundled resource "references/release-policy.md" is referenced but missing — the agent reads the instruction and gets nothing.
+  ⚠ .claude/skills/release-check/SKILL.md:10: release-check: bundled resource "references/release-policy.md" is referenced but missing, so the agent reads the instruction and gets nothing.
 ```
 
 What each kind does, once the rule is on:
