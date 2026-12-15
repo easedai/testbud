@@ -124,9 +124,9 @@ export function Hero() {
             Lint and test your Claude Code setup.
           </h1>
           <p className="mb-7 max-w-[480px] text-base leading-[1.55] text-foreground/80 sm:text-lg">
-            A CLAUDE.md can import a file that is gone, and a hook can let a
-            command through. Claude Code doesn&apos;t show an error for either.
-            testbud finds them.
+            A CLAUDE.md can import a file that doesn't exist, and a hook can let
+            a command through. Claude Code doesn&apos;t show an error for
+            either. testbud finds them.
           </p>
           <div className="flex items-center gap-3 font-mono text-[15px]">
             <span>

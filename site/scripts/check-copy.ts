@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { valeBinary } from "../../scripts/check-prose.ts";
+import { readyVale } from "../../scripts/check-prose.ts";
 
 const SITE = fileURLToPath(new URL("..", import.meta.url));
 const CONFIG = fileURLToPath(new URL("../../.vale.ini", import.meta.url));
@@ -93,7 +93,7 @@ async function renderPages(dir: string): Promise<readonly string[]> {
 
 function lint(files: readonly string[]): Record<string, readonly Alert[]> {
   const run = spawnSync(
-    valeBinary(),
+    readyVale(),
     [`--config=${CONFIG}`, "--output=JSON", ...files],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   );

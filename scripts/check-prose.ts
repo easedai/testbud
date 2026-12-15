@@ -118,10 +118,20 @@ export function valeBinary(): string {
   return bin;
 }
 
-function errorCounts(vale: string): Counts {
+/**
+ * The pinned Vale binary with the `.vale.ini` styles installed: a fresh
+ * checkout has neither (both are gitignored), so every check that runs Vale
+ * starts here.
+ */
+export function readyVale(): string {
+  const vale = valeBinary();
   if (!existsSync(join(VALE_DIR, "styles", "ai-tells"))) {
     execFileSync(vale, ["sync"], { cwd: ROOT, stdio: "inherit" });
   }
+  return vale;
+}
+
+function errorCounts(vale: string): Counts {
   const run = spawnSync(
     vale,
     ["--output=JSON", "--minAlertLevel=error", ...TARGETS],
@@ -140,7 +150,7 @@ function errorCounts(vale: string): Counts {
 }
 
 function main(): void {
-  const counts = errorCounts(valeBinary());
+  const counts = errorCounts(readyVale());
   if (process.argv.includes("--update")) {
     writeFileSync(
       BASELINE,
