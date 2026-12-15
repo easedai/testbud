@@ -442,8 +442,7 @@ export function DemoAudit() {
       ) : (
         <>
           <p className="text-muted-foreground">
-            Real audits of public repos, run in your browser. Pick one, or enter
-            any public repo.
+            Real audits, run in your browser. Pick one.
           </p>
           <button
             type="button"

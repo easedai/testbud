@@ -58,8 +58,10 @@ export function Lint() {
             A rule your linter switched off
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
-            Name a linter rule next to the instruction it backs. testbud checks
-            that the rule exists and is turned on, and fails until it is.
+            Your CLAUDE.md says &quot;route output through logger.ts&quot;, and
+            ESLint&apos;s no-console rule enforces it. Switch that rule off and
+            nothing enforces the instruction anymore. testbud fails until the
+            rule is back on.
           </p>
           <Term
             title="CLAUDE.md.spec.ts"
@@ -93,8 +95,8 @@ export function Lint() {
             A CLAUDE.md that keeps growing
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
-            Claude Code loads it into each session, so it costs tokens each
-            time, and warns past 40,000 characters.{" "}
+            Claude Code sends all of it with every request. You pay for each
+            line every time, and a long file buries the rules that matter.{" "}
             <code className="font-mono text-[15px]">lint</code> fails when it
             grows past the size you recorded.
           </p>
