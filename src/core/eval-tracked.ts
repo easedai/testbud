@@ -22,7 +22,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { isAbsolute, relative, sep } from "node:path";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import * as R from "remeda";
 import type TS from "typescript";
 import { ts } from "./typescript-lazy.js";

@@ -114,11 +114,12 @@ const moduleRelativeMeta = (outfile) => ({
 /**
  * The ES-module-only dependencies a module of testbud imports STATICALLY. Jest
  * would `require` them from the bundle and fail, so each is inlined; every
- * other package stays external. Only the subpath: `effect` itself is loaded by
- * dynamic `import()` (`src/core/effect-run.ts` says why), and inlining it would put
- * the whole library into every bundle.
+ * other package stays external. Only subpaths (`effect/Result`, and
+ * `effect/Schema` for the eval lock's parsers): `effect` itself is loaded by
+ * dynamic `import()` (`src/core/effect-run.ts` says why), and inlining it would
+ * put the whole library into every bundle.
  */
-const INLINED = ["effect/Result"];
+const INLINED = ["effect/Result", "effect/Schema"];
 
 /**
  * Inline {@link INLINED} into the bundle. A plugin's resolution wins over

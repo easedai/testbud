@@ -743,11 +743,11 @@ layout or another Node version replays the same lock.
 Three things it does not lock, and says so:
 
 - ⚠️ **An environment variable your code reads but does not declare.** A change
-  to it still replays; the name is printed on every `--update` and `--check`.
+  to it still replays. Every `--update` and `--check` prints its name.
   Declare it in `lock.env` to lock it. Never declare a secret: a hash of a short
   value can be guessed.
 - ⚠️ **A file git ignores** (a `.env`, say) is read but not tracked, so its
-  contents never reach a committed lock; `--update` names it.
+  contents never reach a committed lock. `--update` names it.
 - ⚠️ **Reads from a child process, a worker or native code** are not seen.
 
 `--update` needs Node 22.15 or newer, which can report every module an eval

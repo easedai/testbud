@@ -4,7 +4,7 @@
  * replay prints about what the lock cannot see. The recording and hashing
  * happen on the machine side and arrive here through {@link LockTracking}.
  */
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 import {
   byText,

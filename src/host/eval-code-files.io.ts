@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import * as R from "remeda";
 
 import { parsePackageKey } from "../core/eval-tracked.js";
