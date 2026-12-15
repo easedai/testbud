@@ -51,6 +51,7 @@ const EVAL: Pane = {
 // runnable examples under examples/harness/.
 const TEST_CHECKS = [
   "A hook blocks or allows a command",
+  "Which files a hook writes and which hosts it calls",
   "A skill loads, resolves and has a usable description",
   "CLAUDE.md and an output style reach the model",
   "settings.json is applied",

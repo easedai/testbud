@@ -55,7 +55,7 @@ export function Lint() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
         <div className="min-w-0">
           <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
-            A rule your linter switched off
+            A rule your linter no longer checks
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
             Your CLAUDE.md says &quot;route output through logger.ts&quot;, and
