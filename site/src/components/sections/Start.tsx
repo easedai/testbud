@@ -19,7 +19,7 @@ function Box({ label, text }: { label: string; text: string }) {
       <span className="font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground sm:pt-3">
         {label}
       </span>
-      <div className="relative rounded-[10px] bg-[#1b1a17] py-3 pl-4 pr-24 font-mono text-sm leading-[1.55] text-[#e9e4d8] [overflow-wrap:anywhere] whitespace-pre-wrap">
+      <div className="relative rounded-[10px] bg-[#18181b] py-3 pl-4 pr-24 font-mono text-sm leading-[1.55] text-[#e4e4e7] [overflow-wrap:anywhere] whitespace-pre-wrap">
         {text}
         <CopyPill text={text} className="absolute right-2.5 top-[9px]" />
       </div>
@@ -33,16 +33,17 @@ const CODEX_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/harnesses.md#what-works-on-codex";
 const ADAPTER_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/authoring-an-adapter.md";
+const NEW_ISSUE = "https://github.com/zernie/testbud/issues/new";
 
 export function Start() {
   return (
     <section id="start" className="band mx-auto w-full max-w-[1180px] px-6">
       <div className="max-w-[760px]">
         <h2 className="section-title">
-          One command. Then let your agent do the rest.
+          Run one command, or ask your agent to set it up.
         </h2>
         <div className="grid gap-3.5">
-          <Box label="Grade it" text="npx testbud audit" />
+          <Box label="Run it" text="npx testbud audit" />
           <Box label="Or ask your agent" text={AGENT_PROMPT} />
         </div>
         <div className="mt-9 text-[15px]">
@@ -51,21 +52,22 @@ export function Start() {
               Does anything leave my machine?
             </summary>
             <p className="mt-2">
-              <code className={code}>audit</code> and{" "}
-              <code className={code}>lint</code> read files on disk; nothing is
-              uploaded and nothing runs. The in-browser grader fetches only a
-              public repo you name, from GitHub&apos;s API, in your browser. In
-              a terminal, <code className={code}>audit</code> asks once before
-              the checks that start your MCP servers or call a model; they use
-              your Claude plan, or bill your API key if one is set.
+              No files are uploaded. <code className={code}>audit</code> only
+              reads files on disk and runs none of your code.{" "}
+              <code className={code}>lint</code> also loads your linter config
+              to check that a rule is on. The grader on this page fetches only
+              the public repo you name, from GitHub&apos;s API, in your browser.
+              In a terminal, <code className={code}>audit</code> asks you first
+              before it starts your MCP servers or calls a model. Those checks
+              use your Claude plan, or your API key if one is set.
             </p>
           </details>
           <details className="mb-2.5">
             <summary className="font-semibold">What do evals cost?</summary>
             <p className="mt-2">
-              They run on your own Claude subscription, through your{" "}
-              <code className={code}>claude</code> CLI. Each run prints the
-              bill:{" "}
+              Evals run on your own Claude subscription, through your{" "}
+              <code className={code}>claude</code> CLI. Each run prints what it
+              cost, like{" "}
               <code className={code}>
                 Spent: {TOKENS.toLocaleString("en-US")} tokens … ~$
                 {u.totalCostUsd.toFixed(2)} API-equivalent
@@ -74,7 +76,7 @@ export function Start() {
               <code className={code}>
                 Billed to: your Claude subscription — $0 metered
               </code>
-              . (Those numbers are a real 30-run trigger-rate measurement.)
+              . These numbers come from a real run of 30 prompts.
             </p>
           </details>
           <details className="mb-2.5">
@@ -82,43 +84,47 @@ export function Start() {
               Do I have to rewrite my CLAUDE.md?
             </summary>
             <p className="mt-2">
-              No. Your markdown stays the source of truth.{" "}
-              <code className={code}>audit</code> and{" "}
+              No. <code className={code}>audit</code> and{" "}
               <code className={code}>lint</code> read the CLAUDE.md or AGENTS.md
-              you already have, as-is, along with your hooks, skills and
-              subagents, in a repo, a plugin or a whole marketplace.
+              you already have, as it is. They also read your hooks, skills and
+              subagents, in a repo, a plugin or a marketplace. You keep editing
+              the markdown.
             </p>
           </details>
           <details className="mb-2.5">
             <summary className="font-semibold">
-              Which agents does it work with?
+              Does it work with Codex, Cursor or other agents?
             </summary>
             <ul className="mt-2 list-disc pl-5">
               <li>
-                <b>Claude Code:</b> everything.
+                <b>Claude Code:</b> yes, everything on this page.
               </li>
               <li>
-                <b>Codex:</b> in progress. <code className={code}>lint</code>{" "}
-                and <code className={code}>audit</code> read AGENTS.md today.
-                Hooks and some skill fields don&apos;t work yet.{" "}
+                <b>Codex:</b> support is in progress.{" "}
+                <code className={code}>lint</code> and{" "}
+                <code className={code}>audit</code> read AGENTS.md today. Hooks
+                and some skill fields are not supported yet.{" "}
                 <a className="underline" href={CODEX_DOC}>
                   See what works on Codex
                 </a>
                 .
               </li>
               <li>
-                <b>Cursor, Gemini, OpenCode and others:</b> not yet. The core
-                isn&apos;t tied to one agent, so each needs one{" "}
+                <b>Cursor, Gemini, OpenCode and others:</b> not yet.{" "}
+                <a className="underline" href={NEW_ISSUE}>
+                  Open an issue
+                </a>{" "}
+                to ask for yours. Each agent needs one{" "}
                 <a className="underline" href={ADAPTER_DOC}>
                   adapter
                 </a>
-                .
+                , and the rest of testbud stays the same.
               </li>
               <li>
                 <b>A local model:</b> <code className={code}>audit</code>,{" "}
                 <code className={code}>lint</code> and{" "}
-                <code className={code}>test</code> use no model at all, so
-                whatever model your agent runs doesn&apos;t matter. Only{" "}
+                <code className={code}>test</code> don&apos;t call a model, so
+                they work whatever model your agent uses. Only{" "}
                 <code className={code}>eval</code> runs a model, through your{" "}
                 <code className={code}>claude</code> or{" "}
                 <code className={code}>codex</code> CLI.

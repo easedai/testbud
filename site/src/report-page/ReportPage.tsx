@@ -44,15 +44,16 @@ type State =
 
 const MISSING_TEXT: Record<Missing, string> = {
   "no-repo": "No report for this link. Grade a repo on the home page.",
-  "no-harness": "No Claude Code harness in this repo: nothing to grade.",
+  "no-harness":
+    "This repo has no Claude Code setup, so there is nothing to grade.",
   marketplace:
-    "This repo is a plugin marketplace. The browser grades one plugin at a time; the CLI ranks every member.",
+    "This repo is a plugin marketplace. The browser grades one plugin at a time, and the CLI grades and ranks all of them.",
   "not-found":
-    "Not found, or private. The browser can only read public repos; the CLI reads your working copy.",
+    "This repo does not exist or is private. The browser can only read public repos. The CLI reads your local copy.",
   "rate-limit":
-    "GitHub's anonymous API limit was hit (60 requests an hour). Try again later, or run the CLI.",
+    "GitHub's limit for anonymous requests is reached (60 an hour). Try again later, or run the CLI.",
   "too-large":
-    "Too large for the browser to read fully. The CLI reads your working copy with no such limit.",
+    "This repo is too large for the browser to read in full. The CLI reads your local copy in full.",
   error: "Couldn't reach GitHub. Check your connection and reload.",
 };
 

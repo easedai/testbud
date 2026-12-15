@@ -89,7 +89,8 @@ export function nextBaseline(counts: Counts): Counts {
   );
 }
 
-function valeBinary(): string {
+/** The pinned Vale binary, downloaded and checksum-checked on first use. */
+export function valeBinary(): string {
   const bin = join(VALE_DIR, "bin", "vale");
   if (existsSync(bin)) {
     const version = execFileSync(bin, ["--version"], { encoding: "utf8" });

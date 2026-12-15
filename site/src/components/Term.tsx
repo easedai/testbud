@@ -13,7 +13,7 @@ export function useCopy(text: string): { copied: boolean; copy: () => void } {
         toast("Copied");
         setTimeout(() => setCopied(false), 1600);
       },
-      () => toast("Could not copy — select the text instead"),
+      () => toast("Could not copy. Select the text instead."),
     );
   }
   return { copied, copy };
@@ -35,7 +35,7 @@ export function CopyPill({
       onClick={copy}
       aria-label="Copy"
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border border-[#3a3731] px-2 py-0.5 font-sans text-xs text-[#8f897c] transition-colors hover:text-[#e9e4d8]",
+        "inline-flex items-center gap-1.5 rounded-md border border-[#3f3f46] px-2 py-0.5 font-sans text-xs text-[#a1a1aa] transition-colors hover:text-[#e4e4e7]",
         className,
       )}
     >
@@ -59,11 +59,11 @@ export function Term({
 }) {
   return (
     <div className={cn("term", className)}>
-      <div className="-mt-3.5 mb-5 flex items-center gap-[7px] border-b border-[#2c2a25] pb-3.5">
-        <i className="h-[11px] w-[11px] rounded-full bg-[#3a3731]" />
-        <i className="h-[11px] w-[11px] rounded-full bg-[#3a3731]" />
-        <i className="h-[11px] w-[11px] rounded-full bg-[#3a3731]" />
-        <span className="ml-2.5 min-w-0 truncate text-xs text-[#8f897c]">
+      <div className="-mt-3.5 mb-5 flex items-center gap-[7px] border-b border-[#27272a] pb-3.5">
+        <i className="h-[11px] w-[11px] rounded-full bg-[#3f3f46]" />
+        <i className="h-[11px] w-[11px] rounded-full bg-[#3f3f46]" />
+        <i className="h-[11px] w-[11px] rounded-full bg-[#3f3f46]" />
+        <span className="ml-2.5 min-w-0 truncate text-xs text-[#a1a1aa]">
           {title}
         </span>
         <CopyPill

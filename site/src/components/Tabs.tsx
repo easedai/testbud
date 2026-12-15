@@ -18,12 +18,15 @@ export function Tabs({
   id,
   tabs,
   children,
+  initial = 0,
 }: {
   id: string;
   tabs: readonly Tab[];
   children: (active: number) => ReactNode;
+  /** The tab shown first; the site's copy check renders each one. */
+  initial?: number;
 }) {
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(initial);
   return (
     <div>
       <div

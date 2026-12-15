@@ -9,9 +9,9 @@ import { Footer } from "@/components/Footer";
 /**
  * The landing page, top to bottom (light only; tinted bands alternate):
  *
- *   Hero        — the problem in one line, `npx testbud audit`, and the real
+ *   Hero        — left: the problem, `npx testbud audit`; right: the real
  *                 terminal output it prints on a small broken setup.
- *   TestsEvals  — `#tests`: per surface (CLAUDE.md, skill, subagent, hook), a
+ *   TestsEvals  — `#tests`: per feature (CLAUDE.md, skill, subagent, hook), a
  *                 deterministic test beside a real-model eval, with real output.
  *   Lint        — `#lint`: what `testbud lint` catches in an instruction file
  *                 (a rule switched off, a context that keeps growing).

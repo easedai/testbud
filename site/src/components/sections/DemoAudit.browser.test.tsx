@@ -99,7 +99,7 @@ describe("DemoAudit — typed run", () => {
     await typeRepo("acme/widgets");
 
     // Honest loading: the real tree count appears (suppressed <200ms, so findBy).
-    await screen.findByText(/repo tree — 42 files/);
+    await screen.findByText(/repo tree: 42 files/);
 
     // Then the real report renders + slug header.
     const header = await screen.findByText(/acme\/widgets/);
@@ -154,7 +154,7 @@ describe("DemoAudit — the repo input is opt-in", () => {
     const input = screen.getByLabelText(/GitHub repo to grade/i);
     expect(document.activeElement).not.toBe(input);
     // The link auto-runs; let it settle so its fetch lands in this test.
-    await screen.findByText(/not found, or private/i);
+    await screen.findByText(/does not exist or is private/i);
   });
 });
 
@@ -204,7 +204,7 @@ describe("DemoAudit — the in-frame edge states", () => {
     {
       name: "no-harness → empty",
       outcome: { kind: "no-harness", treeCount: 10 },
-      expect: /No Claude Code harness in/i,
+      expect: /has no Claude Code setup/i,
     },
     {
       name: "marketplace → not a single harness",
@@ -214,12 +214,12 @@ describe("DemoAudit — the in-frame edge states", () => {
     {
       name: "not-found → private/404",
       outcome: { kind: "not-found" },
-      expect: /not found, or private/i,
+      expect: /does not exist or is private/i,
     },
     {
       name: "rate-limit",
       outcome: { kind: "rate-limit" },
-      expect: /anonymous API limit hit/i,
+      expect: /limit for anonymous requests is reached/i,
     },
     {
       name: "error",

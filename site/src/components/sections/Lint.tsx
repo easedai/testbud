@@ -3,17 +3,24 @@ import { Term } from "@/components/Term";
 
 const DOCS = "https://github.com/zernie/testbud/blob/main/docs";
 
-// Marker syntax: docs/verifying-instruction-files.md ("Markdown mode"). The
-// marker is on line 4, which is the line number the output below reports.
-const CLAUDE_MD = `# CLAUDE.md
-## Logging
-Never use console.log in src/.
-<!-- testbud:enforce eslint/no-console "Route output through logger.ts" -->`;
+// A spec names the rule in TypeScript; the spec API is `testbud/spec`
+// (docs/verifying-instruction-files.md). The same rule can be a comment in
+// CLAUDE.md instead, which the line under the example says.
+const SPEC = `import { instructionFile, enforce } from "testbud/spec";
 
-// Message format: src/cli-main.ts (`  ✗ line N: Rule "…" exists but is disabled
-// in <linter> config`); exit 2 is the lint failure code.
-const RULE_OUTPUT = `  ✗ line 4: Rule "eslint/no-console" exists but is disabled in eslint config
-exit 2`;
+export default instructionFile({
+  rules: {
+    logging: enforce("eslint/no-console",
+      "Route output through logger.ts"),
+  },
+});`;
+
+// Real output of `npx testbud compile` on SPEC, captured 2026-12-15 in a
+// project whose eslint config turns `no-console` off. Lines are cut, never
+// edited: the blank line and the closing summary are left out. Exit code 1.
+const RULE_OUTPUT = `✗ CLAUDE.md.spec.ts: 1 error
+  [invalid-rule] Rule "eslint/no-console" exists but is disabled in eslint config (eslint/no-console)
+  → CLAUDE.md was not written; the previous version is left in place.`;
 
 // Real output of `testbud lint`, captured 2026-11-27: a 64,813-char CLAUDE.md
 // with a recorded baseline, then one line added. Do not hand-edit the numbers.
@@ -38,34 +45,39 @@ function DocLink({ href, children }: { href: string; children: string }) {
 export function Lint() {
   return (
     <section id="lint" className="band mx-auto w-full max-w-[1180px] px-6">
-      <h2 className="section-title">Lint what your instructions claim.</h2>
+      <h2 className="section-title">Check the rules your CLAUDE.md names.</h2>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
         <div className="min-w-0">
           <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
             A rule your linter switched off
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
-            Mark a rule in your CLAUDE.md. testbud checks it exists and is on.
+            Put a linter rule in a spec file. testbud checks that the rule
+            exists and is turned on, and won't write CLAUDE.md until it is.
           </p>
-          <Term copyText={`${CLAUDE_MD}\n\n$ npx testbud lint\n${RULE_OUTPUT}`}>
+          <Term
+            title="CLAUDE.md.spec.ts"
+            copyText={`${SPEC}\n\n$ npx testbud compile\n${RULE_OUTPUT}`}
+          >
             <CodeBlock
-              code={CLAUDE_MD}
-              language="markdown"
+              code={SPEC}
+              language="typescript"
               className="rounded-none border-0 bg-transparent! p-0! text-[12px]"
             />
             <pre className="mt-5">
-              <span className="t-mut">$</span> npx testbud lint
+              <span className="t-mut">$</span> npx testbud compile
             </pre>
-            <pre className="mt-1">
-              <span className="t-bad">
-                {
-                  '  ✗ line 4: Rule "eslint/no-console" exists but is disabled in eslint config'
-                }
-              </span>
-              {"\n"}
-              <span className="t-mut">exit 2</span>
+            <pre className="mt-1 whitespace-pre-wrap">
+              {RULE_OUTPUT.split("\n").map((line, i) => (
+                <span key={line} className={i === 0 ? "t-bad block" : "block"}>
+                  {line}
+                </span>
+              ))}
             </pre>
           </Term>
+          <p className="mt-3 text-sm text-muted-foreground">
+            No TypeScript? The same rule works as a comment in your CLAUDE.md.
+          </p>
           <DocLink href={`${DOCS}/verifying-instruction-files.md`}>
             How lint works ›
           </DocLink>
@@ -75,8 +87,9 @@ export function Lint() {
             A CLAUDE.md that keeps growing
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
-            Every session pays for it. lint fails when it grows past your
-            baseline.
+            Claude Code loads it into each session, so it costs tokens each
+            time. <code className="font-mono text-[15px]">lint</code> fails when
+            it grows past the size you recorded.
           </p>
           <Term copyText={CREEP_OUTPUT}>
             {CREEP_OUTPUT.split("\n").map((line, n) => (
@@ -109,9 +122,9 @@ export function Lint() {
           className="text-foreground"
         >
           compiled hooks
-        </a>{" "}
-        — write a hook as a typed function, get the exit codes right by
-        construction.
+        </a>
+        . You write a hook as a typed function, and testbud writes the exit
+        codes for it.
       </p>
     </section>
   );

@@ -71,7 +71,7 @@ export type FetchOutcome =
   | {
       kind: "ok";
       files: RepoFiles;
-      /** Total blob count in the repo tree (the "repo tree — N files" line). */
+      /** Total blob count in the repo tree (the "repo tree: N files" line). */
       treeCount: number;
       /** How many harness files were read (the loading counter's denominator). */
       harnessCount: number;

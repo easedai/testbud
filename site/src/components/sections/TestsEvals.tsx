@@ -53,6 +53,8 @@ interface Pane {
   readonly output?: string;
   /** What this test needs beyond Node, when it needs more. */
   readonly needs?: string;
+  /** What a pass does NOT prove, shown muted under the pane. */
+  readonly scope?: string;
 }
 
 interface MoreEval {
@@ -65,15 +67,8 @@ interface MoreEval {
 
 interface Surface {
   readonly label: string;
-  /**
-   * A caveat shown at the top of the tab's content. Two kinds, because they
-   * are different facts: `experimental` means the API shown may change;
-   * `limit` means a stable API that proves less than a reader might assume.
-   */
-  readonly note?: {
-    readonly kind: "experimental" | "limit";
-    readonly text: string;
-  };
+  /** Shown at the top of the tab's content: the API shown may still change. */
+  readonly experimental?: string;
   readonly test: Pane;
   readonly eval: Pane;
   /** More evals of this surface, each the key lines of a runnable example. */
@@ -82,22 +77,15 @@ interface Surface {
   readonly guide: { readonly text: string; readonly doc: string };
 }
 
-const NOTE_LABEL = {
-  experimental: "Experimental",
-  limit: "Limit",
-} as const satisfies Record<NonNullable<Surface["note"]>["kind"], string>;
-
 const SURFACES: readonly Surface[] = [
   {
     label: "CLAUDE.md",
-    note: {
-      kind: "limit",
-      text: "The test proves your CLAUDE.md reached the model, not that it is followed. Following is the eval.",
-    },
     test: {
       code: claudeMdTest,
       cmd: "npx testbud test claude-md.test.ts",
-      needs: "Needs the claude CLI, no key.",
+      needs: "It needs the claude CLI but no API key.",
+      scope:
+        "This test checks that your CLAUDE.md reached the model. Whether the model follows it is what the eval measures.",
     },
     eval: {
       code: claudeMdEval,
@@ -114,7 +102,7 @@ const SURFACES: readonly Surface[] = [
     test: {
       code: skillTest,
       cmd: "npx testbud test skill.test.ts",
-      needs: "Needs the claude CLI, no key.",
+      needs: "It needs the claude CLI but no API key.",
     },
     eval: {
       code: skillEval,
@@ -141,7 +129,7 @@ const SURFACES: readonly Surface[] = [
         example: "skill-cost.eval.mjs",
       },
       {
-        question: "Does it steal a sibling's prompts?",
+        question: "Does it take prompts meant for another skill?",
         code: `measureSelectionMatrix: {
   pluginDir: "./my-plugin" },
 assert: (report) =>
@@ -150,7 +138,7 @@ assert: (report) =>
         example: "skill-selection-collision.eval.mjs",
       },
       {
-        question: "What does it try to do?",
+        question: "Which commands does it try to run?",
         code: `interceptTools: [{ tool: "Bash",
   when: { command: /git push/ } }],
 checks: [check.tool("Bash", {
@@ -166,10 +154,8 @@ checks: [check.tool("Bash", {
   },
   {
     label: "Subagent",
-    note: {
-      kind: "experimental",
-      text: "The result contract API may change. Enforcing the subagent's tool list in a live session is not solved yet.",
-    },
+    experimental:
+      "The API for checking a subagent's result may change. testbud can't yet enforce a subagent's tool list in a live session.",
     test: { code: subagentTest, cmd: "npx testbud test subagent.test.ts" },
     eval: { code: subagentEval, cmd: "npx testbud eval subagent.eval.ts" },
     guide: {
@@ -189,6 +175,24 @@ checks: [check.tool("Bash", {
   },
 ];
 
+/**
+ * Command output, one block per line. A line too long for the pane wraps with
+ * a hanging indent of 13 columns, the width of an eval row's arm label
+ * (`  ${arm.padEnd(10)} `), so a wrapped row stays under its own text instead
+ * of starting again at the left edge.
+ */
+function Output({ text }: { text: string }) {
+  return (
+    <div className="mt-1">
+      {text.split("\n").map((line, n) => (
+        <pre key={n} className="pl-[13ch] -indent-[13ch] whitespace-pre-wrap">
+          {line || " "}
+        </pre>
+      ))}
+    </div>
+  );
+}
+
 function PaneView({ pane }: { pane: Pane }) {
   return (
     <Term copyText={pane.code}>
@@ -200,7 +204,7 @@ function PaneView({ pane }: { pane: Pane }) {
       <pre className="mt-5">
         <span className="t-mut">$</span> {pane.cmd}
       </pre>
-      {pane.output ? <pre className="mt-1">{pane.output}</pre> : null}
+      {pane.output ? <Output text={pane.output} /> : null}
     </Term>
   );
 }
@@ -223,6 +227,9 @@ function Column({
         {pane.needs ? `${line} ${pane.needs}` : line}
       </p>
       <PaneView pane={pane} />
+      {pane.scope ? (
+        <p className="mt-3 text-sm text-muted-foreground">{pane.scope}</p>
+      ) : null}
     </div>
   );
 }
@@ -234,7 +241,8 @@ function MoreEvals({ items }: { items: readonly MoreEval[] }) {
         More evals
       </h3>
       <p className="mb-5 mt-1.5 text-muted-foreground">
-        Firing is one question. Each of these is a runnable example.
+        Other questions an eval can answer. Each one links to a runnable
+        example.
       </p>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 min-[700px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {items.map((m) => (
@@ -263,7 +271,7 @@ function MoreEvals({ items }: { items: readonly MoreEval[] }) {
   );
 }
 
-export function TestsEvals() {
+export function TestsEvals({ initialTab = 0 }: { initialTab?: number }) {
   return (
     <section
       id="tests"
@@ -271,35 +279,39 @@ export function TestsEvals() {
     >
       <h2 className="section-title mb-4">Test your setup like code.</h2>
       <p className="mb-9 max-w-[600px] text-[19px] text-muted-foreground">
-        A test checks your CLAUDE.md, skill, subagent or hook works as built. An
-        eval measures whether the model follows it.
+        A test checks that your CLAUDE.md, skill, subagent or hook is set up
+        right. An eval runs a real model and measures whether it follows them.
       </p>
-      <Tabs id="surface" tabs={SURFACES.map((s) => ({ label: s.label }))}>
+      <Tabs
+        id="surface"
+        tabs={SURFACES.map((s) => ({ label: s.label }))}
+        initial={initialTab}
+      >
         {(i) => {
           const s = SURFACES[i];
           if (!s) return null;
           return (
             <>
-              {s.note ? (
+              {s.experimental ? (
                 <p className="-mt-2 mb-6 text-[15px] text-muted-foreground">
                   <Badge
                     variant="signal"
                     className="mr-2 px-1.5 py-0 align-middle text-[10px] leading-4"
                   >
-                    {NOTE_LABEL[s.note.kind]}
+                    Experimental
                   </Badge>
-                  {s.note.text}
+                  {s.experimental}
                 </p>
               ) : null}
               <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
                 <Column
                   title="Tests"
-                  line="Deterministic. No model. Runs in CI."
+                  line="Gives the same result on every run, so it can run in CI."
                   pane={s.test}
                 />
                 <Column
                   title="Evals"
-                  line="A real model on your Claude subscription. Prints the token bill."
+                  line="Runs a real model on your Claude subscription and prints what the run cost."
                   pane={s.eval}
                 />
               </div>
@@ -322,7 +334,7 @@ export function TestsEvals() {
         rel="noopener noreferrer"
         className="mt-3 block text-[15px] font-medium text-accent no-underline hover:underline"
       >
-        What each surface covers today ›
+        What you can test, feature by feature ›
       </a>
     </section>
   );

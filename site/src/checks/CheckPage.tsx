@@ -100,7 +100,7 @@ export function CheckPage({ slug }: { slug: string }) {
         </div>
       </Section>
 
-      <Section title="Why it matters">{check.why}</Section>
+      <Section title="What goes wrong">{check.why}</Section>
 
       {check.example && (
         <Section title="Example">
@@ -112,7 +112,7 @@ export function CheckPage({ slug }: { slug: string }) {
 
       <div className="mt-12 border-t border-border pt-8">
         <p className="text-base text-foreground">
-          Grade your own harness against this check and every other:
+          Run this check and all the others on your own repo:
         </p>
         <code className="mt-3 inline-block rounded-md border border-border bg-card px-3 py-2 font-mono text-sm text-foreground">
           $ npx testbud audit
