@@ -5,7 +5,7 @@
 
 declare module "testbud/generated" {
 
-  /** 369 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
+  /** 370 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
   export type EslintRule = 
     | "@eslint-community/eslint-comments/no-restricted-disable"
     | "@eslint-community/eslint-comments/no-unlimited-disable"
@@ -38,6 +38,7 @@ declare module "testbud/generated" {
     | "@typescript-eslint/no-non-null-asserted-optional-chain"
     | "@typescript-eslint/no-non-null-assertion"
     | "@typescript-eslint/no-redundant-type-constituents"
+    | "@typescript-eslint/no-restricted-imports"
     | "@typescript-eslint/no-this-alias"
     | "@typescript-eslint/no-unnecessary-boolean-literal-compare"
     | "@typescript-eslint/no-unnecessary-template-expression"
@@ -445,6 +446,7 @@ declare module "testbud/spec" {
       | "@typescript-eslint/no-non-null-asserted-optional-chain"
       | "@typescript-eslint/no-non-null-assertion"
       | "@typescript-eslint/no-redundant-type-constituents"
+      | "@typescript-eslint/no-restricted-imports"
       | "@typescript-eslint/no-this-alias"
       | "@typescript-eslint/no-unnecessary-boolean-literal-compare"
       | "@typescript-eslint/no-unnecessary-template-expression"

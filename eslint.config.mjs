@@ -25,6 +25,7 @@ import {
   RULE_IDS_IN_IDENTIFIERS,
   RULE_IDS_NOT_IN_STRINGS,
 } from "./eslint-rules/fence-names.mjs";
+import { ZOD_GRANDFATHERED } from "./eslint-rules/zod-grandfathered.mjs";
 import {
   APP_LIBRARIES,
   AS_UNKNOWN_AS,
@@ -778,6 +779,35 @@ export default [
     rules: {
       "no-restricted-imports": ["error", { paths: ONE_COLLECTION_LIBRARY }],
       "no-restricted-syntax": ["error", AS_UNKNOWN_AS],
+    },
+  },
+  // Zod is deprecated: a runtime schema is Effect Schema (rule
+  // one-schema-not-two-guards). The typescript-eslint copy of the rule is used
+  // so its options stay apart from the core no-restricted-imports blocks, which
+  // replace each other's options. Files that used Zod before are grandfathered.
+  {
+    files: ["src/**/*.ts"],
+    ignores: ZOD_GRANDFATHERED,
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "zod",
+              message:
+                'Zod is deprecated in testbud: write the schema with Effect Schema (`import { Schema } from "effect"`). See docs/contributing/rules.md#one-schema-not-two-guards.',
+            },
+          ],
+          patterns: [
+            {
+              group: ["zod/*"],
+              message:
+                "Zod is deprecated in testbud: write the schema with Effect Schema. See docs/contributing/rules.md#one-schema-not-two-guards.",
+            },
+          ],
+        },
+      ],
     },
   },
   // No barrel imports: internal modules must import the LEAF that defines a
