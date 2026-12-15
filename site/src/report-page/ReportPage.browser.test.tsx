@@ -42,7 +42,9 @@ describe("a cached grade on /report", () => {
     expect(fetchRepo).not.toHaveBeenCalled();
     screen.getByRole("button", { name: /re-grade/ }).click();
     // Guards: re-grade reading the same cache entry instead of GitHub.
-    expect(await screen.findByText(/not found, or private/i)).toBeTruthy();
+    expect(
+      await screen.findByText(/does not exist or is private/i),
+    ).toBeTruthy();
     expect(fetchRepo).toHaveBeenCalledTimes(1);
   });
 

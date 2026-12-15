@@ -255,7 +255,7 @@ export function unmeasuredHooksNote(n: number): readonly string[] {
   return n === 0
     ? []
     : [
-        `  ${String(n)} hand-written hook line(s): coverage not measured — testbud does not read what they run; \`<!-- testbud:file <path> -->\` beside a rule keeps its script checked`,
+        `  ${String(n)} hand-written hook line(s): coverage not measured; testbud does not read what they run; \`<!-- testbud:file <path> -->\` beside a rule keeps its script checked`,
       ];
 }
 
@@ -374,19 +374,19 @@ export function formatEvidence(counts: EvidenceCounts): string {
   const parts: string[] = [];
   if (counts.executed > 0) {
     parts.push(
-      `${String(counts.executed)} MEASURED BY A RUN — a recorded run exercised ` +
+      `${String(counts.executed)} MEASURED BY A RUN: a recorded run exercised ` +
         `the surface and reported checks (.testbud/coverage.json)`,
     );
   }
   if (counts.colocated > 0) {
     parts.push(
-      `${String(counts.colocated)} colocated — a test NAMED after the surface, ` +
+      `${String(counts.colocated)} colocated: a test NAMED after the surface, ` +
         `in the surface's own place. This says the file EXISTS, not that it ran`,
     );
   }
   if (counts.configured > 0) {
     parts.push(
-      `${String(counts.configured)} configured — a test NAMED after the surface ` +
+      `${String(counts.configured)} configured: a test NAMED after the surface ` +
         `at a \`{surface}\` path you configured. Same name binding as colocation, ` +
         `different place; still only says the file EXISTS`,
     );

@@ -128,7 +128,7 @@ describe("scan e2e — Claude Code (dogfood real OSS)", () => {
     assert.equal(r.exitCode, 0);
     assert.match(r.stdout, /Harness: claude-code \(from /);
     // ships an agent with no `tools:` line → the inherits-all footgun
-    assert.match(r.stdout, /inherits all — no contract/);
+    assert.match(r.stdout, /inherits all, no contract/);
   });
 });
 
@@ -298,7 +298,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // were printed.
     assert.match(
       r.stdout,
-      /nothing to check — 0 skills, 0 agents, 0 commands were read/,
+      /nothing to check: 0 skills, 0 agents, 0 commands were read/,
     );
     assert.doesNotMatch(r.stdout, /no structural issues found/);
   });
@@ -375,7 +375,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // A subagent rule is configured, but Codex has no subagents → n/a, not a
     // false pass and not a crash.
     assert.match(r.stdout, /Subagent tool-contract check:/);
-    assert.match(r.stdout, /n\/a — codex has no subagents/);
+    assert.match(r.stdout, /n\/a: codex has no subagents/);
   });
 
   it("mixed repo: warns it matches both harnesses, and --harness overrides", async () => {
@@ -1501,7 +1501,7 @@ describe("a skill ref that resolves only from the repo root is a note (#382)", (
 });
 
 // The rule map is an unscored experimental preview, so it follows the same
-// switch as the "Experimental — doesn't change your grade" blocks (#441): absent from a
+// switch as the "Experimental: doesn't change your grade" blocks (#441): absent from a
 // default audit on every surface, present once `--preset=experimental` is on.
 describe("the rule map follows the ungraded switch", () => {
   let dir = "";
@@ -1542,7 +1542,7 @@ describe("the rule map follows the ungraded switch", () => {
 // with skills: off by default (no finding, no block, score untouched),
 // `--preset=experimental` turns it on at warn for one run (lint exits 0), a
 // config entry turns it on with no flag, and whichever turned it on, the
-// findings sit in the "Experimental — doesn't change your grade" block and the score is the
+// findings sit in the "Experimental: doesn't change your grade" block and the score is the
 // score of the same repo without the bad reference.
 describe("the experimental rule group (skill-resource-resolves)", () => {
   const repos: string[] = [];
@@ -1602,7 +1602,7 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
       assert.doesNotMatch(audit.stdout, /references\/notes\.md/);
       assert.doesNotMatch(
         audit.stdout,
-        /Experimental — doesn't change your grade/,
+        /Experimental: doesn't change your grade/,
       );
       const json: unknown = JSON.parse(
         (await run(`audit ${harness} --json`, dir)).stdout,
@@ -1631,7 +1631,7 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
       const text = (
         await run(`audit ${harness} --preset=experimental --verbose`, dir)
       ).stdout;
-      assert.match(text, /Experimental — doesn't change your grade:/);
+      assert.match(text, /Experimental: doesn't change your grade:/);
       assert.match(
         text,
         /✗ \S+SKILL\.md:5: pdf: bundled resource "references\/notes\.md" is referenced but missing/,
@@ -1662,7 +1662,7 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
       assert.match(lint.stdout, /is referenced but missing/);
       assert.match(
         (await run(`audit ${harness}`, dir)).stdout,
-        /Experimental — doesn't change your grade:/,
+        /Experimental: doesn't change your grade:/,
       );
       const viaExtends = makeRepo(skillsDir, true, {
         extends: "testbud:experimental",

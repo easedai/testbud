@@ -25,10 +25,10 @@ function messageOf(ref: DeadReference): string {
   switch (ref.resolution.kind) {
     case "missing":
       return ref.resolution.moved === undefined
-        ? `names ${ref.token}, which exists nowhere in the repository — the agent follows it and gets nothing.`
-        : `names ${ref.token}, which does not exist; a file of that name is at ${ref.resolution.moved} — moved?`;
+        ? `names ${ref.token}, which exists nowhere in the repository, so the agent follows it and gets nothing.`
+        : `names ${ref.token}, which does not exist; a file of that name is at ${ref.resolution.moved}, moved?`;
     case "case-mismatch":
-      return `names ${ref.token}, but it is ${ref.resolution.actual} — it opens on a case-insensitive file system (macOS) and not on Linux or in CI.`;
+      return `names ${ref.token}, but it is ${ref.resolution.actual}; it opens on a case-insensitive file system (macOS) and not on Linux or in CI.`;
   }
 }
 

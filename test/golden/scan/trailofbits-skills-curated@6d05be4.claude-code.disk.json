@@ -111,7 +111,7 @@
           "score": null,
           "weight": 1,
           "findings": [
-            "no skill read — nothing whose triggering could be scored"
+            "no skill read, so no triggering could be scored"
           ]
         },
         {
@@ -151,7 +151,7 @@
       "instructionsOnly": true
     },
     "verdict": {
-      "sentence": "A — clean. Nothing blocking, nothing flagged.",
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
       "headline": "Clean.",
       "detail": "Nothing blocking, nothing flagged.",
       "lead": null,

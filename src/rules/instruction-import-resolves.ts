@@ -29,13 +29,13 @@ import {
 function messageOf(issue: UnresolvedImport): string {
   switch (issue.resolution.kind) {
     case "missing":
-      return `imports ${issue.path}, which does not exist — the harness loads nothing for it.`;
+      return `imports ${issue.path}, which does not exist, so the harness loads nothing for it.`;
     case "case-mismatch":
-      return `imports ${issue.path}, but the file is ${issue.resolution.actual} — it loads on a case-insensitive file system (macOS) and not on Linux or in CI.`;
+      return `imports ${issue.path}, but the file is ${issue.resolution.actual}; it loads on a case-insensitive file system (macOS) and not on Linux or in CI.`;
     case "not-a-file":
       return issue.resolution.is === "dir"
-        ? `imports ${issue.path}, which is a directory, not a file — the harness loads nothing for it.`
-        : `imports ${issue.path}, which is not a readable file (a broken symlink, or a special file) — the harness loads nothing for it.`;
+        ? `imports ${issue.path}, which is a directory, not a file, so the harness loads nothing for it.`
+        : `imports ${issue.path}, which is not a readable file (a broken symlink, or a special file), so the harness loads nothing for it.`;
   }
 }
 

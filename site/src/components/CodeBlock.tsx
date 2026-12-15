@@ -3,11 +3,11 @@ import { Highlight, type PrismTheme } from "prism-react-renderer";
 /**
  * The one code block on the site — highlighted, and wrapping.
  *
- * THEME: the Oceanic Material token hues on a warm near-black ground, defined
+ * THEME: the Oceanic Material token hues on a near-black ground, defined
  * here as data rather than pulled from a theme package. prism-react-renderer
  * takes a plain object, so the palette IS the config; a second dependency would
- * buy nothing. Code stays dark on the light page (#1B1A17 ground, #E9E4D8 text,
- * #8F897C comment; #6699CC blue, #99C794 green, #C594C5 purple, #F99157 orange,
+ * buy nothing. Code stays dark on the light page (#18181B ground, #E4E4E7 text,
+ * #A1A1AA comment; #6699CC blue, #99C794 green, #C594C5 purple, #F99157 orange,
  * #5FB3B3 cyan).
  *
  * 🔴 WRAPPING IS NOT COSMETIC — it is the mobile contract. `site/e2e/mobile.spec.ts`
@@ -18,11 +18,11 @@ import { Highlight, type PrismTheme } from "prism-react-renderer";
  * A previous version of these blocks used `overflow-x-auto` and bled 258px.
  */
 const oceanic: PrismTheme = {
-  plain: { color: "#E9E4D8", backgroundColor: "#1B1A17" },
+  plain: { color: "#E4E4E7", backgroundColor: "#18181B" },
   styles: [
     {
       types: ["comment", "prolog", "doctype", "cdata"],
-      style: { color: "#8F897C", fontStyle: "italic" },
+      style: { color: "#A1A1AA", fontStyle: "italic" },
     },
     { types: ["punctuation"], style: { color: "#A7ADBA" } },
     {

@@ -12,10 +12,23 @@ import type {
   MetricStat,
   TriggerRateReport,
 } from "./core/eval-report.js";
-import { describeVerdict } from "./core/evidence.js";
+import {
+  describeVerdict,
+  verdictLabel,
+  type Verdict,
+} from "./core/evidence.js";
 import { experimental_verdict } from "./stats.js";
 import { contextSummaryLines } from "./core/context-evidence.js";
 import { inheritLine, skillZeroNote } from "./eval-check-report.js";
+import { plain, type Paint, type Tone } from "./term-render.js";
+
+/** `text` cut to `max` characters at a word boundary, with `…` when cut. */
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${space > 0 ? cut.slice(0, space) : cut}…`;
+}
 
 /** Render one metric: `name=mean±se pass^k=…` (se/pass^k shown when measured). */
 function formatMetric(
@@ -25,9 +38,9 @@ function formatMetric(
 ): string {
   const base =
     stat && stat.se > 0
-      ? `${name}=${mean.toFixed(2)}±${stat.se.toFixed(2)}`
-      : `${name}=${mean.toFixed(2)}`;
-  return stat && stat.n > 0 ? `${base} pass^k=${String(stat.passK)}` : base;
+      ? `${name} ${mean.toFixed(2)} ± ${stat.se.toFixed(2)}`
+      : `${name} ${mean.toFixed(2)}`;
+  return stat && stat.n > 0 && stat.passK === 1 ? `${base}, every trial` : base;
 }
 
 /** Compact tokens like `3.4k`; whole numbers under 1000 stay as-is. */
@@ -44,10 +57,38 @@ function formatUsage(u: ArmUsage): string {
   return `  ($${u.totalCostUsd.toFixed(4)} · ${(u.meanDurationMs / 1000).toFixed(1)}s/run · ${tok} tok)`;
 }
 
+/** The verdict's leading label in its tone: BETTER good, WORSE bad, the rest a warning. */
+function paintVerdict(v: Verdict, paint: Paint): string {
+  const label = verdictLabel(v);
+  return `${paint(VERDICT_TONE[v.kind], label)}${describeVerdict(v).slice(label.length)}`;
+}
+
+const VERDICT_TONE: Readonly<Record<Verdict["kind"], Tone>> = {
+  better: "good",
+  worse: "bad",
+  "no-signal": "warn",
+  unmeasured: "warn",
+};
+
+/** A context line's leading mark in its tone: ✓ good, ✗ bad, ⚠ a warning. */
+function paintMark(line: string, paint: Paint): string {
+  const tone = MARK_TONE.get(line.charAt(0));
+  return tone === undefined
+    ? line
+    : `${paint(tone, line.charAt(0))}${line.slice(1)}`;
+}
+
+const MARK_TONE: ReadonlyMap<string, Tone> = new Map<string, Tone>([
+  ["✓", "good"],
+  ["✗", "bad"],
+  ["⚠", "warn"],
+]);
+
 /** One `verdict` line per arm × metric against `baseline`; none without one. */
 function verdictLines(
   report: EvalReport,
   baseline: string | undefined,
+  paint: Paint,
 ): readonly string[] {
   const base = baseline === undefined ? undefined : report.arms[baseline];
   if (baseline === undefined || base === undefined) return [];
@@ -56,7 +97,7 @@ function verdictLines(
     .flatMap(([arm, r]) =>
       Object.keys(r.stats).map(
         (metric) =>
-          `  verdict    ${arm} vs ${baseline} on ${metric}: ${describeVerdict(experimental_verdict(report, baseline, arm, metric))}`,
+          `  verdict    ${arm} vs ${baseline} on ${metric}: ${paintVerdict(experimental_verdict(report, baseline, arm, metric), paint)}`,
       ),
     );
 }
@@ -99,11 +140,12 @@ function skillZeroLines(
 
 export function formatEvalReport(
   report: EvalReport,
-  opts: { readonly baseline?: string } = {},
+  opts: { readonly baseline?: string; readonly paint?: Paint } = {},
 ): string {
-  const head = `${report.name} (${String(report.trials)} trials/arm)`;
+  const paint = opts.paint ?? plain;
+  const head = `${report.name} · ${String(report.trials)} trials per arm`;
   const cost = costLabel(report);
-  const lines = [cost === "" ? head : `${head} — ${cost}`];
+  const lines = [cost === "" ? head : `${head} · ${cost}`];
   for (const [arm, r] of Object.entries(report.arms)) {
     const parts = Object.entries(r.metrics)
       .map(([k, v]) => formatMetric(k, v, r.stats[k]))
@@ -111,7 +153,7 @@ export function formatEvalReport(
     lines.push(
       `  ${arm.padEnd(10)} ${parts}${formatUsage(r.usage)}`,
       ...contextSummaryLines(r.context ?? []).map(
-        (line) => `  ${arm.padEnd(10)} ${line}`,
+        (line) => `  ${arm.padEnd(10)} ${paintMark(line, paint)}`,
       ),
       ...skillZeroLines(report, arm, r),
     );
@@ -119,13 +161,13 @@ export function formatEvalReport(
     // (`unansweredInReport`), not again under every arm of the table.
     if (r.unansweredStubCalls.length > 0)
       lines.push(
-        `  ⚠ ${arm}: ${String(r.unansweredStubCalls.length)} stub call(s) went unanswered — the report is not a measurement`,
+        `  ⚠ ${arm}: ${String(r.unansweredStubCalls.length)} stub call(s) went unanswered, so this report is not a measurement`,
       );
   }
   return [
     ...lines,
     ...(report.experimental_regressionCases ?? []).map(caseLine),
-    ...verdictLines(report, opts.baseline),
+    ...verdictLines(report, opts.baseline, paint),
     ...inheritLines(report.env),
   ].join("\n");
 }
@@ -163,11 +205,11 @@ export function formatTriggerRateReport(report: TriggerRateReport): string {
   const pct = (report.rate * 100).toFixed(0);
   const lines: string[] = [];
   if (report.experimental) {
-    lines.push(`⚠ EXPERIMENTAL — ${report.experimental}`);
+    lines.push(`⚠ experimental: ${report.experimental}`);
   }
   lines.push(`trigger-rate: ${pct}% (${String(report.n)} runs)`);
   for (const p of report.perPrompt) {
-    lines.push(`  ${p.rate.toFixed(2)}  ${p.prompt.slice(0, 60)}`);
+    lines.push(`  ${p.rate.toFixed(2)}  ${clip(p.prompt, 60)}`);
   }
   if (report.falsePositiveRate !== undefined) {
     const fpr = (report.falsePositiveRate * 100).toFixed(0);
@@ -177,9 +219,7 @@ export function formatTriggerRateReport(report: TriggerRateReport): string {
         : `${(report.precision * 100).toFixed(0)}%`;
     lines.push(`false-positive: ${fpr}%  precision: ${prec}`);
     for (const p of report.perIrrelevant ?? []) {
-      lines.push(
-        `  ${p.rate.toFixed(2)}  [irrelevant] ${p.prompt.slice(0, 48)}`,
-      );
+      lines.push(`  ${p.rate.toFixed(2)}  [irrelevant] ${clip(p.prompt, 48)}`);
     }
   }
   // Honest labelling: an isolated run measures the skill alone, with no competing
@@ -187,8 +227,8 @@ export function formatTriggerRateReport(report: TriggerRateReport): string {
   // and false-positive a LOWER bound. Say so, or point at the whole-harness count.
   lines.push(
     report.competitors > 0
-      ? `whole-harness: measured against ${String(report.competitors)} competing skill(s)`
-      : "isolated: no competing skills — recall is an upper bound, false-positive a lower bound (populate `installSet` for a release-gate measurement)",
+      ? `measured with ${String(report.competitors)} other skill(s) installed`
+      : "measured alone: with other skills installed it may fire less often and misfire more (add them with `installSet`)",
   );
   // A TOTAL zero is far more often a wiring mistake than a finding, and it does
   // not look like one: the report is well-formed, the runs executed, and every
@@ -202,21 +242,21 @@ export function formatTriggerRateReport(report: TriggerRateReport): string {
   // must not be second-guessed; a checker that hedges on good data gets ignored.
   if (report.n > 0 && report.rate === 0)
     lines.push(
-      "⚠ nothing fired on ANY prompt. That is usually SETUP, not the description — check, in order:\n" +
+      "⚠ nothing fired on any prompt. That is usually the setup, not the description. Check, in order:\n" +
         // The runtime RESOLVED the namespace before spending a token, so it
         // prints the id that should have matched instead of telling the reader
         // to go work it out. With `skillsDir` the name is not even the user's
         // choice — the packager picks it — so "check the id" was advice about a
         // value they had never seen.
         (report.namespace !== undefined
-          ? "  1. the id in `fired` — your skills installed under " +
+          ? "  1. the id in `fired`: your skills installed under " +
             `\`${report.namespace}\`, so \`check.skill\` matches ` +
             `\`${report.namespace}:<skill>\`; a bare name silently never matches;\n`
-          : "  1. the id in `fired` — `check.skill` matches the NAMESPACED id " +
+          : "  1. the id in `fired`: `check.skill` matches the namespaced id " +
             "(`<plugin>:<skill>`); a bare name silently never matches;\n") +
-        "  2. the install field — a loose `.claude/skills` dir needs `skillsDir`, " +
+        "  2. the install field: a loose `.claude/skills` dir needs `skillsDir`, " +
         "not `pluginDir` (which wants a full plugin manifest);\n" +
-        "  3. the `fixture` — a run starts in an EMPTY cwd, so a prompt about a " +
+        "  3. the `fixture`: a run starts in an empty cwd, so a prompt about a " +
         "file that does not exist is one the model is right to decline.\n" +
         "  Rule out all three before recording this as a fact about the skill.",
     );

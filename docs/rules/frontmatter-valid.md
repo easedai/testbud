@@ -14,7 +14,7 @@ findings:
 
 | The harness…                        | Finding                                                                                            | Effect                                                                                    |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| **drops** the block                 | `frontmatter is not valid YAML — fields may not parse as intended`                                 | Every field is ignored: name, description, the tool contract                              |
+| **drops** the block                 | `frontmatter is not valid YAML; fields may not parse as intended`                                  | Every field is ignored: name, description, the tool contract                              |
 | **reads** it though js-yaml rejects | `strict YAML parsers reject this frontmatter (<error>); claude-code reads it, other tools may not` | The harness is fine; another tool that parses the file (a linter, a sync tool) may not be |
 
 **Claude Code reads more than strict YAML.** Checked live on Claude Code 2.1.340,

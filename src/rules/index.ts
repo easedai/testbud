@@ -164,7 +164,7 @@ export const RULES = [
     defaultSeverity: "warn",
     cure: "edit",
     summary:
-      "Near-duplicate rules within one spec (NCD similarity) — two rules saying the same thing.",
+      "Near-duplicate rules within one spec (NCD similarity): two rules saying the same thing.",
     detector: "findDuplicateRules",
   }),
   defineRule({
@@ -266,7 +266,7 @@ export const RULES = [
     summary: "A subagent's tools: are all real (no never-available / typo).",
     detector: "verifyToolContract / scoredIssues",
     upstreamPrevention:
-      "typed experimental_agent() vocabulary + compileAgent — an unknown tool is a tsc/compile error",
+      "typed experimental_agent() vocabulary + compileAgent: an unknown tool is a tsc/compile error",
   }),
   defineRule({
     id: "hook-events",
@@ -484,7 +484,7 @@ export const RULES = [
     summary: "A hook that looks like it blocks actually can (event + field).",
     detector: "hookBlockIssues",
     upstreamPrevention:
-      "compiled hooks — deny compiles to exit 2; the field/exit code is never hand-written",
+      "compiled hooks: deny compiles to exit 2; the field/exit code is never hand-written",
   }),
   defineRule({
     id: "hook-matcher",

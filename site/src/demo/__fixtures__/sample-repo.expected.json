@@ -60,7 +60,7 @@
         "notMeasured": true,
         "findings": [
           "3 surfaces never measured with a real model",
-          "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
+          "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
         ]
       }
     ],
@@ -90,8 +90,8 @@
     {
       "surface": "reviewer",
       "action": "fix",
-      "rationale": "Tool \"Grepp\" matches no known name — the subagent never gets it. Did you mean \"Grep\"?",
-      "fix": "In \"reviewer\", change the tool \"Grepp\" to \"Grep\" — as written it isn't a real tool, so it's dropped and the agent can't use it.",
+      "rationale": "Tool \"Grepp\" matches no known name: the subagent never gets it. Did you mean \"Grep\"?",
+      "fix": "In \"reviewer\", change the tool \"Grepp\" to \"Grep\". As written it isn't a real tool, so it's dropped and the agent can't use it.",
       "detector": "subagent-tool-contract",
       "confidence": "likely"
     },
@@ -99,7 +99,7 @@
       "surface": "\"deploy\" (skills/deploy/SKILL.md) ↔ \"release\" (skills/release/SKILL.md)",
       "action": "differentiate",
       "rationale": "skills \"deploy\" (skills/deploy/SKILL.md) and \"release\" (skills/release/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-      "fix": "Differentiate the descriptions of \"deploy\" (skills/deploy/SKILL.md) and \"release\" (skills/release/SKILL.md) (1 similar) — the selector picks by description, so near-identical text makes it fire the wrong one.",
+      "fix": "Differentiate the descriptions of \"deploy\" (skills/deploy/SKILL.md) and \"release\" (skills/release/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
       "detector": "description-overlap",
       "confidence": "possible"
     }

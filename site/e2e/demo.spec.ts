@@ -64,7 +64,9 @@ async function mockRepo(
 
 async function gradeRepo(page: Page): Promise<void> {
   await page.goto("/");
-  await page.getByRole("button", { name: /grade your own repo/i }).click();
+  await page
+    .getByRole("button", { name: /grade another public repo/i })
+    .click();
   const input = page.getByLabel(/GitHub repo to grade/i);
   await input.click();
   await input.fill("acme/widgets");
@@ -79,7 +81,7 @@ test("types a repo → the real graded report renders in-frame", async ({
 
   // The terminal's title names their repo + tags it "your repo" (a typed report,
   // not an example).
-  await expect(page.getByText("acme/widgets · your repo")).toBeVisible();
+  await expect(page.getByText("your repo · acme/widgets")).toBeVisible();
   // Guards: the engine's grade line printed INSIDE the result frame — the
   // example list carries grade letters of its own, which once satisfied a
   // page-wide match on their own.
@@ -111,7 +113,7 @@ test("a repo with no harness shows the in-frame empty state, not an error", asyn
   await mockRepo(page, {}, ["README.md", "src/index.js", "package.json"]);
   await gradeRepo(page);
 
-  await expect(page.getByText(/No Claude Code harness in/i)).toBeVisible();
+  await expect(page.getByText(/has no Claude Code setup/i)).toBeVisible();
   // The in-frame empty state hands off to the CLI via an inline copy pill — the
   // command is `npx testbud audit` (repo-agnostic), not a `$ testbud audit <slug>`
   // echo. There's also the always-present private-repo hand-off pill, so match ≥1.

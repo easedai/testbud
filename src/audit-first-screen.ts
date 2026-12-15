@@ -111,7 +111,7 @@ function headLines(
   paint: Paint,
 ): readonly string[] {
   const s = report.score;
-  const title = `testbud audit · ${name}`;
+  const title = name;
   const inv = inventoryLine(report.inventory);
   const right =
     s.grade === null ? "not scored" : `${s.grade}  ${String(s.overall)}/100`;
@@ -281,7 +281,7 @@ function alertLines(
       : [
           paint(
             "muted",
-            `ℹ ${String(rest)} ${rest === 1 ? "tip, doesn't" : "tips, don't"} change your grade · run with --verbose`,
+            `ℹ ${String(rest)} info ${rest === 1 ? "finding" : "findings"}, not graded · run with --verbose`,
           ),
         ];
   return [...own.map((a) => a.line), ...pointer].map((l) => `  ${l}`);

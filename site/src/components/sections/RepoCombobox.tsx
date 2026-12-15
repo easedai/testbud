@@ -234,9 +234,9 @@ export function RepoCombobox({
           )}
           {rateLimited && (
             <div className="px-4 py-2.5 text-sm text-muted-foreground">
-              GitHub&apos;s anonymous rate limit is hit — type the full{" "}
-              <span className="font-mono text-foreground">owner/repo</span> and
-              press Enter to grade it directly.
+              GitHub&apos;s limit for anonymous requests is reached. Type the
+              full <span className="font-mono text-foreground">owner/repo</span>{" "}
+              and press Enter to grade it.
             </div>
           )}
           {hits.map((hit, i) => (
@@ -289,7 +289,7 @@ export function RepoCombobox({
           // directly from the browser (so what you type reaches GitHub), and the
           // trust pillar is that NO testbud server is ever involved. Don't claim
           // "nothing leaves the browser" — the GitHub calls do.
-          "Public repos, via the GitHub API — no testbud server, nothing uploaded."
+          "Public repos only. Your browser calls the GitHub API directly, with no testbud server in between."
         )}
       </p>
     </div>

@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { Check, Copy, Link2, Star, Lock } from "lucide-react";
-import type { AuditReport } from "@testbud/report-view";
+import { band, TEXT, type AuditReport } from "@testbud/report-view";
 import { Term } from "@/components/Term";
 import { AuditLines, plainText } from "@/components/AuditTerminal";
 import { CachedBadge } from "@/components/CachedBadge";
@@ -67,10 +67,9 @@ function reportHref(view: View): string {
 }
 
 /** Grade → band color token (matches the report's bands: A passing, B–D warn, F bad). */
-function gradeTone(grade: string): string {
-  if (grade === "A") return "text-good";
-  if (grade === "F") return "text-bad";
-  return "text-warn";
+/** The grade letter's colour: the report's own score band, as the CLI colours it. */
+function gradeTone(score: AuditReport["score"]): string {
+  return TEXT[band("overall" in score ? score.overall : null)];
 }
 
 // ---------------------------------------------------------------------------
@@ -95,14 +94,14 @@ function InlineCommand() {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex items-center gap-1.5 rounded-md border border-[#3a3731] px-2 py-0.5 align-middle text-[#e9e4d8] transition-colors hover:border-[#8f897c]"
+      className="inline-flex items-center gap-1.5 rounded-md border border-[#3f3f46] px-2 py-0.5 align-middle text-[#e4e4e7] transition-colors hover:border-[#a1a1aa]"
     >
       <span className="select-none t-mut">$</span>
       {AUDIT_CMD}
       {copied ? (
         <Check className="h-3.5 w-3.5 text-[#6fbf73]" aria-hidden />
       ) : (
-        <Copy className="h-3.5 w-3.5 text-[#8f897c]" aria-hidden />
+        <Copy className="h-3.5 w-3.5 text-[#a1a1aa]" aria-hidden />
       )}
     </button>
   );
@@ -118,7 +117,7 @@ function StepLog({ detail }: { detail: LoadingState }) {
         {treeCount === null ? (
           <span className="t-mut">→ fetching repo tree…</span>
         ) : (
-          `✓ repo tree — ${treeCount} files`
+          `✓ repo tree: ${treeCount} files`
         )}
       </div>
       {files !== null && (
@@ -130,7 +129,7 @@ function StepLog({ detail }: { detail: LoadingState }) {
           </div>
           {files.of > 0 && (
             <div
-              className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[#3a3731]"
+              className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[#3f3f46]"
               role="progressbar"
               aria-valuenow={files.done}
               aria-valuemin={0}
@@ -155,24 +154,22 @@ function StepLog({ detail }: { detail: LoadingState }) {
 
 /** One in-frame edge state — same frame + header, terminal-toned body, own CTA. */
 function EdgeState({ view }: { view: TerminalView }) {
-  const slug = <span className="text-[#e9e4d8]">{view.slug}</span>;
+  const slug = <span className="text-[#e4e4e7]">{view.slug}</span>;
   let body: ReactNode = null;
   if (view.k === "empty") {
     body = (
       <>
         <p>
-          <strong>No Claude Code harness in {slug}.</strong> No CLAUDE.md or
-          .claude/ — nothing for the browser demo to grade.
+          <strong>{slug} has no Claude Code setup.</strong> It has no CLAUDE.md
+          or .claude/ folder, so the browser demo has nothing to grade.
         </p>
         <p className="mt-3">
-          The browser demo grades Claude Code. For Codex (AGENTS.md / .codex),
-          or any harness that lives in a repo, grade it where it lives:{" "}
-          <InlineCommand />
+          The browser demo reads Claude Code files only. For Codex (AGENTS.md or
+          .codex/), run the CLI in the repo: <InlineCommand />
         </p>
         <p className="mt-3">
-          Or tap a graded example above — like{" "}
-          <span className="text-[#e9e4d8]">obra/superpowers</span> or{" "}
-          <span className="text-[#e9e4d8]">oh-my-claudecode</span>.
+          Or pick one of the graded examples, such as{" "}
+          <span className="text-[#e4e4e7]">obra/superpowers</span>.
         </p>
       </>
     );
@@ -180,59 +177,55 @@ function EdgeState({ view }: { view: TerminalView }) {
     body = (
       <>
         <p>
-          <strong>{slug} is a plugin marketplace</strong> — a collection of
-          plugins, not a single harness. The browser demo grades one plugin at a
-          time.
+          <strong>{slug} is a plugin marketplace.</strong> It lists many
+          plugins, and the browser demo grades one plugin at a time.
         </p>
         <p className="mt-3">
-          The CLI expands a marketplace and ranks every member into a
-          leaderboard: <InlineCommand />
+          The CLI grades every plugin in a marketplace and ranks them:{" "}
+          <InlineCommand />
         </p>
         <p className="mt-3">
-          Or tap a graded example above — like{" "}
-          <span className="text-[#e9e4d8]">obra/superpowers</span> or{" "}
-          <span className="text-[#e9e4d8]">oh-my-claudecode</span>.
+          Or pick one of the graded examples, such as{" "}
+          <span className="text-[#e4e4e7]">obra/superpowers</span>.
         </p>
       </>
     );
   } else if (view.k === "notfound") {
     body = (
       <p>
-        <strong>Couldn&apos;t read {slug}</strong> — not found, or private. The
-        browser demo can only fetch public repos. The CLI has no such limit — it
-        reads your working copy, and nothing leaves your machine:{" "}
+        <strong>Couldn&apos;t read {slug}.</strong> It does not exist or is
+        private, and the browser demo can only fetch public repos. The CLI reads
+        your local copy instead, and your files stay on your machine:{" "}
         <InlineCommand />
       </p>
     );
   } else if (view.k === "ratelimit") {
     body = (
       <p>
-        <strong>GitHub&apos;s anonymous API limit hit</strong> (60 requests/hour
-        per IP — not testbud&apos;s limit). The featured reports above still
-        work. Or skip the API entirely — the CLI reads your disk:{" "}
+        <strong>GitHub&apos;s limit for anonymous requests is reached.</strong>{" "}
+        GitHub allows 60 requests an hour per IP address. The example reports
+        still work, and the CLI reads your disk without the API:{" "}
         <InlineCommand />
       </p>
     );
   } else if (view.k === "too-large") {
     body = (
       <p>
-        <strong>{slug} is too large</strong> for the browser demo to read fully
-        — GitHub truncates the file tree for very big repos, so a grade here
-        could miss files. The CLI reads your working copy directly, with no such
-        limit: <InlineCommand />
+        <strong>{slug} is too large for the browser demo.</strong> GitHub cuts
+        the file list short for very big repos, so a grade here could miss
+        files. The CLI reads your local copy in full: <InlineCommand />
       </p>
     );
   } else {
     body = (
       <p>
         <strong>Couldn&apos;t reach GitHub</strong> for {slug}. Check your
-        connection and try again — or run it locally, where nothing leaves your
-        machine: <InlineCommand />
+        connection and try again, or run it on your machine: <InlineCommand />
       </p>
     );
   }
   return (
-    <div className="t-mut [&_strong]:font-normal [&_strong]:text-[#e9e4d8]">
+    <div className="t-mut [&_strong]:font-normal [&_strong]:text-[#e4e4e7]">
       {body}
     </div>
   );
@@ -429,8 +422,10 @@ export function DemoAudit() {
       : frameView.k === "report"
         ? "your repo"
         : "";
+  // The label leads: a phone truncates the end of the title, and "example"
+  // versus "your repo" is the part that must never be cut.
   const title = label
-    ? `${headerSlug(frameView)} · ${label}`
+    ? `${label} · ${headerSlug(frameView)}`
     : headerSlug(frameView);
 
   const intro = (
@@ -438,29 +433,16 @@ export function DemoAudit() {
       {input !== "closed" ? (
         <>
           <p className="text-muted-foreground">
-            Type any public GitHub repo. It runs on this page.
+            Enter any public GitHub repo. The audit runs in your browser.
           </p>
           <div className="[&>div]:mx-0 [&>div]:mt-5 [&>div]:max-w-none">
             <RepoCombobox onSubmit={run} autoFocus={input === "click"} />
           </div>
         </>
       ) : (
-        <>
-          <p className="text-muted-foreground">
-            A real audit of a popular repo, run on this page. Pick another
-            below, or grade your own.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              track("demo_open_input");
-              setInput("click");
-            }}
-            className="mt-5 inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-4 py-2 font-medium transition-colors hover:border-foreground"
-          >
-            Grade your own repo ›
-          </button>
-        </>
+        <p className="text-muted-foreground">
+          Real audits, run in your browser. Pick one.
+        </p>
       )}
     </div>
   );
@@ -486,7 +468,7 @@ export function DemoAudit() {
               >
                 <span
                   className={cn(
-                    "min-w-0 flex-1 truncate font-mono text-sm",
+                    "min-w-0 flex-1 font-mono text-sm break-all",
                     active && "font-medium",
                   )}
                 >
@@ -505,7 +487,7 @@ export function DemoAudit() {
                 <span
                   className={cn(
                     "w-5 text-right font-display text-lg font-bold",
-                    gradeTone(grade),
+                    gradeTone(f.report.score),
                   )}
                   aria-label={`grade ${grade}`}
                 >
@@ -516,13 +498,23 @@ export function DemoAudit() {
           );
         })}
       </ul>
+      {input === "closed" ? (
+        <button
+          type="button"
+          onClick={() => {
+            track("demo_open_input");
+            setInput("click");
+          }}
+          className="mt-5 block text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+        >
+          Grade another public repo →
+        </button>
+      ) : null}
       <p className="mt-6 text-sm text-muted-foreground">
         <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
-        Private repo? Run{" "}
-        <code className="font-mono text-foreground">
-          npx testbud audit
-        </code>{" "}
-        inside it. Nothing leaves your machine.
+        For a private repo, run{" "}
+        <code className="font-mono text-foreground">npx testbud audit</code> in
+        its folder.
       </p>
     </div>
   );
@@ -542,9 +534,9 @@ export function DemoAudit() {
         {report && (
           <a
             href={reportHref(frameView)}
-            className="text-[15px] font-medium text-accent no-underline hover:underline"
+            className="text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
           >
-            Open the full report ›
+            Open the full report →
           </a>
         )}
         {cachedAtOf(frameView) !== undefined && (
@@ -559,12 +551,12 @@ export function DemoAudit() {
   );
 
   return (
-    <section id="try" className="band band-tint scroll-mt-20">
+    <section id="try" className="band band-try scroll-mt-20">
       <div className="mx-auto w-full max-w-[1180px] px-6">
-        <h2 className="section-title">Grade a public repo in your browser.</h2>
+        <h2 className="section-title">What it finds in popular plugins.</h2>
         {/* Phone: input, result, examples. Wide: input and examples on the
             left, the result beside them. */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 [grid-template-areas:'intro'_'result'_'examples'] min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:grid-rows-[auto_1fr] min-[1000px]:gap-x-16 min-[1000px]:[grid-template-areas:'intro_result'_'examples_result']">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 [grid-template-areas:'intro'_'examples'_'result'] min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:grid-rows-[auto_1fr] min-[1000px]:gap-x-16 min-[1000px]:[grid-template-areas:'intro_result'_'examples_result']">
           {intro}
           {result}
           {examples}
@@ -632,7 +624,7 @@ function ShareRow({ slug }: { slug: string }) {
       share?: (d: { title?: string; url?: string }) => Promise<void>;
     };
     if (typeof nav.share === "function") {
-      void nav.share({ title: `testbud grade — ${slug}`, url }).then(
+      void nav.share({ title: `testbud grade: ${slug}`, url }).then(
         () => undefined,
         copy, // share cancelled/failed → fall back to copy
       );
@@ -643,11 +635,10 @@ function ShareRow({ slug }: { slug: string }) {
   return (
     <div className="mt-6 flex flex-col items-center gap-2.5 text-center">
       <p className="text-sm text-muted-foreground">
-        Surprised by this grade?{" "}
         <span className="text-foreground">
-          Send it to whoever owns the repo
+          Send this grade to the repo&apos;s owner.
         </span>{" "}
-        — the link re-runs the audit live when they open it.
+        The link runs the audit again when they open it.
       </p>
       <button
         type="button"
@@ -657,7 +648,7 @@ function ShareRow({ slug }: { slug: string }) {
         {copied ? (
           <>
             <Check className="h-4 w-4 text-good" aria-hidden />
-            <span className="text-good">Link copied — now share it</span>
+            <span className="text-good">Link copied</span>
           </>
         ) : (
           <>

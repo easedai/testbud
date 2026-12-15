@@ -178,7 +178,7 @@ up. This is the rule PHPStan, Psalm, ESLint's unpruned suppressions and
 ```
 ✗ always-loaded context is over the harness's limit: skill listing 7,530 chars, …
   The size went down: 7,578 → 7,540 chars (-38), below the recorded baseline,
-  which still allows the old size — headroom that can be regrown without a
+  which still allows the old size. That headroom can be regrown without a
   finding. Record the new, lower number with `testbud lint --update-baseline`.
 ```
 

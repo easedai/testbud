@@ -53,7 +53,7 @@ describe("skill-resource-resolves", () => {
       ["note", "rca", SKILL.path, 5],
     ]);
     expect(found[0]?.message).toBe(
-      'bundled resource "scripts/gone.py" is referenced but missing — the agent reads the instruction and gets nothing.',
+      'bundled resource "scripts/gone.py" is referenced but missing, so the agent reads the instruction and gets nothing.',
     );
     expect(found[1]?.message).toMatch(
       /^bundled resource "scripts\/leak\.py" resolves only from the repo root/,

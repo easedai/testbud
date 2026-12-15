@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 
 import { aggregateStats } from "./core/eval-aggregate.js";
 import { reportText, ungatedLine } from "./eval-print.js";
+import type { Paint } from "./term-render.js";
 
 const NO_USAGE = {
   totalCostUsd: 0,
@@ -38,7 +39,7 @@ test("a runEval spec's `baseline` puts one verdict line per other arm and metric
       .filter((l) => l.includes("verdict"));
   // Guards: #923 — `testbud eval` printed no verdict, so 3/3 against 0/3 read as a win.
   assert.deepEqual(verdicts({ baseline: "off" }), [
-    "  verdict    on vs off on pass: NO SIGNAL (3/3 [0.44, 1.00] vs 0/3 [0.00, 0.56], Wilson) — raise trials",
+    "  verdict    on vs off on pass: NO SIGNAL (3/3 vs 0/3; likely ranges 0.44-1.00 vs 0.00-0.56, Wilson); run more trials",
   ]);
   // The quiet half: no `baseline`, no verdict (which arm would it be against?).
   assert.deepEqual(verdicts({}), []);
@@ -105,4 +106,32 @@ test("an eval with no `assert` is printed as measured, not gated, with its lowes
     n: 1,
   };
   assert.match(ungatedLine(selection), /^⚠ measured, not gated: /);
+});
+
+test("a terminal paint colours the verdict label and nothing else", () => {
+  const arm = (k: number) => ({
+    unansweredStubCalls: [],
+    runs: 10,
+    metrics: { pass: k / 10 },
+    stats: aggregateStats(
+      Array.from({ length: 10 }, (_, i) => ({ pass: i < k })),
+    ),
+    usage: NO_USAGE,
+  });
+  const report = {
+    name: "e",
+    trials: 10,
+    totalCostUsd: 0,
+    aborted: false,
+    arms: { off: arm(0), on: arm(10) },
+  };
+  const tag: Paint = (tone, text) => `<${tone}>${text}</${tone}>`;
+  const line = (paint?: Paint) =>
+    reportText(report, { baseline: "off" }, paint)
+      .split("\n")
+      .find((l) => l.includes("verdict"));
+  // Guards: the label carries the tone, so BETTER reads green in a terminal.
+  assert.ok(line(tag)?.includes("on pass: <good>BETTER</good> ("));
+  // Guards: without a paint the line is the plain text a pipe or the site gets.
+  assert.equal(line(tag)?.replace(/<\/?good>/g, ""), line());
 });

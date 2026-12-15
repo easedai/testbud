@@ -1,3 +1,5 @@
+import { pluralizeLabel } from "./score-core.js";
+
 /**
  * The findings `lint` prints, as ONE list — the single owner of the run's totals
  * (#767, after #183).
@@ -129,8 +131,9 @@ export function summaryLine(totals: FindingTotals, exitCode: number): string {
     totals.unchecked > 0 ? `, ${String(totals.unchecked)} not checked` : "";
   const fatal = totals.fatal > 0 ? `, ${String(totals.fatal)} fatal` : "";
   return (
-    `${String(totals.findings)} finding(s): ${String(totals.errors)} error, ` +
-    `${String(totals.warnings)} warning${unchecked}${fatal} — exit ${String(exitCode)}`
+    `${String(totals.findings)} ${pluralizeLabel(totals.findings, "finding(s)")}: ` +
+    `${String(totals.errors)} ${pluralizeLabel(totals.errors, "error(s)")}, ` +
+    `${String(totals.warnings)} ${pluralizeLabel(totals.warnings, "warning(s)")}${unchecked}${fatal} (exit ${String(exitCode)})`
   );
 }
 

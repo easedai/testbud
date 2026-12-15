@@ -335,7 +335,7 @@
           "notMeasured": true,
           "findings": [
             "2 surfaces never measured with a real model",
-            "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
           ]
         }
       ],
@@ -343,7 +343,7 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A — nothing blocks the grade, but 2 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\") are flagged — worth fixing.",
+      "sentence": "A: nothing blocks the grade, but 2 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\") are flagged and worth fixing.",
       "headline": "2 skills or subagents with all three tools open",
       "detail": "Their tool settings leave reading files, reaching the web and running commands all open (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
       "lead": "linked, real: no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",

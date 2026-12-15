@@ -304,7 +304,7 @@ reliable enough to grade you on.
   writes raises one to `error`: not `init`, and not `init --strict`, which is
   for the reliable `workflow` rules.
 - They **never count toward the `audit` score**. Their findings print in a
-  separate **"Experimental — doesn't change your grade"** block (terminal, `audit --json`'s
+  separate **"Experimental: doesn't change your grade"** block (terminal, `audit --json`'s
   `ungraded` field, and the HTML report), and leave every category, the
   overall score, the grade and the verdict exactly as they would be without
   them.

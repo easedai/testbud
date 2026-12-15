@@ -87,7 +87,7 @@ function overlapExplanations(report: ScanReport): ScoreExplanation[] {
     // `o.a`/`o.b` are already display LABELS (quoted name, plus the file path
     // when the caller had one) — a bare name is ambiguous now that both
     // discovery levels are read and the same name can appear twice.
-    fix: `Differentiate the descriptions of ${o.a} and ${o.b} (${o.similarity} similar) — the selector picks by description, so near-identical text makes it fire the wrong one.`,
+    fix: `Differentiate the descriptions of ${o.a} and ${o.b} (${o.similarity} similar). The selector picks by description, so near-identical text makes it fire the wrong one.`,
     confidence: "possible",
   }));
 }
@@ -102,7 +102,7 @@ function skillExplanations(report: ScanReport): ScoreExplanation[] {
       cause: `"${s.name}" has no usable description`,
       detector: "skill-frontmatter",
       deduction: "no-description",
-      fix: `Add a "description:" to "${s.name}" — the selector matches on it; without one the skill has no trigger surface.`,
+      fix: `Add a "description:" to "${s.name}". The selector matches on it; without one the skill has no trigger surface.`,
       confidence: "likely",
     }));
 }
@@ -119,8 +119,8 @@ function agentToolExplanations(
       detector: "subagent-tool-contract",
       deduction: "dead-tool" as const,
       fix: t.suggestion
-        ? `In "${a.name}", change the tool "${t.tool}" to "${t.suggestion}" — as written it isn't a real tool, so it's dropped and the agent can't use it.`
-        : `In "${a.name}", remove or correct the tool "${t.tool}" — it isn't an available tool, so it's silently dropped from the contract.`,
+        ? `In "${a.name}", change the tool "${t.tool}" to "${t.suggestion}". As written it isn't a real tool, so it's dropped and the agent can't use it.`
+        : `In "${a.name}", remove or correct the tool "${t.tool}". It isn't an available tool, so it's silently dropped from the contract.`,
       confidence: "likely" as const,
     })),
   );
@@ -135,7 +135,7 @@ function agentMcpExplanations(report: ScanReport): readonly ScoreExplanation[] {
       cause: m.message,
       detector: "mcp-tool-resolves",
       deduction: null,
-      fix: `"${a.name}" lists the MCP tool "${m.tool}" but its server "${m.server}" isn't declared in the plugin's mcpServers — declare the server, or document that the user must configure it; without either the call can't resolve.`,
+      fix: `"${a.name}" lists the MCP tool "${m.tool}" but its server "${m.server}" isn't declared in the plugin's mcpServers. Declare the server, or document that the user must configure it; without either the call can't resolve.`,
       confidence: "possible" as const,
     })),
   );
@@ -152,8 +152,8 @@ function hookEventExplanations(
     detector: "hook-events",
     deduction: "hook-event",
     fix: h.suggestion
-      ? `Change the hook event "${h.event}" to "${h.suggestion}" — the harness doesn't define "${h.event}", so the hook never fires.`
-      : `Fix the hook event "${h.event}" — the harness doesn't define it, so the hook never fires.`,
+      ? `Change the hook event "${h.event}" to "${h.suggestion}". The harness doesn't define "${h.event}", so the hook never fires.`
+      : `Fix the hook event "${h.event}". The harness doesn't define it, so the hook never fires.`,
     confidence: "likely",
   }));
 }
@@ -170,7 +170,7 @@ function missingHookExplanations(
       cause: `hook script "${h.script}" does not exist on disk`,
       detector: "hook-script-exists",
       deduction: "missing-hook",
-      fix: `Create "${h.script}" or fix its path — the hook references a script that isn't on disk, so it silently never runs.`,
+      fix: `Create "${h.script}" or fix its path. The hook references a script that isn't on disk, so it silently never runs.`,
       confidence: "likely",
     }));
 }
@@ -188,7 +188,7 @@ function frontmatterExplanations(report: ScanReport): ScoreExplanation[] {
       detector: "subagent-frontmatter",
       // skips an agent missing `name`, so it does not name every finding of its row
       deduction: null,
-      fix: `Add the missing ${f.missing.join(" + ")} to "${f.path}" — a subagent without it won't register, so it can never be dispatched.`,
+      fix: `Add the missing ${f.missing.join(" + ")} to "${f.path}". A subagent without it won't register, so it can never be dispatched.`,
       confidence: "likely",
     }));
 }
@@ -233,12 +233,12 @@ export function explainSurface(
 /** Render explanations for a CLI/report — grouped under the symptom, fix called out. */
 export function formatExplanations(exps: readonly ScoreExplanation[]): string {
   if (exps.length === 0) {
-    return "No deterministic cause found — the cause is likely behavioral (measure with `testbud measure` / an eval).";
+    return "No deterministic cause found. The cause is likely behavioral (measure with `testbud measure` or an eval).";
   }
   const lines: string[] = [];
   for (const e of exps) {
     const mark = e.confidence === "likely" ? "✗" : "⚠";
-    lines.push(`${mark} ${e.surface} — ${SYMPTOM_LABEL[e.symptom]}`);
+    lines.push(`${mark} ${e.surface}: ${SYMPTOM_LABEL[e.symptom]}`);
     lines.push(`    cause: ${e.cause}  [${e.detector}]`);
     lines.push(`    fix:   ${e.fix}`);
   }

@@ -37,6 +37,8 @@ import Convert from "ansi-to-html";
 const ROOT = resolve(import.meta.dirname, "..");
 const FIXTURE = resolve(ROOT, "test/fixtures/lint-mixed-findings");
 const OUT = resolve(ROOT, "testbud-audit-terminal.png");
+/** The folder name the audit prints as its title: a reader's repo, not our fixture's name. */
+const SHOWN_NAME = "my-app";
 /** The text the picture shows, committed so a test can compare it. */
 export const DRAWN_TEXT = resolve(ROOT, "testbud-audit-terminal.txt");
 /** The command that brings the picture back in line, named in every error. */
@@ -61,7 +63,7 @@ export function runAudit(flags: readonly string[] = []): string {
   const env: NodeJS.ProcessEnv = { ...process.env, FORCE_COLOR: "1" };
   delete env.NO_COLOR;
   const tmp = mkdtempSync(join(tmpdir(), "testbud-readme-picture-"));
-  const dir = join(tmp, basename(FIXTURE));
+  const dir = join(tmp, SHOWN_NAME);
   try {
     cpSync(FIXTURE, dir, {
       recursive: true,
@@ -85,21 +87,21 @@ export function runAudit(flags: readonly string[] = []): string {
 }
 
 /**
- * The first screen from its title line (`testbud audit · <name>`) to the
+ * The first screen from its title line (the folder name, then the grade) to the
  * `Fix first` footer that names `--verbose`. The harness line above it and
  * the executing-checks note under it are left out.
  */
 export function firstScreen(output: string): string[] {
   const lines = output.split("\n");
   const text = lines.map((l) => stripVTControlCharacters(l));
-  const start = text.findIndex((l) => l.startsWith("testbud audit · "));
+  const start = text.findIndex((l) => l.startsWith(`${SHOWN_NAME} `));
   const fix = text.findIndex((l, i) => i > start && l === "Fix first");
   const end = text.findIndex(
     (l, i) => i > fix && l.trimEnd().endsWith("run with --verbose"),
   );
   if (start < 0 || fix < 0 || end < 0) {
     throw new Error(
-      "render-audit-image: the audit output no longer has the 'testbud audit · ' title, a 'Fix first' block and its '--verbose' footer; update firstScreen()",
+      `render-audit-image: the audit output no longer has the '${SHOWN_NAME}' title, a 'Fix first' block and its '--verbose' footer; update firstScreen()`,
     );
   }
   return lines.slice(start, end + 1);

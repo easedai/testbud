@@ -22,7 +22,7 @@
         "key": "Triggering",
         "score": null,
         "weight": 1,
-        "findings": ["no skill read — nothing whose triggering could be scored"]
+        "findings": ["no skill read, so no triggering could be scored"]
       },
       {
         "key": "Structure",
@@ -36,7 +36,7 @@
         "score": 90,
         "weight": 1,
         "findings": [
-          "1 of 1 unit can read data, reach the web, and run commands — the \"lethal trifecta\", so a prompt injection could exfiltrate secrets"
+          "1 of 1 unit can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could exfiltrate secrets"
         ]
       },
       {
@@ -54,7 +54,7 @@
         "notMeasured": true,
         "findings": [
           "1 surface never measured with a real model",
-          "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
+          "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
         ]
       }
     ],
@@ -80,8 +80,8 @@
     {
       "surface": "tester",
       "action": "fix",
-      "rationale": "Tool \"AskUserQuestion\" is never available to a subagent — remove it from the tools list.",
-      "fix": "In \"tester\", remove or correct the tool \"AskUserQuestion\" — it isn't an available tool, so it's silently dropped from the contract.",
+      "rationale": "Tool \"AskUserQuestion\" is never available to a subagent. Remove it from the tools list.",
+      "fix": "In \"tester\", remove or correct the tool \"AskUserQuestion\". It isn't an available tool, so it's silently dropped from the contract.",
       "detector": "subagent-tool-contract",
       "confidence": "likely"
     }

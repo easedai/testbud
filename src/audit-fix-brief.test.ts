@@ -115,7 +115,7 @@ describe("a tool-name note names the agent, the tool and the replacement", () =>
       term: { unit: "a", tool: "Old", verdict: "retired" },
       units: ["a", "b"],
     });
-    expect(b.problem.startsWith("2 agents ask")).toBe(true);
+    expect(b.problem.startsWith("2 subagents ask")).toBe(true);
     expect(b.names).toEqual(["a", "b"]);
     expect(b.edit).toBe("remove it");
   });
@@ -133,7 +133,9 @@ describe("a dead tool name names the agent, the tool and the edit", () => {
   it("a typo gets its near match as the edit", () => {
     const b = deadToolBrief("review:bot", issue);
     // Guards: the long message reaching the first screen instead of a short form.
-    expect(b?.problem).toBe('bot asks for "Bassh", which is not a real tool');
+    expect(b?.problem).toBe(
+      'subagent bot asks for "Bassh", which is not a real tool',
+    );
     expect(b?.edit).toBe('use "Bash"');
   });
   it("a name that is not dead keeps the full text", () => {
