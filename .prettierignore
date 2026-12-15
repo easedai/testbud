@@ -26,6 +26,9 @@ site/blob-report/
 # otherwise redden `fmt:check` on files nobody commits.
 site/checks/
 site/comparison/
+# `testbud audit` writes its report here (gitignored by .testbud/.gitignore, which
+# Prettier does not read): running audit in this repo would otherwise redden `fmt:check`.
+.testbud/report/
 
 # Ecosystem-benchmark run artifacts (machine-written JSON) + vendored upstream
 # SKILL.md snapshots (pinned by SHA, formatted by their upstreams, not us).

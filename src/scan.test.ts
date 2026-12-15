@@ -547,6 +547,7 @@ test("scanPlugin reports the instruction file on any repo (spec-managed vs hand-
   assert.deepEqual(r1.instructions, {
     file: "CLAUDE.md",
     state: "hand-written",
+    references: "unmarked",
   });
   assert.match(
     formatScanReport(shown(r1)),
@@ -562,6 +563,7 @@ test("scanPlugin reports the instruction file on any repo (spec-managed vs hand-
   assert.deepEqual(r2.instructions, {
     file: "CLAUDE.md",
     state: "spec-managed",
+    references: "unmarked",
   });
   assert.match(
     formatScanReport(shown(r2)),
