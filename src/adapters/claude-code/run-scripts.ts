@@ -334,6 +334,13 @@ export interface RunScriptsOptions {
    */
   readonly entry?: string;
   /**
+   * Modules each child imports (`node --import`) before anything else, the
+   * harness hooks included. `testbud eval` preloads its code recorder here: a
+   * resolve hook registered any later misses the edges of modules already
+   * linked.
+   */
+  readonly preload?: readonly string[];
+  /**
    * Where each child's buffered output goes. Default: stdout. `testbud test
    * --json` sends it to stderr so stdout carries the JSON document and nothing else.
    */
@@ -435,9 +442,13 @@ export async function runScripts(
         loadedFile,
         seenFile,
       };
+      const preload = (opts.preload ?? []).flatMap((p) => [
+        "--import",
+        pathToFileURL(p).href,
+      ]);
       const child = spawn(
         "node",
-        ["--import", hookImport(hook, probe), ...argv],
+        [...preload, "--import", hookImport(hook, probe), ...argv],
         {
           cwd,
           stdio: ["ignore", "pipe", "pipe"],

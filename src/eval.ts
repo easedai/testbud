@@ -191,8 +191,20 @@ import {
   evalApiVersionFromEnv,
   DEFAULT_LOCK_DIR,
   type LockMode,
+  type EvalLock,
   type EvalLockOptions,
 } from "./eval-lock.js";
+import {
+  declaredEnvOf,
+  replayNotes,
+  staleOnDrift,
+  trackedDrift,
+} from "./eval-lock-tracked.js";
+import {
+  currentLockTracking,
+  type LockTracking,
+  type TrackedInputs,
+} from "./core/eval-tracked.js";
 import type { Check } from "./check.js";
 import { recordCheck } from "./check-count.js";
 import { probeTrace } from "./coverage-probe.js";
@@ -2557,6 +2569,8 @@ interface ResolvedLock {
   readonly mode: LockMode;
   readonly dir: string;
   readonly evalApiVersion: number;
+  /** The env variable names the spec declares (`lock.env`), sorted. */
+  readonly env: readonly string[];
 }
 
 function resolveLock(over?: EvalLockOptions): ResolvedLock {
@@ -2564,6 +2578,7 @@ function resolveLock(over?: EvalLockOptions): ResolvedLock {
     mode: over?.mode ?? lockModeFromEnv(),
     dir: over?.dir ?? resolve(process.cwd(), DEFAULT_LOCK_DIR),
     evalApiVersion: over?.evalApiVersion ?? evalApiVersionFromEnv(),
+    env: declaredEnvOf(over?.env),
   };
 }
 
@@ -2573,6 +2588,53 @@ function emitLockMessage(msg: string, warn: boolean): void {
     console.log(`::${warn ? "warning" : "notice"}::${msg}`);
   else if (warn) console.warn(msg);
   else console.log(msg);
+}
+
+/** Each note as its own warning line. */
+function emitLockNotes(notes: readonly string[]): void {
+  notes.forEach((n) => {
+    emitLockMessage(n, true);
+  });
+}
+
+/** A replayed lock's report, after printing what the lock cannot see. */
+function replayLock(
+  name: string,
+  existing: EvalLock | null,
+  report: unknown,
+): unknown {
+  if (existing) emitLockNotes(replayNotes(name, existing));
+  return report;
+}
+
+/**
+ * Refused BEFORE the first paid run: a lock that cannot name the code it
+ * depends on would replay a stale result after the next edit.
+ */
+function refuseUntrackable(
+  mode: LockMode,
+  tracking: LockTracking | undefined,
+): void {
+  const untrackable = tracking?.refusal();
+  if (untrackable !== undefined)
+    throw new Error(`testbud eval --${mode}: ${untrackable}`);
+}
+
+/** `--update`'s tracked inputs, recorded after the run, with their notes printed. */
+function recordTracked(
+  name: string,
+  tracking: LockTracking | undefined,
+  env: readonly string[],
+): TrackedInputs | undefined {
+  const recorded = tracking?.record(env);
+  emitLockNotes(
+    recorded?.notes.map((n) => `eval lock "${name}": ${n}`) ?? [
+      `eval lock "${name}" recorded without tracking the eval's code (it ` +
+        `did not run under \`testbud eval\`): an edit to its code or a file it ` +
+        `reads will replay this result.`,
+    ],
+  );
+  return recorded?.tracked;
 }
 
 /**
@@ -2634,9 +2696,16 @@ async function withEvalLock<R>(
     inputs: args.inputs,
   });
   const existing = readLock(lock.dir, args.name);
-  const decision = decideLock(lock.mode, args.name, inputsHash, existing);
+  const tracking = currentLockTracking();
+  const decision = staleOnDrift(
+    decideLock(lock.mode, args.name, inputsHash, existing),
+    args.name,
+    () => trackedDrift(existing, tracking, lock.env),
+  );
   if (decision.kind === "stale") throw new Error(decision.reason);
-  if (decision.kind === "replay") return decision.report as R;
+  if (decision.kind === "replay")
+    return replayLock(args.name, existing, decision.report) as R;
+  refuseUntrackable(lock.mode, tracking);
   const report = await produce();
   const refusal = args.refuse?.(report);
   if (refusal !== undefined) {
@@ -2646,6 +2715,7 @@ async function withEvalLock<R>(
     );
     return report;
   }
+  const tracked = recordTracked(args.name, tracking, lock.env);
   const builtLock = buildLock({
     name: args.name,
     inputsHash,
@@ -2655,6 +2725,7 @@ async function withEvalLock<R>(
     evalApiVersion: lock.evalApiVersion,
     builtAt: new Date().toISOString(),
     report,
+    tracked,
   });
   const deltas = existing ? diffReportNumbers(existing.report, report) : [];
   writeLock(lock.dir, builtLock);

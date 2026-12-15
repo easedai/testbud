@@ -29,6 +29,7 @@ import { resolve } from "node:path";
 import * as Result from "effect/Result";
 
 import { withEvalLoad, withTestbudRunner } from "./core/eval-load-phase.js";
+import { withLockTracking, type LockTracking } from "./core/eval-tracked.js";
 import type { EvalHost } from "./core/eval-host.js";
 import type { ViewOf } from "./core/file-view.js";
 import {
@@ -333,14 +334,20 @@ function failed(
  */
 export async function main(
   file: string,
-  o: Omit<RunDefinitionOptions, "label">,
+  o: Omit<RunDefinitionOptions, "label"> & {
+    /** The lock's view of the machine for this file: what its code reads. */
+    readonly tracking: (file: string) => LockTracking;
+  },
 ): Promise<number> {
-  return withTestbudRunner("eval-cli", async () => {
-    const mod: unknown = await withEvalLoad(
-      () => import(pathToFileURL(resolve(file)).href),
-    );
-    return exitCodeOf(
-      await runDefinition(moduleDefault(mod), { ...o, label: file }),
-    );
-  });
+  const { tracking, ...run } = o;
+  return withLockTracking(tracking(file), () =>
+    withTestbudRunner("eval-cli", async () => {
+      const mod: unknown = await withEvalLoad(
+        () => import(pathToFileURL(resolve(file)).href),
+      );
+      return exitCodeOf(
+        await runDefinition(moduleDefault(mod), { ...run, label: file }),
+      );
+    }),
+  );
 }

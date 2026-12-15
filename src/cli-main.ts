@@ -10311,7 +10311,10 @@ async function handleRunScripts(
   // program (it is free, so "import spends money" never applied to it).
   const results = await runScripts(toRun, cwd, env, {
     ...(kind === "eval"
-      ? { entry: resolve(import.meta.dirname, "eval-program.js") }
+      ? {
+          entry: resolve(import.meta.dirname, "eval-program.js"),
+          preload: [resolve(import.meta.dirname, "eval-code-recorder.mjs")],
+        }
       : {}),
     ...(json
       ? {
