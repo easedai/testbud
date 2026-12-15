@@ -2614,10 +2614,19 @@ function replayLock(
 function refuseUntrackable(
   mode: LockMode,
   tracking: LockTracking | undefined,
+  existing: EvalLock | null,
 ): void {
   const untrackable = tracking?.refusal();
   if (untrackable !== undefined)
     throw new Error(`eval lock mode "${mode}": ${untrackable}`);
+  // An untracked run would write version 1 over a tracked lock, and every
+  // later --check would replay it with only a warning.
+  if (tracking === undefined && existing?.tracked !== undefined)
+    throw new Error(
+      `eval lock mode "${mode}": the committed lock tracks the eval's code, ` +
+        `reads and env, and this run cannot record them, so it would overwrite ` +
+        `it with a lock that tracks nothing. Record it with \`testbud eval --update\`.`,
+    );
 }
 
 /** `--update`'s tracked inputs, recorded after the run, with their notes printed. */
@@ -2705,7 +2714,7 @@ async function withEvalLock<R>(
   if (decision.kind === "stale") throw new Error(decision.reason);
   if (decision.kind === "replay")
     return replayLock(args.name, existing, decision.report) as R;
-  refuseUntrackable(lock.mode, tracking);
+  refuseUntrackable(lock.mode, tracking, existing);
   const report = await produce();
   const refusal = args.refuse?.(report);
   if (refusal !== undefined) {
