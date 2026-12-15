@@ -18,7 +18,7 @@ import { describe, it, expect } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-import { scanPlugin, type ScanReport } from "./scan.js";
+import { scanPlugin, type ScanInstructions, type ScanReport } from "./scan.js";
 import { scanFiles, BROWSER_ROOT } from "./scan-files.js";
 import { buildAuditReport } from "./audit-report.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
@@ -327,17 +327,20 @@ describe("scanFiles parity for a TWO-SCOPE repo (root skills/ AND .claude/skills
   });
 });
 
+/** The instruction record of a root `CLAUDE.md` with no inline mark. */
+const unmarkedRoot = (state: ScanInstructions["state"]): ScanInstructions => ({
+  file: "CLAUDE.md",
+  state,
+  references: "unmarked",
+});
+
 describe("scanFiles — non-plugin and empty inputs", () => {
   it("reports an instruction-only repo (CLAUDE.md, no spec) like scanPlugin would", () => {
     const map = {
       "CLAUDE.md": "# Rules\n\nBe careful.\n",
     };
     const report = scanFiles(map);
-    expect(report.instructions).toEqual({
-      file: "CLAUDE.md",
-      state: "hand-written",
-      references: "unmarked",
-    });
+    expect(report.instructions).toEqual(unmarkedRoot("hand-written"));
     expect(report.skills).toEqual([]);
     expect(report.agents).toEqual([]);
     // Deterministic — buildAuditReport consumes it without touching disk.
@@ -351,20 +354,12 @@ describe("scanFiles — non-plugin and empty inputs", () => {
       "CLAUDE.md": "# Rules\n",
       "CLAUDE.md.spec.ts": "export default {}\n",
     };
-    expect(scanFiles(map).instructions).toEqual({
-      file: "CLAUDE.md",
-      state: "spec-managed",
-      references: "unmarked",
-    });
+    expect(scanFiles(map).instructions).toEqual(unmarkedRoot("spec-managed"));
   });
 
   it("calls a root `@AGENTS.md` pointer a redirect when the scan read its target (#765)", () => {
     const map = { "CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": "# Rules\n" };
-    expect(scanFiles(map).instructions).toEqual({
-      file: "CLAUDE.md",
-      state: "redirect",
-      references: "unmarked",
-    });
+    expect(scanFiles(map).instructions).toEqual(unmarkedRoot("redirect"));
   });
 
   it("reports an empty map as an empty machine (no surfaces)", () => {
