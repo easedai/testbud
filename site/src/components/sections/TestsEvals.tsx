@@ -179,14 +179,14 @@ export function TestsEvals() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-x-16 min-[1000px]:gap-y-0">
         <Column
           title="Tests"
-          line="Deterministic: the same answer every run, with no model and no API key, so it is free to run in CI."
+          line="Hooks that never fire, skills that stop loading after an update, and no error either time. Tests catch that in CI. They are deterministic: no model, no API key."
           checks={TEST_CHECKS}
           example="In code: a force-push guard that stopped blocking."
           pane={TEST}
         />
         <Column
           title="Evals"
-          line="A real model runs your task with and without your setup, and you see what changed."
+          line="CLAUDE.md rules get ignored and skills trigger like a coin flip. Evals run a real model with and without your setup and count how often it works."
           checks={EVAL_CHECKS}
           example="In code: does the superpowers TDD skill fire?"
           pane={EVAL}
