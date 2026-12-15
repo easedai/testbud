@@ -175,18 +175,18 @@ export function TestsEvals() {
       id="tests"
       className="band band-tests mx-auto w-full max-w-[1180px] px-6"
     >
-      <h2 className="section-title mb-10">Test your setup like code.</h2>
+      <h2 className="section-title mb-10">Tests and evals.</h2>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-x-16 min-[1000px]:gap-y-0">
         <Column
           title="Tests"
-          line="Hooks that never fire, skills that stop loading after an update, and no error either time. Tests catch that in CI. They are deterministic: no model, no API key."
+          line="A test asserts it works: the hook blocks, the skill loads. Same answer every run, no model, so it runs in CI and fails loudly where your setup fails silently."
           checks={TEST_CHECKS}
           example="In code: a force-push guard that stopped blocking."
           pane={TEST}
         />
         <Column
           title="Evals"
-          line="CLAUDE.md rules get ignored and skills trigger like a coin flip. Evals run a real model with and without your setup and count how often it works."
+          line="Change a skill or a line in CLAUDE.md and you get no signal whether it helped. An eval runs a real model with and without the change and measures the difference."
           checks={EVAL_CHECKS}
           example="In code: does the superpowers TDD skill fire?"
           pane={EVAL}

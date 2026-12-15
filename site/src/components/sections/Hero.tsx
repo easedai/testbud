@@ -122,12 +122,13 @@ export function Hero() {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-16 pt-6 sm:pt-12 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
         <div className="min-w-0 min-[1000px]:pt-6">
           <h1 className="mb-6 text-[clamp(30px,4.2vw,46px)] font-bold leading-[1.1] tracking-[-0.03em]">
-            Lint and test your Claude Code setup.
+            Your agent setup is code.
+            <br />
+            Why isn&apos;t it tested?
           </h1>
           <p className="mb-10 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
-            Your agent setup breaks silently: a missing import, a skill that
-            can&apos;t trigger, a tool name with a typo. testbud finds them in
-            one command.
+            It breaks silently: a missing import, a skill that can&apos;t
+            trigger, a tool name with a typo. testbud finds them in one command.
           </p>
           <div className="flex items-center gap-3 font-mono text-[15px]">
             <span>
