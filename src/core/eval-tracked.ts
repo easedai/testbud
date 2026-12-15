@@ -47,12 +47,17 @@ export interface TrackedImport {
   readonly to: string;
 }
 
+/** A resolution the eval's code asked for that failed when the lock was recorded. */
+export type UnresolvedImport = Omit<TrackedImport, "to">;
+
 /** The tracked part of a lock: each map is key → short sha256 of the bytes or value. */
 export interface TrackedInputs {
   /** The eval's code closure: its file, what it imports, the packages it reaches. */
   readonly code: Readonly<Record<string, string>>;
   /** Every resolution inside the closure, re-made at `--check`. */
   readonly imports: readonly TrackedImport[];
+  /** Resolutions from the closure that failed (an optional import): one resolving now is a change. */
+  readonly unresolved: readonly UnresolvedImport[];
   /** Project files the eval's own code read while it ran. */
   readonly reads: Readonly<Record<string, string>>;
   /** Project files the eval's own code tried to read and found absent: one appearing is a change. */
@@ -74,6 +79,13 @@ export const TrackedInputsSchema = Schema.Struct({
       specifier: Schema.String,
       kind: Schema.Literals(["import", "require"]),
       to: Schema.String,
+    }),
+  ),
+  unresolved: Schema.Array(
+    Schema.Struct({
+      from: Schema.String,
+      specifier: Schema.String,
+      kind: Schema.Literals(["import", "require"]),
     }),
   ),
   reads: Schema.Record(Schema.String, Schema.String),
@@ -327,12 +339,21 @@ export type RecordedEdge = readonly [
   kind: ImportKind,
 ];
 
+/** One resolution the resolver threw on: `parentURL`, the specifier, how it was asked for. */
+export type RecordedFailure = readonly [
+  parentURL: string,
+  specifier: string,
+  kind: ImportKind,
+];
+
 /** What one eval child recorded (`src/eval-code-recorder.mts` fills it). */
 export interface RecordedRun {
   /** Whether the resolve hook could be registered (`module.registerHooks` exists). */
   readonly hooks: boolean;
   /** Every resolution, in the order the resolver answered them. */
   readonly edges: RecordedEdge[];
+  /** Every resolution that threw, in order. */
+  readonly unresolved: RecordedFailure[];
   /** Absolute path read → the `file:` URLs on the stack when it was read. */
   readonly reads: Map<string, Set<string>>;
   /** Env variable name read by name → the `file:` URLs on the stack when it was read. */

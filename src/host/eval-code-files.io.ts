@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as Schema from "effect/Schema";
 
@@ -18,6 +18,42 @@ import {
   projectKey,
   type ImportKind,
 } from "../core/eval-tracked.js";
+
+/** The prefix of a specifier the lock keeps from the project root instead of as written. */
+const ROOT_MARK = "<root>/";
+
+/** The absolute path a specifier names, or undefined for any other specifier. */
+function absolutePathOf(specifier: string): string | undefined {
+  if (specifier.startsWith("file:")) {
+    try {
+      return fileURLToPath(specifier);
+    } catch {
+      return undefined;
+    }
+  }
+  return isAbsolute(specifier) ? specifier : undefined;
+}
+
+/**
+ * A specifier as the lock keeps it: an absolute path or `file:` URL becomes
+ * `<root>/` + its path from `root`, so no machine path reaches a lock and a
+ * checkout at another path resolves it again; any other is kept as written.
+ */
+export function specifierKey(specifier: string, root: string): string {
+  const path = absolutePathOf(specifier);
+  return path === undefined ? specifier : ROOT_MARK + projectKey(path, root);
+}
+
+/** The specifier to resolve at `--check` for a kept one, under the root as it is now. */
+export function specifierAt(
+  key: string,
+  kind: ImportKind,
+  root: string,
+): string {
+  if (!key.startsWith(ROOT_MARK)) return key;
+  const path = resolve(root, key.slice(ROOT_MARK.length));
+  return kind === "import" ? pathToFileURL(path).href : path;
+}
 
 const Version = Schema.Struct({ version: Schema.String });
 
@@ -76,7 +112,11 @@ export function keyOfUrl(url: string, root: string): string {
  */
 export function nodeResolver(root: string): Resolver | undefined {
   if (!resolvesFromParent()) return undefined;
-  return { resolve: resolveFrom, keyOf: (url) => keyOfUrl(url, root) };
+  return {
+    resolve: (specifier, parentURL, kind) =>
+      resolveFrom(specifierAt(specifier, kind, root), parentURL, kind),
+    keyOf: (url) => keyOfUrl(url, root),
+  };
 }
 
 /** Without its flag, Node ignores the parent and resolves from the caller: a wrong answer, not an error. */
@@ -89,13 +129,21 @@ function resolvesFromParent(): boolean {
   }
 }
 
+/** A resolved URL, or undefined for a file that is not there: `import.meta.resolve` does not look. */
+function existing(url: string): string | undefined {
+  return url.startsWith("file:") && !existsSync(fileURLToPath(url))
+    ? undefined
+    : url;
+}
+
 function resolveFrom(
   specifier: string,
   parentURL: string,
   kind: ImportKind,
 ): string | undefined {
   try {
-    if (kind === "import") return import.meta.resolve(specifier, parentURL);
+    if (kind === "import")
+      return existing(import.meta.resolve(specifier, parentURL));
     const found = createRequire(parentURL).resolve(specifier);
     return isAbsolute(found) ? pathToFileURL(found).href : `node:${found}`;
   } catch {

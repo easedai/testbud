@@ -9,7 +9,8 @@
  * written, not here.
  *
  * 1. EDGES — every `parentURL + specifier → url` the module resolver answers,
- *    and whether it was an `import` or a `require`, through a synchronous
+ *    and whether it was an `import` or a `require` (one that throws is kept
+ *    apart, as unresolved), through a synchronous
  *    `module.registerHooks` resolve hook. It is registered first, so it sees
  *    the specifier as the importer wrote it and the URL the whole hook chain
  *    (tsx included) settled on. A resolve hook sees an
@@ -18,7 +19,9 @@
  *    the edges of testbud's own static imports into a module the eval also
  *    imports are never seen. Hence a preload, not a call in the eval program.
  * 2. READS — every path read through `node:fs`, with the files on the stack
- *    when it was read. The lock keeps a read only when the eval's own code is
+ *    when it was read: a file read, opened for reading, looked for
+ *    (`existsSync`, `access`, `stat`) or copied from. Which calls count is
+ *    `src/core/eval-fs-surface.ts`. The lock keeps a read only when the eval's own code is
  *    on that stack; module sources, `node_modules` and the rest are dropped
  *    there, not here.
  * 3. ENV — every environment variable read BY NAME, with the files on the
@@ -39,6 +42,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import type { RecordedRun } from "./core/eval-tracked.js";
 import { RECORDER_SLOT } from "./core/eval-recorder-slot.js";
+import { RECORDED_FS } from "./core/eval-fs-surface.js";
 
 const SELF = import.meta.url;
 
@@ -88,37 +92,91 @@ function pathOf(target: unknown): string | undefined {
   return undefined;
 }
 
-type Fn = (...args: unknown[]) => unknown;
+type Fn = ((...args: unknown[]) => unknown) & Record<string, unknown>;
 
-/** Wrap `holder[name]` so each call records the path in its first argument. */
-function recordFirstArg(
+/** The calls the recorder makes itself, taken before any is wrapped. */
+const own = {
+  statSync: nodeFs.statSync,
+  readdirSync: nodeFs.readdirSync,
+};
+
+const { O_WRONLY, O_RDWR } = nodeFs.constants;
+
+/** Whether an `open` flag reads the file: `r…`, or a number not opened write-only. */
+function readsFlag(flags: unknown): boolean {
+  if (typeof flags === "string") return flags.startsWith("r");
+  if (typeof flags === "number")
+    return (flags & (O_WRONLY | O_RDWR)) !== O_WRONLY;
+  return true;
+}
+
+/** Every path under a directory `cp` copies, so each copied file is a read. */
+function copiedFiles(dir: string): readonly string[] {
+  try {
+    if (!own.statSync(dir).isDirectory()) return [];
+    return own
+      .readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .map((p) => resolve(dir, p));
+  } catch {
+    return [];
+  }
+}
+
+/** The paths one call reads, by the name it was called as. */
+function readPaths(name: string, args: readonly unknown[]): readonly string[] {
+  const path = pathOf(args[0]);
+  if (path === undefined) return [];
+  if (name.startsWith("open") && name !== "openAsBlob" && !readsFlag(args[1]))
+    return [];
+  return name.startsWith("cp") ? [path, ...copiedFiles(path)] : [path];
+}
+
+/** A wrapper of `fn` that records each path it reads, keeping `fn`'s own properties. */
+function wrap(fn: Fn, name: string, reads: Map<string, Set<string>>): Fn {
+  const wrapped = function (this: unknown, ...args: unknown[]): unknown {
+    const paths = readPaths(name, args);
+    if (paths.length > 0) {
+      const files = stackFiles();
+      for (const p of paths) note(reads, p, new Set(files));
+    }
+    return fn.apply(this, args);
+  } as Fn;
+  // `realpathSync.native`, `exists[promisify.custom]`: kept, a function wrapped too.
+  for (const key of Reflect.ownKeys(fn)) {
+    if (key === "length" || key === "name" || key === "prototype") continue;
+    const v: unknown = Reflect.get(fn, key);
+    Reflect.set(
+      wrapped,
+      key,
+      typeof v === "function" ? wrap(v as Fn, name, reads) : v,
+    );
+  }
+  return wrapped;
+}
+
+function patchNames(
   holder: Record<string, unknown>,
-  name: string,
+  names: readonly string[],
   reads: Map<string, Set<string>>,
 ): void {
-  const original = holder[name];
-  if (typeof original !== "function") return;
-  const fn = original as Fn;
-  holder[name] = function (this: unknown, ...args: unknown[]): unknown {
-    const path = pathOf(args[0]);
-    if (path !== undefined) note(reads, path);
-    return fn.apply(this, args);
-  };
+  for (const name of names) {
+    const original = holder[name];
+    if (typeof original === "function")
+      holder[name] = wrap(original as Fn, name, reads);
+  }
 }
 
 function patchFs(reads: Map<string, Set<string>>): void {
-  const fs = nodeFs as unknown as Record<string, unknown>;
-  for (const name of [
-    "readFileSync",
-    "readFile",
-    "createReadStream",
-    "openSync",
-    "open",
-  ])
-    recordFirstArg(fs, name, reads);
-  const promises = nodeFs.promises as unknown as Record<string, unknown>;
-  for (const name of ["readFile", "open"])
-    recordFirstArg(promises, name, reads);
+  patchNames(
+    nodeFs as unknown as Record<string, unknown>,
+    RECORDED_FS.fs,
+    reads,
+  );
+  patchNames(
+    nodeFs.promises as unknown as Record<string, unknown>,
+    RECORDED_FS.promises,
+    reads,
+  );
   // ESM named imports of a built-in are bindings Node syncs only on request.
   nodeModule.syncBuiltinESMExports();
 }
@@ -160,16 +218,29 @@ function noteEnv(state: RecordedRun, name: string): void {
   note(state.env, name, stackFiles(sites));
 }
 
-function hookResolve(edges: RecordedRun["edges"]): boolean {
+/**
+ * Record every resolution, and every one that THROWS (an optional import in a
+ * `try`): the module it asked for appearing later is a change too.
+ */
+function hookResolve(
+  edges: RecordedRun["edges"],
+  unresolved: RecordedRun["unresolved"],
+): boolean {
   if (typeof nodeModule.registerHooks !== "function") return false;
   nodeModule.registerHooks({
     resolve(specifier, context, nextResolve) {
-      const resolved = nextResolve(specifier, context);
       const kind = context.conditions.includes("require")
         ? "require"
         : "import";
-      edges.push([context.parentURL ?? "", specifier, resolved.url, kind]);
-      return resolved;
+      const parent = context.parentURL ?? "";
+      try {
+        const resolved = nextResolve(specifier, context);
+        edges.push([parent, specifier, resolved.url, kind]);
+        return resolved;
+      } catch (e) {
+        unresolved.push([parent, specifier, kind]);
+        throw e;
+      }
     },
   });
   return true;
@@ -177,9 +248,11 @@ function hookResolve(edges: RecordedRun["edges"]): boolean {
 
 function install(): void {
   const edges: RecordedRun["edges"] = [];
+  const unresolved: RecordedRun["unresolved"] = [];
   const state: RecordedRun = {
-    hooks: hookResolve(edges),
+    hooks: hookResolve(edges, unresolved),
     edges,
+    unresolved,
     reads: new Map(),
     env: new Map(),
     envEnumerated: new Set(),

@@ -13,6 +13,7 @@ import { RECORDER_SLOT } from "../core/eval-recorder-slot.js";
 import {
   importsOf,
   resolvedNow,
+  unresolvedOf,
   type ResolvedNow,
   type Resolver,
 } from "../core/eval-imports.js";
@@ -31,8 +32,13 @@ import {
   type RecordedRun,
   type TrackedInputs,
 } from "../core/eval-tracked.js";
-import { keyOfUrl, nodeResolver, projectRoot } from "./eval-code-files.io.js";
-import { trackedReads, type Reads } from "./eval-reads.io.js";
+import {
+  keyOfUrl,
+  nodeResolver,
+  projectRoot,
+  specifierKey,
+} from "./eval-code-files.io.js";
+import { hashRead, trackedReads, type Reads } from "./eval-reads.io.js";
 
 /** testbud's own built files: the walk over the eval's code stops at them. */
 const SELF_DIST = pathToFileURL(resolve(import.meta.dirname, "..")).href + "/";
@@ -41,6 +47,7 @@ const SELF_DIST = pathToFileURL(resolve(import.meta.dirname, "..")).href + "/";
 const EMPTY_RUN: RecordedRun = {
   hooks: false,
   edges: [],
+  unresolved: [],
   reads: new Map(),
   env: new Map(),
   envEnumerated: new Set(),
@@ -145,11 +152,27 @@ function trackedOf(
     code: sortedRecord(
       closure.map((u) => [keyOf(u), at.hashFile(fileURLToPath(u))] as const),
     ),
-    imports: importsOf(r.edges, new Set(closure), keyOf),
+    ...resolutionsOf(r, new Set(closure), at.root),
     reads: sortedRecord(Object.entries(reads.tracked)),
     absent: reads.absent,
     env: envHashes(at.declaredEnv),
     ...env,
+  };
+}
+
+/** The closure's resolutions and failed ones, each specifier kept from `root`. */
+function resolutionsOf(
+  r: RecordedRun,
+  closure: ReadonlySet<string>,
+  root: string,
+): Pick<TrackedInputs, "imports" | "unresolved"> {
+  const keyOf = (u: string): string => keyOfUrl(u, root);
+  const spec = (s: string): string => specifierKey(s, root);
+  const edges = r.edges.map(([f, s, t, k]) => [f, spec(s), t, k] as const);
+  const failures = r.unresolved.map(([f, s, k]) => [f, spec(s), k] as const);
+  return {
+    imports: importsOf(edges, closure, keyOf),
+    unresolved: unresolvedOf({ failures, edges }, closure, keyOf),
   };
 }
 
@@ -192,7 +215,12 @@ function currentInputs(
   return {
     resolutions: now.moved,
     code: (key) => hashOf(fileOf(now.urls.get(key))),
-    read: (key) => hashOf(resolve(at.root, key)),
+    read: (key) => {
+      const path = resolve(at.root, key);
+      return existsSync(path)
+        ? { kind: "hash", hash: hashRead(path) }
+        : { kind: "missing" };
+    },
     env: (name) => sha256short(envText(process.env[name])),
     declaredEnv: at.declaredEnv,
   };
@@ -206,5 +234,5 @@ function resolutionsNow(
   if (resolver === undefined) return { urls: new Map(), moved: [NO_RESOLVER] };
   const url = pathToFileURL(at.entry).href;
   const entry = { key: keyOfUrl(url, at.root), url };
-  return resolvedNow(tracked.imports, entry, resolver);
+  return resolvedNow(tracked, entry, resolver);
 }

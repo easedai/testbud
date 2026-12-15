@@ -29,6 +29,7 @@ function runReading(own: string, paths: readonly string[]): RecordedRun {
   return {
     hooks: true,
     edges: [["", own, own, "import"]],
+    unresolved: [],
     reads: new Map(paths.map((p) => [p, new Set([own])] as const)),
     env: new Map(),
     envEnumerated: new Set(),

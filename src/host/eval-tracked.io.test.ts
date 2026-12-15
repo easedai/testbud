@@ -71,6 +71,7 @@ function recordedRun(dir: string): RecordedRun {
   const own = url(join(dir, "x.eval.mjs"));
   return {
     hooks: true,
+    unresolved: [],
     edges: [
       ["", own, own, "import"],
       [own, "./lib/a.mjs", url(join(dir, "lib", "a.mjs")), "import"],

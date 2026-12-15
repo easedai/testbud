@@ -730,13 +730,14 @@ the first eval file turns it red until its lock is committed.
 `testbud eval --update` also records what the eval's own code depends on, so
 `--check` goes stale when any of it changes, not only the skill and prompts:
 
-| Tracked input                         | What counts                                                                                   | Stale on `--check` when                                    |
-| ------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| **The eval file**                     | its bytes, except the `assert` and `skipIf` of `defineEval({ … })`                            | any other edit, a comment included                         |
-| **Code it imports**                   | every module the eval file reaches, your own files and packages, and how each import resolved | a file's bytes change, or an import now resolves elsewhere |
-| **Files its code reads**              | files in the repository that the eval's code read while it ran (a fixture, a `data.json`)     | a file's bytes change, or it is gone                       |
-| **Files its code looked for**         | a file the eval's code tried to read that did not exist (an optional `override.json`)         | the file appears                                           |
-| **Environment variables you declare** | the names in `lock: { env: ["THRESHOLD"] }` on the eval spec, by a hash of their value        | a value changes, set or unset included                     |
+| Tracked input                         | What counts                                                                                     | Stale on `--check` when                                    |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **The eval file**                     | its bytes, except the `assert` and `skipIf` of `defineEval({ … })`                              | any other edit, a comment included                         |
+| **Code it imports**                   | every module the eval file reaches, your own files and packages, and how each import resolved   | a file's bytes change, or an import now resolves elsewhere |
+| **Files its code reads**              | files in the repository that the eval's code read, opened, checked or copied while it ran       | a file's bytes change, or it is gone                       |
+| **Files its code looked for**         | a file the eval's code read, `stat`-ed or `existsSync`-ed and found absent (an `override.json`) | the file appears                                           |
+| **Imports that failed**               | an optional `import` or `require` in a `try` that did not resolve when recorded                 | it resolves                                                |
+| **Environment variables you declare** | the names in `lock: { env: ["THRESHOLD"] }` on the eval spec, by a hash of their value          | a value changes, set or unset included                     |
 
 **How an import is checked.** The lock records each import as the importing
 file, the specifier and the file it resolved to. A package is named by name and
@@ -748,7 +749,9 @@ hoisted or nested differently, a new nearer `node_modules`, and an edit to an
 
 **Where keys start.** Keys are paths from the top of the git repository, so a
 file in a sibling folder of a monorepo is tracked, and a checkout at another
-path, a pnpm layout or another Node version replays the same lock. Outside git,
+path, a pnpm layout or another Node version replays the same lock. An import by
+absolute path or `file:` URL is stored from the same root, so no path of your
+machine lands in the lock. Outside git,
 keys start at the nearest folder with a `package.json`. Record and check the
 lock the same way: a lock recorded inside git and checked outside it goes stale.
 
@@ -762,19 +765,50 @@ What it does not lock, and says so:
   process started with it, does not count as reading each variable, so the
   machine's variable names never reach the lock. `--update` notes it once.
 - ⚠️ **A file git ignores** (a `.env`, say) is read but not tracked, so its
-  contents never reach a committed lock. `--update` names it.
+  contents never reach a committed lock. `--update` names it. So is a file git
+  cannot answer for, such as one inside a submodule: it stays out of the lock
+  rather than risk an ignored file's hash getting in.
 - ⚠️ **A file outside the repository** is read but not tracked: it has no key
   that holds on another machine. `--update` names it.
 
 What it cannot see at all:
 
 - **Reads from a child process, a worker or native code.**
-- **A directory listing**: `readdir`, `stat` and a glob are not reads, so a new
-  file a glob would pick up does not make the lock stale.
+- **A directory listing**: which names a directory holds is not tracked, so a
+  new file a glob would pick up does not make the lock stale. A `stat` of a
+  directory tracks only that it is one.
 - **Code deep in a call chain.** A read counts as the eval's when the eval's
   code is within the 40 innermost stack frames.
 - **A `require` that only a custom loader hook resolves.** `--check` resolves
   a `require` with Node's own resolver, so such an import reads as stale.
+
+**Which `fs` calls count.** Every function `node:fs` and `node:fs/promises`
+export is either recorded as a read of the path it is given or left out for
+one of these reasons. A test fails when Node adds a function on neither list.
+
+- Recorded: `readFile`, `createReadStream`, `openAsBlob`, `open` with a read
+  flag, `existsSync`, `exists`, `access`, `stat`, `lstat`, `realpath`,
+  `readlink`, and the source of `copyFile` and `cp` (each file under a copied
+  folder), in their `Sync` and promise forms.
+- Writes, which are not inputs: `appendFile`, `appendFileSync`, `chmod`,
+  `chmodSync`, `chown`, `chownSync`, `createWriteStream`, `lchmod`, `lchown`,
+  `lchownSync`, `link`, `linkSync`, `lutimes`, `lutimesSync`, `mkdir`,
+  `mkdirSync`, `mkdtemp`, `mkdtempSync`, `rename`, `renameSync`, `rm`,
+  `rmSync`, `rmdir`, `rmdirSync`, `symlink`, `symlinkSync`, `truncate`,
+  `truncateSync`, `unlink`, `unlinkSync`, `utimes`, `utimesSync`, `writeFile`,
+  `writeFileSync`, and `open` with a write flag.
+- Calls on an open file descriptor, whose `open` is recorded: `close`,
+  `closeSync`, `fchmod`, `fchmodSync`, `fchown`, `fchownSync`, `fdatasync`,
+  `fdatasyncSync`, `fstat`, `fstatSync`, `fsync`, `fsyncSync`, `ftruncate`,
+  `ftruncateSync`, `futimes`, `futimesSync`, `read`, `readSync`, `readv`,
+  `readvSync`, `write`, `writeSync`, `writev`, `writevSync`.
+- Directory listings, see above: `glob`, `globSync`, `opendir`, `opendirSync`,
+  `readdir`, `readdirSync`.
+- Watchers, which read nothing: `watch`, `watchFile`, `unwatchFile`.
+- File-system totals, not a file: `statfs`, `statfsSync`.
+- Classes and an internal helper, not calls on a path: `Dir`, `Dirent`,
+  `FileReadStream`, `FileWriteStream`, `ReadStream`, `Stats`, `WriteStream`,
+  `_toUnixTimestamp`.
 
 Two ways a lock goes stale without a real change, both toward re-running, never
 toward a wrong replay:
@@ -785,6 +819,10 @@ toward a wrong replay:
 - `--check` must run under `testbud eval`, which starts each eval with Node's
   `--experimental-import-meta-resolve`. Under another runner `--check` reports
   the lock as stale and names `testbud eval --check` as the fix.
+
+`--update` outside `testbud eval` refuses to overwrite a lock that tracks
+these inputs, before the first model call, rather than replace it with one
+that tracks nothing.
 
 `--update` needs Node 22.15 or newer, which can report every module an eval
 imports. On Node 22.12 to 22.14 it refuses before the first model call, naming

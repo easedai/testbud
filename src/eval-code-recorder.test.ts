@@ -37,8 +37,9 @@ describe("every fs function is recorded or excluded with a reason", () => {
     ["fs/promises", fs.promises, RECORDED_FS.promises],
   ] as const) {
     it(where, () => {
+      const names: readonly string[] = recorded;
       const unclassified = functionsOf(holder).filter(
-        (n) => !(recorded as readonly string[]).includes(n) && !excluded.has(n),
+        (n) => !names.includes(n) && !excluded.has(n),
       );
       // Guards: the P0 class — a path-taking call nobody classified replays.
       assert.deepEqual(unclassified, []);

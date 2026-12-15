@@ -9,8 +9,6 @@ import assert from "node:assert/strict";
 import {
   importsOf,
   resolvedNow,
-  specifierAt,
-  specifierKey,
   unresolvedOf,
   type Resolver,
 } from "./eval-imports.js";
@@ -57,7 +55,7 @@ describe("resolvedNow", () => {
 
   it("follows each resolution that lands where it did", () => {
     const now = resolvedNow(
-      imports,
+      { imports, unresolved: [] },
       entry,
       resolver({ "u:a ./b": "u:b", "u:b dep": "u:pkg:dep@1" }),
     );
@@ -68,7 +66,7 @@ describe("resolvedNow", () => {
 
   it("names a resolution that lands elsewhere or nowhere, and stops there", () => {
     const moved = resolvedNow(
-      imports,
+      { imports, unresolved: [] },
       entry,
       resolver({ "u:a ./b": "u:b", "u:b dep": "u:pkg:dep@2" }),
     );
@@ -76,37 +74,23 @@ describe("resolvedNow", () => {
       'import "dep" from b: now pkg:dep@2, was pkg:dep@1',
     ]);
     assert.equal(moved.urls.has("pkg:dep@2"), false);
-    const gone = resolvedNow(imports, entry, resolver({}));
+    const gone = resolvedNow({ imports, unresolved: [] }, entry, resolver({}));
     assert.deepEqual(gone.moved, ['import "./b" from a: no longer resolves']);
     assert.deepEqual([...gone.urls.keys()], ["a"]);
-  });
-});
-
-describe("specifierKey and specifierAt", () => {
-  it("keeps an absolute path or file: URL from the project root, and makes it again at another root", () => {
-    const url = specifierKey("file:///home/me/p/lib/dyn.mjs", "/home/me/p");
-    const path = specifierKey("/home/me/p/lib/x.cjs", "/home/me/p");
-    // Guards: no machine path lands in a committed lock.
-    assert.ok(!url.includes("/home/me") && !path.includes("/home/me"));
-    assert.equal(
-      specifierAt(url, "import", "/ci/w"),
-      "file:///ci/w/lib/dyn.mjs",
-    );
-    assert.equal(specifierAt(path, "require", "/ci/w"), "/ci/w/lib/x.cjs");
-    assert.equal(specifierKey("./b", "/home/me/p"), "./b");
-    assert.equal(specifierAt("dep", "import", "/ci/w"), "dep");
   });
 });
 
 describe("unresolvedOf", () => {
   it("keeps a failed resolution from the closure, unless the same one resolved later", () => {
     const failed = unresolvedOf(
-      [
-        ["u:a", "./opt", "import"],
-        ["u:a", "./retry", "import"],
-        ["u:x", "./outside", "import"],
-      ],
-      [["u:a", "./retry", "u:r", "import"]],
+      {
+        failures: [
+          ["u:a", "./opt", "import"],
+          ["u:a", "./retry", "import"],
+          ["u:x", "./outside", "import"],
+        ],
+        edges: [["u:a", "./retry", "u:r", "import"]],
+      },
       new Set(["u:a"]),
       (u) => u.slice(2),
     );
@@ -127,7 +111,11 @@ describe("resolvedNow with imports that failed when recorded", () => {
   ];
 
   it("is stale when one resolves now", () => {
-    const now = resolvedNow([], entry, r({ "u:a ./opt": "u:opt" }), unresolved);
+    const now = resolvedNow(
+      { imports: [], unresolved },
+      entry,
+      r({ "u:a ./opt": "u:opt" }),
+    );
     // Guards: the P0 — an optional import that appears must not replay.
     assert.deepEqual(now.moved, [
       'import "./opt" from a: resolves now, to opt; it did not when recorded',
@@ -135,6 +123,9 @@ describe("resolvedNow with imports that failed when recorded", () => {
   });
 
   it("is quiet while it still fails", () => {
-    assert.deepEqual(resolvedNow([], entry, r({}), unresolved).moved, []);
+    assert.deepEqual(
+      resolvedNow({ imports: [], unresolved }, entry, r({})).moved,
+      [],
+    );
   });
 });

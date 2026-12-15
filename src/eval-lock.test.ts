@@ -337,6 +337,7 @@ const TRACKED: TrackedInputs = {
   env: { THRESHOLD: "c3" },
   envUnlocked: ["OTHER"],
   imports: [],
+  unresolved: [],
   absent: [],
   envEnumerated: false,
 };

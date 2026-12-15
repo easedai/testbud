@@ -18,7 +18,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { keyOfUrl, projectRoot, versionOf } from "./eval-code-files.io.js";
+import {
+  keyOfUrl,
+  projectRoot,
+  specifierAt,
+  specifierKey,
+  versionOf,
+} from "./eval-code-files.io.js";
 
 const temp = (): string =>
   realpathSync(mkdtempSync(join(tmpdir(), "testbud-codefiles-")));
@@ -109,4 +115,15 @@ it("a resolver exists only where Node resolves from the importer", () => {
   } finally {
     rmSync(ws, { recursive: true, force: true });
   }
+});
+
+it("keeps an absolute path or file: URL from the project root, and makes it again at another root", () => {
+  const url = specifierKey("file:///home/me/p/lib/dyn.mjs", "/home/me/p");
+  const path = specifierKey("/home/me/p/lib/x.cjs", "/home/me/p");
+  // Guards: no machine path lands in a committed lock.
+  assert.ok(!url.includes("/home/me") && !path.includes("/home/me"));
+  assert.equal(specifierAt(url, "import", "/ci/w"), "file:///ci/w/lib/dyn.mjs");
+  assert.equal(specifierAt(path, "require", "/ci/w"), "/ci/w/lib/x.cjs");
+  assert.equal(specifierKey("./b", "/home/me/p"), "./b");
+  assert.equal(specifierAt("dep", "import", "/ci/w"), "dep");
 });

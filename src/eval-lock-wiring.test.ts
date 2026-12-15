@@ -1074,6 +1074,7 @@ const TRACKED = {
   env: { THRESHOLD: "cccc" },
   envUnlocked: ["OTHER_KNOB"],
   imports: [],
+  unresolved: [],
   absent: [],
   envEnumerated: false,
 };

@@ -169,6 +169,7 @@ describe("driftOf", () => {
     env: { A: "4", B: "5" },
     envUnlocked: [],
     imports: [],
+    unresolved: [],
     absent: ["override.json"],
     envEnumerated: false,
   };

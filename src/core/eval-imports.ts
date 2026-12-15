@@ -13,8 +13,44 @@ import * as R from "remeda";
 import {
   byText,
   type RecordedEdge,
+  type RecordedFailure,
   type TrackedImport,
+  type UnresolvedImport,
 } from "./eval-tracked.js";
+
+const idOf = (i: UnresolvedImport): string =>
+  `${i.from}\u0000${i.kind}\u0000${i.specifier}`;
+
+const byImport = (a: UnresolvedImport, b: UnresolvedImport): number =>
+  byText(a.from, b.from) ||
+  byText(a.kind, b.kind) ||
+  byText(a.specifier, b.specifier);
+
+/**
+ * The failed resolutions among `failures` made from a closure file, keyed,
+ * deduplicated and sorted; one the same importer later made succeed (a
+ * retry, a fallback) is left out.
+ */
+export function unresolvedOf(
+  run: {
+    readonly failures: readonly RecordedFailure[];
+    readonly edges: readonly RecordedEdge[];
+  },
+  closure: ReadonlySet<string>,
+  keyOf: (url: string) => string,
+): readonly UnresolvedImport[] {
+  const { failures, edges } = run;
+  const resolved = new Set(
+    edges.map(([from, specifier, , kind]) =>
+      idOf({ from: keyOf(from), specifier, kind }),
+    ),
+  );
+  const failed: readonly UnresolvedImport[] = failures
+    .filter(([from]) => closure.has(from))
+    .map(([from, specifier, kind]) => ({ from: keyOf(from), specifier, kind }))
+    .filter((i) => !resolved.has(idOf(i)));
+  return [...new Map(failed.map((i) => [idOf(i), i])).values()].sort(byImport);
+}
 
 /** The resolutions among `edges` from one closure file to another, keyed, deduplicated and sorted. */
 export function importsOf(
@@ -32,15 +68,9 @@ export function importsOf(
       kind,
       to: keyOf(to),
     })),
-    (i) => `${i.from}\u0000${i.kind}\u0000${i.specifier}`,
+    idOf,
   );
-  return R.sort(
-    keyed,
-    (a, b) =>
-      byText(a.from, b.from) ||
-      byText(a.kind, b.kind) ||
-      byText(a.specifier, b.specifier),
-  );
+  return R.sort(keyed, byImport);
 }
 
 /** How `--check` resolves one recorded import from where its importer is now. */
@@ -69,19 +99,46 @@ type Step =
  * Re-make every recorded resolution, breadth-first from the eval file
  * (`entry`): a resolution whose importer is reached is resolved from the
  * importer's URL now; one landing on another key, or on nothing, is a moved
- * line, and its target is not followed.
+ * line, and its target is not followed. A resolution that failed when
+ * recorded and whose importer is reached is a moved line when it resolves now.
  */
 export function resolvedNow(
-  imports: readonly TrackedImport[],
+  recorded: {
+    readonly imports: readonly TrackedImport[];
+    readonly unresolved: readonly UnresolvedImport[];
+  },
   entry: { readonly key: string; readonly url: string },
   r: Resolver,
 ): ResolvedNow {
+  const { imports, unresolved } = recorded;
   const byFrom = R.groupBy(imports, (i) => i.from);
-  return walk(
+  const walked = walk(
     (key, url) => (byFrom[key] ?? []).map((i) => step(i, url, r)),
     new Map([[entry.key, entry.url]]),
     [[entry.key, entry.url]],
   );
+  return {
+    urls: walked.urls,
+    moved: [...walked.moved, ...resolvingNow(unresolved, walked.urls, r)],
+  };
+}
+
+/** One line per failed resolution whose importer is reached and that resolves now. */
+function resolvingNow(
+  unresolved: readonly UnresolvedImport[],
+  urls: ReadonlyMap<string, string>,
+  r: Resolver,
+): readonly string[] {
+  return unresolved.flatMap((i) => {
+    const parent = urls.get(i.from);
+    const url =
+      parent === undefined ? undefined : r.resolve(i.specifier, parent, i.kind);
+    return url === undefined
+      ? []
+      : [
+          `${i.kind} "${i.specifier}" from ${i.from}: resolves now, to ${r.keyOf(url)}; it did not when recorded`,
+        ];
+  });
 }
 
 function step(i: TrackedImport, parentURL: string, r: Resolver): Step {
