@@ -482,7 +482,7 @@ try {
 
 Runnable versions: [`side-effect-r3.mjs`](../examples/harness/side-effect-r3.mjs) (the primitive) and [`measure-with-service.mjs`](../examples/harness/measure-with-service.mjs) (the `runEval` composition above).
 
-**What ships today vs later.** Today: the types, the `ContainerRuntime` port, `experimental_startServices`, and a Docker backend, all on `testbud/fixtures`, each name carrying the `experimental_` prefix. Deferred: a first-class `services` option on `runEval` (+ `ctx.service(name)`), **per-trial** reset (today the container lives for the whole run, make your task self-contained or use `trials: 1`), and the egress wall. Requires Docker (Linux-first), stays an explicit opt-in, and is **never** part of `testbud audit`, `audit` stays side-effect-free.
+**What ships today vs later.** Today: the types, the `ContainerRuntime` port, `experimental_startServices`, and a Docker backend, all on `testbud/fixtures`, each name carrying the `experimental_` prefix. Not available: a `services` option on `runEval` or a `ctx.service(name)` (start the services yourself and pass their `endpoints` to your task), a **per-trial** reset (the container lives for the whole run, so make your task self-contained or use `trials: 1`), and a network wall around the services. Requires Docker (Linux-first), stays an explicit opt-in, and is **never** part of `testbud audit`, `audit` stays side-effect-free.
 
 ## Coming from promptfoo
 
