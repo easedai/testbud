@@ -1,4 +1,4 @@
-testbud audit · lint-mixed-findings                    D  67/100
+my-app                                                 D  67/100
   2 skills · 1 hook
 ────────────────────────────────────────────────────────────────
 
@@ -8,7 +8,7 @@ testbud audit · lint-mixed-findings                    D  67/100
 
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
     verify them: /adopt-spec
-  ℹ 1 tip, doesn't change your grade · run with --verbose
+  ℹ 1 info finding, not graded · run with --verbose
 
 Fix first
   1. A hook never fires: matcher "Wrte" matches no tool

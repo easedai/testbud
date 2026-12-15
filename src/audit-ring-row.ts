@@ -84,8 +84,8 @@ export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
   },
   "no-description": {
     subject: "count",
-    one: "skill has no description",
-    many: "skills have no description",
+    one: "skill has no usable description",
+    many: "skills have no usable description",
   },
   overlap: {
     subject: "count",

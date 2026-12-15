@@ -31,7 +31,7 @@ function findings(scan: ScanInput): readonly Finding[] {
         ? {
             ...base,
             kind: "finding",
-            message: `${at} is referenced but missing — the agent reads the instruction and gets nothing.`,
+            message: `${at} is referenced but missing, so the agent reads the instruction and gets nothing.`,
           }
         : { ...base, kind: "note", message: `${at} ${repoRootOnlyAdvice(f)}` };
     }),

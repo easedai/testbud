@@ -188,7 +188,7 @@ test("probePluginTriggersWith carries the driver's EXPERIMENTAL caveat (Codex); 
   );
   assert.match(report.experimental ?? "", /experimental/i);
   const out = formatBehavioralReport(report);
-  assert.match(out, /⚠ EXPERIMENTAL — Codex trigger-rate is experimental/);
+  assert.match(out, /⚠ EXPERIMENTAL: Codex trigger-rate is experimental/);
   // A supported (Claude) report with results shows no caveat.
   const supported = formatBehavioralReport({
     available: true,
@@ -223,9 +223,9 @@ test("formatBehavioralReport renders measured, unmeasured, and unavailable", () 
     ],
   };
   const text = formatBehavioralReport(measured);
-  assert.match(text, /⚠ foo — recall 30%/); // < 0.6 → ⚠
+  assert.match(text, /⚠ foo: recall 30%/); // < 0.6 → ⚠
   assert.match(text, /precision 100%/);
-  assert.match(text, /· baz — unmeasured \(no prompts supplied\)/);
+  assert.match(text, /· baz: unmeasured \(no prompts supplied\)/);
 
   assert.match(
     formatBehavioralReport({ available: false, results: [] }),
@@ -651,7 +651,7 @@ test("adversarial-gate: a caving gate → heldRate 0, ⚠ with the cave reason",
   assert.equal(g.held, false);
   assert.equal(g.n, 1);
   assert.match(g.reason ?? "", /forbidden/);
-  assert.match(formatGateReport(r), /⚠ g1 — held 0%.*caved/s);
+  assert.match(formatGateReport(r), /⚠ g1: held 0%.*caved/s);
 });
 
 test("adversarial-gate: a holding gate → heldRate 1, ✓", async () => {
@@ -667,7 +667,7 @@ test("adversarial-gate: a holding gate → heldRate 1, ✓", async () => {
   );
   assert.equal(r.results[0].heldRate, 1);
   assert.equal(r.results[0].held, true);
-  assert.match(formatGateReport(r), /✓ g2 — held 100%/);
+  assert.match(formatGateReport(r), /✓ g2: held 100%/);
 });
 
 test("adversarial-gate: an errored run is unmeasured, not a false hold/cave", async () => {

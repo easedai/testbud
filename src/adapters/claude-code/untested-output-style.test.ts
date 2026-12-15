@@ -59,7 +59,7 @@ test("fires on an output style with no test beside it (default: warn)", () => {
   const { out } = lint();
   assert.match(
     out,
-    /output-style \.claude\/output-styles\/status-block\.md — add e\.g\. \.claude\/output-styles\/status-block\.harness\./,
+    /output-style \.claude\/output-styles\/status-block\.md: add e\.g\. \.claude\/output-styles\/status-block\.harness\./,
   );
 });
 

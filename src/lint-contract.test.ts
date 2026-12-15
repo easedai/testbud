@@ -36,7 +36,7 @@ import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { adapterForInstructionFile } from "./adapter-registry.js";
 
 /** The human log's summary line: findings, errors, warnings. */
-const SUMMARY = /(\d+) finding\(s\): (\d+) error, (\d+) warning/;
+const SUMMARY = /(\d+) findings?: (\d+) errors?, (\d+) warnings? \(exit \d+\)/;
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -235,7 +235,7 @@ test("the total counts findings, not output lines", async () => {
   skill(dir, "c", true);
   const out = (await run(["lint", "."])).out;
   const warnLines = (out.match(/⚠/g) ?? []).length;
-  const total = Number(/(\d+) finding\(s\)/.exec(out)?.[1] ?? "0");
+  const total = Number(SUMMARY.exec(out)?.[1] ?? "0");
   assert.ok(total > 0);
   assert.notEqual(
     total,
@@ -491,7 +491,7 @@ test("--json-out writes JSON while stdout stays human-readable (#182)", async ()
 
   const r = await run(["lint", ".", `--json-out=${dest}`]);
 
-  assert.match(r.out, /finding\(s\)/, "stdout is still the human-readable run");
+  assert.match(r.out, SUMMARY, "stdout is still the human-readable run");
   assert.equal(existsSync(dest), true, "and the JSON landed on disk");
   const parsed = JSON.parse(readFileSync(dest, "utf-8")) as {
     totals: { findings: number };
@@ -503,7 +503,7 @@ test("--json still replaces stdout, unchanged", async () => {
   // The new flag must not alter the old one's contract.
   skill(dir, "root-a", true);
   const out = (await run(["lint", ".", "--json"])).out;
-  assert.doesNotMatch(out, /finding\(s\):/);
+  assert.doesNotMatch(out, SUMMARY);
   JSON.parse(out); // throws if stdout is not pure JSON
 });
 

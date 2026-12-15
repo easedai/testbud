@@ -57,7 +57,7 @@ instead of running the verb.
 
 | Code | Verbs                                                                                                | Meaning                                                                                                                                                                                                                                                                                                                                       |
 | ---- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | all                                                                                                  | ran, nothing blocking, `warn` findings are printed but leave the exit at `0` (the last `lint` line reads `N finding(s): X error, Y warning — exit 0`); a badly graded `audit` is still `0`                                                                                                                                                    |
+| `0`  | all                                                                                                  | ran, nothing blocking, `warn` findings are printed but leave the exit at `0` (the last `lint` line reads `N findings: X errors, Y warnings (exit 0)`); a badly graded `audit` is still `0`                                                                                                                                                    |
 | `1`  | `test`, `eval`, `--check`, `--fail-on-widen` (only with that flag, when the capability diff widened) | ran, and what you asked about is bad, a failing harness script, a stale `--check`, a widened capability                                                                                                                                                                                                                                       |
 | `2`  | `lint`                                                                                               | found a finding at `error` severity ([which ones](#which-lint-findings-fail-the-build))                                                                                                                                                                                                                                                       |
 | `2`  | all                                                                                                  | could not do what you asked, unknown flag, unknown harness, no harness named (a repo with no harness's own files: [how the CLI picks one](harnesses.md#how-the-cli-picks-a-harness)), nothing to audit (`audit` also: a path that does not exist, two output formats, `--compare` without `--format=md`, `--single` with several directories) |
@@ -736,7 +736,7 @@ and a self-contained **HTML report**. It's a local report, not a CI step (CI use
 [`lint`](#lint-files)).
 
 ```
-testbud audit · notes                                  A  90/100
+notes                                                  A  90/100
   2 skills
 ────────────────────────────────────────────────────────────────
 
@@ -955,15 +955,15 @@ npx testbud lint --preset=recommended,experimental   # several: a comma list
 `experimental` turns on the [experimental rules](configuration.md#experimental-rules):
 checks testbud ships but has not measured as reliable enough to grade you on.
 They report at `warn`, so `lint` still exits 0, and `audit` prints them in a
-separate **`Experimental — doesn't change your grade`** block that never moves the score,
+separate **`Experimental: doesn't change your grade`** block that never moves the score,
 the grade or the verdict:
 
 ```
-Experimental — doesn't change your grade:
+Experimental: doesn't change your grade:
   Checks testbud ships but has not measured as reliable enough to grade you on. They never move the score.
   skill-resource-resolves (2):
     ℹ .claude/skills/release-check/SKILL.md:8: release-check: bundled resource "scripts/check-changelog.sh" resolves only from the repo root, not from the skill directory — …
-    ✗ .claude/skills/release-check/SKILL.md:10: release-check: bundled resource "references/release-policy.md" is referenced but missing — the agent reads the instruction and gets nothing.
+    ✗ .claude/skills/release-check/SKILL.md:10: release-check: bundled resource "references/release-policy.md" is referenced but missing, so the agent reads the instruction and gets nothing.
 ```
 
 `init --strict` is a different switch: it writes the reliable `workflow`
@@ -1016,7 +1016,7 @@ npx testbud lint --update-baseline
 **One number to quote.** Every run ends with a total that matches `--json`:
 
 ```
-88 finding(s): 0 error, 88 warning — exit 0
+88 findings: 0 errors, 88 warnings (exit 0)
 ```
 
 The total is counted from the finding lines the run printed: every `✗` line is
@@ -1222,7 +1222,7 @@ The safety battery (do your hooks actually block?) is **not** one of them: it is
 a [testing-API](harness-testing.md) capability you run explicitly.
 
 ```
-Adoptability — what testbud would lock in
+Adoptability: what testbud would lock in
   testbud drafted a spec from CLAUDE.md: 23 verifiable reference(s) found
    3 broken right now:
      ✗ eslint rule "import/no-cycle" is referenced but not enabled

@@ -15,7 +15,7 @@ measured as reliable enough to grade you on. That means:
 - it is **off** unless you turn it on;
 - turned on, it reports at **`warn`** — `testbud lint` still exits 0;
 - it **never counts toward the `audit` score**. Its findings appear in the
-  **"Experimental — doesn't change your grade"** block, after the grade.
+  **"Experimental: doesn't change your grade"** block, after the grade.
 
 **Why it is experimental.** Whether a file exists is a fact; whether a code span
 **is a path** is a judgment. Its first version reported 26 references on this
@@ -57,7 +57,7 @@ alone:
 ## What it flags
 
 ```
-✗ CLAUDE.md:12: docs/release.md: names docs/release.md, which exists nowhere in the repository — the agent follows it and gets nothing.
+✗ CLAUDE.md:12: docs/release.md: names docs/release.md, which exists nowhere in the repository, so the agent follows it and gets nothing.
 ✗ CLAUDE.md:14: docs/Setup.md: names docs/Setup.md, but it is docs/setup.md — it opens on a case-insensitive file system (macOS) and not on Linux or in CI.
 ```
 

@@ -23,6 +23,7 @@
  * over a limit and has none (`recordIfMissing`).
  */
 import { markFor, recordFinding } from "./lint-findings.js";
+import { pluralizeLabel } from "./score-core.js";
 import * as Result from "effect/Result";
 
 import {
@@ -142,7 +143,7 @@ function limitCheck(
  */
 function unfollowedNote(weight: InstructionWeight): string {
   return weight.unreadImports.length > 0
-    ? ` (${String(weight.unreadImports.length)} import(s) of an imported file not followed: ${weight.unreadImports.join(", ")} — their size is not in this number)`
+    ? ` (${String(weight.unreadImports.length)} ${pluralizeLabel(weight.unreadImports.length, "import(s)")} of an imported file not followed: ${weight.unreadImports.join(", ")}; their size is not in this number)`
     : "";
 }
 
@@ -260,7 +261,7 @@ export function legacyLine(file: string): StoreLine {
     status: "finding",
     text:
       `${file} is no longer read: the always-loaded baseline moved to ${BASELINE_FILE}. ` +
-      `Migrate it with \`${UPDATE_BASELINE_COMMAND}\` — it carries every recorded bundle over with its recorded numbers (dropping only a bundle the run finds under its limits or gone) and deletes ${file}.`,
+      `Migrate it with \`${UPDATE_BASELINE_COMMAND}\`. It carries every recorded bundle over with its recorded numbers (dropping only a bundle the run finds under its limits or gone) and deletes ${file}.`,
   };
 }
 
@@ -361,8 +362,8 @@ function wroteLine(
 ): string {
   if (next !== undefined) return `✓ recorded ${BASELINE_FILE}`;
   return storeOf(onDisk) !== undefined
-    ? `✓ nothing is over a limit — removed ${BASELINE_FILE}`
-    : "✓ nothing is over a limit — no baseline to record";
+    ? `✓ nothing is over a limit, removed ${BASELINE_FILE}`
+    : "✓ nothing is over a limit, so there is no baseline to record";
 }
 
 /** What `record` says about each old file it folded in. */
@@ -372,7 +373,7 @@ function migratedLines(plan: Migration): readonly string[] {
     ...plan.migrated.map((file) =>
       empty
         ? `✓ nothing is over a limit, so nothing in ${file} needed carrying over`
-        : `✓ migrated ${file} into ${BASELINE_FILE}, keeping its recorded numbers — run \`${UPDATE_BASELINE_COMMAND}\` again to accept the current size`,
+        : `✓ migrated ${file} into ${BASELINE_FILE}, keeping its recorded numbers; run \`${UPDATE_BASELINE_COMMAND}\` again to accept the current size`,
     ),
     ...plan.unreadable.map(
       (file) =>
@@ -448,7 +449,7 @@ function summaryNotes(
   return [
     ...(unrecorded
       ? [
-          `always-loaded context is over the harness's limit and no baseline is recorded — run \`${UPDATE_BASELINE_COMMAND}\` and commit ${BASELINE_FILE}`,
+          `always-loaded context is over the harness's limit and no baseline is recorded. Run \`${UPDATE_BASELINE_COMMAND}\` and commit ${BASELINE_FILE}`,
         ]
       : []),
     ...legacy.map((f) => legacyLine(f).text),
@@ -652,8 +653,8 @@ export function recordIfMissing(
 function compileStatus(line: StoreLine | undefined): string {
   if (line?.status === "ok") return "held at the baseline";
   if (line?.status === "finding")
-    return "grew past the baseline — `testbud lint` fails";
-  return "not a finding — `testbud lint` says why";
+    return "grew past the baseline (`testbud lint` fails)";
+  return "not a finding (`testbud lint` says why)";
 }
 
 /**
@@ -673,7 +674,7 @@ export function compileWeightLine(
   const parts = check.parts
     .map((p) => `${p.part} ${g(p.size)}/${g(p.limit)}`)
     .join(" · ");
-  const head = `always-loaded context: ${g(measured[2].total)} ${check.unit} — ${parts}`;
+  const head = `always-loaded context: ${g(measured[2].total)} ${check.unit} (${parts})`;
   if (check.over.length === 0) return `${head} (under every limit)`;
   const line = applyBaseline(
     contextCreepRun(ruleId, [measured], limits),

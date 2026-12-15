@@ -186,7 +186,7 @@ describe("RepoCombobox — autocomplete", () => {
     await user.click(screen.getByRole("combobox"));
     await user.type(screen.getByRole("combobox"), "superpowers");
     await waitFor(() =>
-      expect(screen.getByText(/anonymous rate limit/i)).toBeTruthy(),
+      expect(screen.getByText(/limit for anonymous requests/i)).toBeTruthy(),
     );
 
     await user.clear(screen.getByRole("combobox"));

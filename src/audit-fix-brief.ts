@@ -227,7 +227,9 @@ function termSays(term: VocabularyNoteTerm): Says {
 export function termBrief(g: TermGroup): Brief {
   const units = bareNames(g.units);
   const one = units.length === 1;
-  const who = one ? (units[0] ?? "") : `${String(units.length)} agents`;
+  const who = one
+    ? `subagent ${units[0] ?? ""}`
+    : `${String(units.length)} subagents`;
   const { why, edit } = termSays(g.term);
   return {
     problem: `${who} ${one ? "asks" : "ask"} for "${g.term.tool}", ${why}`,
@@ -264,7 +266,7 @@ export function deadToolBrief(unit: string, t: ToolIssue): Brief | null {
   if (says === null) return null;
   const [who] = bareNames([unit]);
   return {
-    problem: `${who ?? unit} asks for "${t.tool}", ${says.why}`,
+    problem: `subagent ${who ?? unit} asks for "${t.tool}", ${says.why}`,
     edit: says.edit,
     names: [],
   };

@@ -5,24 +5,25 @@ import { Term, useCopy } from "@/components/Term";
 const REPO = "https://github.com/zernie/testbud";
 
 // Real output of `node dist/cli.js audit --no-html --no-json`, captured
-// 2026-12-14 on a fixture repo: a CLAUDE.md importing `@docs/conventions.md`
+// 2026-12-15 on a fixture repo named my-app: a CLAUDE.md importing `@docs/conventions.md`
 // (the file is not there), a subagent `reviewer` listing tools Read, Grep,
 // Bassh (typo) and a skill `release` whose description is "Helps.". Lines are
 // cut, never edited: the harness line and the executing-checks note are left
 // out. Re-capture it the same way; never hand-edit the numbers.
 const AUDIT_OUTPUT = `$ npx testbud audit
-testbud audit · hero-fixture                           D  64/100
+my-app                                                 D  64/100
   1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Wiring      74  ⚠ 1 skill has no description
+  Wiring      74  ⚠ 1 skill has no usable description
   Safety      90  ⚠ 1 skill can leak data
   Coverage     –  ○ 0/2 tested · evals not run
 
-  ℹ 1 tip, doesn't change your grade · run with --verbose
+  ℹ 1 info finding, not graded · run with --verbose
 
 Fix first
-  1. reviewer asks for "Bassh", which is not a real tool
+  1. subagent reviewer asks for "Bassh", which is not a real
+     tool
      → use "Bash"
                                           subagent-tool-contract
 
@@ -83,6 +84,13 @@ function AuditLine({ line }: { line: string }): ReactNode {
 const NAV_LINK =
   "ml-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground";
 
+/** What each command catches, in the order a user meets them; each links to its section. */
+const STEPS: readonly (readonly [string, string, string])[] = [
+  ["audit", "finds what is already broken", "#try"],
+  ["test", "fails CI when a hook or skill breaks", "#tests"],
+  ["eval", "measures whether Claude follows a rule", "#tests"],
+];
+
 export function Hero() {
   const cmd = useCopy("npx testbud audit");
   return (
@@ -118,36 +126,58 @@ export function Hero() {
         </span>
       </nav>
 
-      <div className="mx-auto max-w-[860px] pt-8 text-center sm:pt-[104px]">
-        <h1 className="mb-6 text-[clamp(36px,7vw,88px)] sm:mb-9 font-bold leading-[1.02] tracking-[-0.045em]">
-          Lint and test your <br />
-          <span style={{ whiteSpace: "nowrap" }}>
-            <span className="text-accent">Claude Code</span> setup.
-          </span>
-        </h1>
-        <p className="mx-auto mb-7 max-w-[560px] text-base sm:mb-9 sm:text-lg leading-[1.5] text-foreground/80 sm:text-[21px]">
-          Rules that point at nothing. Hooks that never block. Skills that never
-          fire. None of them throws an error.
-        </p>
-        <button
-          type="button"
-          onClick={cmd.copy}
-          aria-label="Copy command: npx testbud audit"
-          className="inline-flex items-center gap-2.5 rounded-full border border-[#d9d3c5] bg-transparent px-[18px] py-3 font-mono text-[15px] text-foreground"
-        >
-          npx testbud audit
-          {cmd.copied ? (
-            <Check className="h-3.5 w-3.5 opacity-70" aria-hidden />
-          ) : (
-            <Copy className="h-3.5 w-3.5 opacity-50" aria-hidden />
-          )}
-        </button>
-        <p className="mt-3 text-sm text-muted-foreground">
-          Runs locally. No API key. Nothing uploaded.
-        </p>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-16 pt-6 sm:pt-12 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
+        <div className="min-w-0 min-[1000px]:pt-6">
+          <h1 className="mb-6 text-[clamp(30px,4.2vw,46px)] font-bold leading-[1.1] tracking-[-0.03em]">
+            Your Claude Code setup is code.
+            <br />
+            Why isn&apos;t it tested?
+          </h1>
+          <p className="mb-6 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
+            Claude ignores a CLAUDE.md rule, a hook stops blocking, a file
+            CLAUDE.md imports isn&apos;t there, and you never find out.
+          </p>
+          <dl className="mb-10 grid max-w-[480px] grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-[15px]">
+            {STEPS.map(([verb, what, href]) => (
+              <div key={verb} className="contents">
+                <dt className="font-mono text-muted-foreground">{verb}</dt>
+                <dd>
+                  <a
+                    href={href}
+                    className="underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+                  >
+                    {what}
+                  </a>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex items-center gap-3 font-mono text-[15px]">
+            <span>
+              <span className="select-none text-muted-foreground">$ </span>
+              npx testbud audit
+            </span>
+            <button
+              type="button"
+              onClick={cmd.copy}
+              aria-label="Copy command: npx testbud audit"
+              className="text-muted-foreground hover:text-foreground"
+            >
+              {cmd.copied ? (
+                <Check className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden />
+              )}
+            </button>
+          </div>
+          <p className="mt-4 text-sm text-muted-foreground">
+            It runs on your machine without an API key and doesn&apos;t upload
+            your files.
+          </p>
+        </div>
 
-        <div className="mx-auto mt-8 max-w-[860px] text-left sm:mt-[72px]">
-          <Term copyText={AUDIT_OUTPUT}>
+        <div className="min-w-0 text-left">
+          <Term copyText={AUDIT_OUTPUT} className="term-fit">
             {AUDIT_OUTPUT.split("\n").map((line, n) => (
               <pre key={n}>
                 <AuditLine line={line} />

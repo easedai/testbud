@@ -70,7 +70,7 @@ test("an invented event is REPORTED, not silently accepted", () => {
 
 test("an unrecognised event blames testbud's capture, not the repo", () => {
   const [issue] = verifyHookEvents(["OnFileSave"], d);
-  assert.match(issue.message, /testbud is out of date — not your config/);
+  assert.match(issue.message, /testbud is out of date, not your config/);
   assert.match(issue.message, /claude-code 2\.1\.233/);
 });
 

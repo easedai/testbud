@@ -1,7 +1,7 @@
 import { assertChecks, check, runHook } from "testbud";
 
-// Does my force-push guard still
-// block? The one your plugin ships.
+// Does your plugin's force-push
+// guard still block?
 const guard = "./hooks/block-force-push.sh";
 
 // The event Claude Code would send.

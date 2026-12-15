@@ -69,7 +69,9 @@ afterEach(cleanup);
 
 async function typeRepo(slug: string): Promise<void> {
   const user = userEvent.setup();
-  const open = screen.queryByRole("button", { name: /grade your own repo/i });
+  const open = screen.queryByRole("button", {
+    name: /grade another public repo/i,
+  });
   if (open) await user.click(open);
   const input = screen.getByLabelText(/GitHub repo to grade/i);
   await user.click(input);
@@ -99,7 +101,7 @@ describe("DemoAudit — typed run", () => {
     await typeRepo("acme/widgets");
 
     // Honest loading: the real tree count appears (suppressed <200ms, so findBy).
-    await screen.findByText(/repo tree — 42 files/);
+    await screen.findByText(/repo tree: 42 files/);
 
     // Then the real report renders + slug header.
     const header = await screen.findByText(/acme\/widgets/);
@@ -140,7 +142,7 @@ describe("DemoAudit — the repo input is opt-in", () => {
     // Guards: the input (and its GitHub lookups) showing before any click.
     expect(screen.queryByLabelText(/GitHub repo to grade/i)).toBeNull();
     await user.click(
-      screen.getByRole("button", { name: /grade your own repo/i }),
+      screen.getByRole("button", { name: /grade another public repo/i }),
     );
     const input = screen.getByLabelText(/GitHub repo to grade/i);
     expect(document.activeElement).toBe(input);
@@ -154,7 +156,7 @@ describe("DemoAudit — the repo input is opt-in", () => {
     const input = screen.getByLabelText(/GitHub repo to grade/i);
     expect(document.activeElement).not.toBe(input);
     // The link auto-runs; let it settle so its fetch lands in this test.
-    await screen.findByText(/not found, or private/i);
+    await screen.findByText(/does not exist or is private/i);
   });
 });
 
@@ -171,7 +173,7 @@ describe("DemoAudit — chips stay instant", () => {
     // Baked report renders instantly: the chip is selected, the frame header
     // marks it an "example" (source tag), and fetch is never called.
     await waitFor(() => expect(chip.getAttribute("aria-pressed")).toBe("true"));
-    await screen.findByText(/· example$/);
+    await screen.findByText(/^example · /);
     expect(mockFetch).not.toHaveBeenCalled();
     // Guards: an example opens its baked report (?example=), the one shown here.
     const full = screen.getByRole("link", { name: /full report/i });
@@ -204,7 +206,7 @@ describe("DemoAudit — the in-frame edge states", () => {
     {
       name: "no-harness → empty",
       outcome: { kind: "no-harness", treeCount: 10 },
-      expect: /No Claude Code harness in/i,
+      expect: /has no Claude Code setup/i,
     },
     {
       name: "marketplace → not a single harness",
@@ -214,12 +216,12 @@ describe("DemoAudit — the in-frame edge states", () => {
     {
       name: "not-found → private/404",
       outcome: { kind: "not-found" },
-      expect: /not found, or private/i,
+      expect: /does not exist or is private/i,
     },
     {
       name: "rate-limit",
       outcome: { kind: "rate-limit" },
-      expect: /anonymous API limit hit/i,
+      expect: /limit for anonymous requests is reached/i,
     },
     {
       name: "error",

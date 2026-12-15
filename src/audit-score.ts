@@ -303,7 +303,7 @@ function triggering(r: ScanReport): CategoryScore {
   return ring.score === null
     ? {
         ...ring,
-        findings: ["no skill read — nothing whose triggering could be scored"],
+        findings: ["no skill read, so no triggering could be scored"],
       }
     : ring;
 }
@@ -325,7 +325,7 @@ function undeclaredMcpLine(r: ScanReport): readonly string[] {
   ];
   return servers.length > 0
     ? [
-        `${String(servers.length)} MCP server(s) agents use that the plugin doesn't declare: ${servers.join(", ")} — fine if the user or project config provides them (advisory)`,
+        `${String(servers.length)} ${pluralizeLabel(servers.length, "MCP server(s)")} agents use that the plugin doesn't declare: ${servers.join(", ")} (fine if the user or project config provides them; advisory)`,
       ]
     : [];
 }
@@ -337,7 +337,7 @@ function undeclaredMcpLine(r: ScanReport): readonly string[] {
 function unreadDirsLine(r: ScanReport): readonly string[] {
   return r.unclaimedSurfaces.length > 0 && !unreadSurfacesCharged(r)
     ? [
-        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} no harness testbud knows about reads — another tool's folder loads in that tool; doesn't change your grade`,
+        `${String(r.unclaimedSurfaces.length)} ${pluralizeLabel(r.unclaimedSurfaces.length, "surface dir(s)")} no harness testbud knows about reads. Another tool's folder loads in that tool, so this doesn't change your grade`,
       ]
     : [];
 }
@@ -579,7 +579,7 @@ function tested(r: ScanReport): CategoryScore {
     r.ownTestSignal && untestedHarness > 0
       ? [
           ...findings,
-          "your own test setup detected — testbud-native skill coverage is optional",
+          "your own test setup was detected, so testbud-native skill coverage is optional",
         ]
       : findings;
   // 🔴 COVERED BY PLACEMENT ALONE — the execution tier, finally said out loud.
@@ -612,7 +612,7 @@ function tested(r: ScanReport): CategoryScore {
     ev && ev.executed === 0 && ev.colocated > 0
       ? [
           ...contextualized,
-          `${String(ev.colocated)} surface(s) counted as covered by PLACEMENT only — ` +
+          `${String(ev.colocated)} ${pluralizeLabel(ev.colocated, "surface(s)")} counted as covered by PLACEMENT only: ` +
             `no run on record ever exercised one`,
         ]
       : contextualized;
@@ -674,7 +674,7 @@ function evaluated(r: ScanReport, firingMeasured: boolean): CategoryScore {
       weight: 1,
       advisory: true,
       notMeasured: true,
-      findings: [gap, `not measured — ${MEASURE_FIRING_COMMAND}`],
+      findings: [gap, `not measured: ${MEASURE_FIRING_COMMAND}`],
     };
   }
   // A straight coverage percentage, so the zero state is a LITERAL 0 — "the
@@ -1053,9 +1053,9 @@ function printedRingLines(
 /** The headline line: the grade and its number, or that there is none. */
 function healthLine(s: AuditScore): string {
   if (s.grade === null)
-    return `Harness health: not scored — ${notScoredLine(s.notScored)}`;
+    return `Harness health: not scored: ${notScoredLine(s.notScored)}`;
   const head = `Harness health: ${s.grade} (${String(s.overall)}/100)`;
-  return s.instructionsOnly ? `${head} — ${INSTRUCTIONS_ONLY_NOTE}` : head;
+  return s.instructionsOnly ? `${head} (${INSTRUCTIONS_ONLY_NOTE})` : head;
 }
 
 /** What an instructions-only grade is about, said wherever the grade is. */

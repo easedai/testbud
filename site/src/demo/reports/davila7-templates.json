@@ -22,7 +22,7 @@
         "key": "Triggering",
         "score": null,
         "weight": 1,
-        "findings": ["no skill read — nothing whose triggering could be scored"]
+        "findings": ["no skill read, so no triggering could be scored"]
       },
       {
         "key": "Structure",
@@ -43,7 +43,7 @@
         "weight": 1,
         "findings": [
           "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list the tools it needs in `tools:`, leaving out one leg",
-          "2 of 15 units can read data, reach the web, and run commands — the \"lethal trifecta\", so a prompt injection could exfiltrate secrets"
+          "2 of 15 units can read data, reach the web, and run commands (the \"lethal trifecta\"), so a prompt injection could exfiltrate secrets"
         ],
         "groups": [
           {
@@ -67,7 +67,7 @@
         "advisory": true,
         "findings": [
           "15 surfaces with no testbud harness (deterministic, free)",
-          "your own test setup detected — testbud-native skill coverage is optional"
+          "your own test setup was detected, so testbud-native skill coverage is optional"
         ]
       },
       {
@@ -78,7 +78,7 @@
         "notMeasured": true,
         "findings": [
           "15 surfaces never measured with a real model",
-          "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
+          "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
         ]
       }
     ],
@@ -86,7 +86,7 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "C — 6 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\"); fixing everything testbud can fix still leaves it below a B.",
+    "sentence": "C: 6 skills or subagents whose tool settings leave all three open: read files, reach the web, run commands (the \"lethal trifecta\"); fixing everything testbud can fix still leaves it below a B.",
     "headline": "6 skills or subagents with all three tools open",
     "detail": "Their tool settings leave reading files, reaching the web and running commands all open (the \"lethal trifecta\"). Fixing everything testbud can fix still leaves it below a B.",
     "lead": "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list the tools it needs in `tools:`, leaving out one leg",

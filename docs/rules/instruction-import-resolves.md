@@ -25,7 +25,7 @@ With `docs/style.md` absent and `docs/testing.md` present:
 
 ```text
 instruction-import-resolves (2):
-  ✗ CLAUDE.md:3: @docs/style.md: imports docs/style.md, which does not exist — the harness loads nothing for it.
+  ✗ CLAUDE.md:3: @docs/style.md: imports docs/style.md, which does not exist, so the harness loads nothing for it.
   ✗ CLAUDE.md:4: @docs/Testing.md: imports docs/Testing.md, but the file is docs/testing.md — it loads on a case-insensitive file system (macOS) and not on Linux or in CI.
 ```
 

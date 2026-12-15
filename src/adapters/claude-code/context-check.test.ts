@@ -121,7 +121,7 @@ describe("the per-trial context check, on the real binary", () => {
       expect(arm?.context?.map((e) => e.kind)).toEqual(["missing", "missing"]);
       expect(arm?.runs).toBe(0);
       expect(text).toContain(
-        "✗ context: CLAUDE.md missing from the model's request in 2 of 2 trials — not scored",
+        "✗ context: CLAUDE.md missing from the model's request in 2 of 2 trials, not scored",
       );
     },
     120_000,
@@ -367,7 +367,7 @@ describe("a missing instruction file fails the eval", () => {
 
   it("names the arm and the file, before the zero-runs line", () => {
     expect(contextInReport(report([missing]))).toContain(
-      "skill: ✗ context: AGENTS.md missing from the model's request in 1 of 1 trials — not scored",
+      "skill: ✗ context: AGENTS.md missing from the model's request in 1 of 1 trials, not scored",
     );
     expect(
       runFailure("x.eval.mjs", "runEval", report([missing]), {}),

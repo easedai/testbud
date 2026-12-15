@@ -159,21 +159,26 @@ export function flipVerdict(v: Verdict): Verdict {
 }
 
 const pct = (x: number): string => x.toFixed(2);
-const tally = (i: Interval): string =>
-  `${String(i.k)}/${String(i.n)} [${pct(i.lo)}, ${pct(i.hi)}]`;
+const tally = (i: Interval): string => `${String(i.k)}/${String(i.n)}`;
+const range = (i: Interval): string => `${pct(i.lo)}-${pct(i.hi)}`;
 const LABEL = {
   better: "BETTER",
   worse: "WORSE",
   "no-signal": "NO SIGNAL",
 } as const;
 
+/** The verdict's leading word, as `describeVerdict` prints it. */
+export function verdictLabel(v: Verdict): string {
+  return v.kind === "unmeasured" ? "UNMEASURED" : LABEL[v.kind];
+}
+
 /** One line a person reads: the verdict and the numbers it rests on. */
 export function describeVerdict(v: Verdict): string {
-  if (v.kind === "unmeasured") return `UNMEASURED (${v.why})`;
+  if (v.kind === "unmeasured") return `${verdictLabel(v)} (${v.why})`;
   const why =
     v.test === "wilson"
-      ? `${tally(v.arm)} vs ${tally(v.baseline)}, Wilson`
-      : `Δ=${v.delta.toFixed(3)}, p=${v.pValue.toFixed(3)}, Welch`;
-  const hint = v.kind === "no-signal" ? " — raise trials" : "";
-  return `${LABEL[v.kind]} (${why})${hint}`;
+      ? `${tally(v.arm)} vs ${tally(v.baseline)}; likely ranges ${range(v.arm)} vs ${range(v.baseline)}, Wilson`
+      : `difference ${v.delta.toFixed(3)}, p=${v.pValue.toFixed(3)}, Welch`;
+  const hint = v.kind === "no-signal" ? "; run more trials" : "";
+  return `${verdictLabel(v)} (${why})${hint}`;
 }

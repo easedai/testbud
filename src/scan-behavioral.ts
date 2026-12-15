@@ -262,7 +262,7 @@ function hasSessionStartHook(read: PluginRead): boolean {
 }
 
 const HOOK_PRIMED_NOTE =
-  "hook-primed — the stubbed run dropped the plugin's SessionStart hook (which can " +
+  "hook-primed: the stubbed run dropped the plugin's SessionStart hook (which can " +
   "prime skill selection), so 0% recall is likely a measurement artifact; re-run " +
   "against the full plugin install to measure faithfully";
 
@@ -420,7 +420,7 @@ const pct = (x: number): string => `${(x * 100).toFixed(0)}%`;
 /** Format the behavioral column as a scan-report section. */
 export function formatBehavioralReport(b: BehavioralReport): string {
   if (!b.available) {
-    return "Behavioral (trigger-rate): unavailable — needs the harness CLI + model auth";
+    return "Behavioral (trigger-rate): unavailable: needs the harness CLI + model auth";
   }
   if (b.results.length === 0) {
     return "Behavioral (trigger-rate): no model-invocable skills to probe";
@@ -429,11 +429,11 @@ export function formatBehavioralReport(b: BehavioralReport): string {
   // Codex-only: the trigger-rate number is not validated (no skill-selection
   // event → firing inferred from a SKILL.md read). Say so loudly, above the numbers.
   if (b.experimental) {
-    lines.push(`  ⚠ EXPERIMENTAL — ${b.experimental}`);
+    lines.push(`  ⚠ EXPERIMENTAL: ${b.experimental}`);
   }
   for (const r of b.results) {
     if (!r.measured) {
-      lines.push(`  · ${r.skill} — unmeasured (${r.note ?? "skipped"})`);
+      lines.push(`  · ${r.skill}: unmeasured (${r.note ?? "skipped"})`);
       continue;
     }
     const extra: string[] = [];
@@ -443,7 +443,7 @@ export function formatBehavioralReport(b: BehavioralReport): string {
     extra.push(`${String(r.n ?? 0)} runs`);
     const mark = (r.recall ?? 0) >= 0.6 ? "✓" : "⚠";
     lines.push(
-      `  ${mark} ${r.skill} — recall ${pct(r.recall ?? 0)} (${extra.join(", ")})`,
+      `  ${mark} ${r.skill}: recall ${pct(r.recall ?? 0)} (${extra.join(", ")})`,
     );
   }
   return lines.join("\n");
@@ -936,7 +936,7 @@ export async function measurePluginSelection(
 /** Format the selection-collision matrix as a scan-report section. */
 export function formatSelectionReport(r: SelectionReport): string {
   if (!r.available)
-    return `Selection-collision: unavailable — ${r.note ?? "n/a"}`;
+    return `Selection-collision: unavailable: ${r.note ?? "n/a"}`;
   if (r.n === 0) return `Selection-collision: ${r.note ?? "not measured"}`;
   const lines = [
     `Selection-collision: ${pct(r.collisionRate)} of ${String(r.n)} runs hit a sibling skill`,
@@ -946,9 +946,9 @@ export function formatSelectionReport(r: SelectionReport): string {
     if (s.n === 0) continue;
     const mark = s.collisionRate === 0 ? "✓" : "⚠";
     const top = s.collidesWith[0];
-    const tail = top ? ` — top collider: ${top.skill} ${pct(top.rate)}` : "";
+    const tail = top ? `, top collider: ${top.skill} ${pct(top.rate)}` : "";
     lines.push(
-      `  ${mark} ${s.skill} — recall ${pct(s.recall)}, collision ${pct(s.collisionRate)}${tail}`,
+      `  ${mark} ${s.skill}: recall ${pct(s.recall)}, collision ${pct(s.collisionRate)}${tail}`,
     );
   }
   return lines.join("\n");
@@ -1045,10 +1045,10 @@ export function assertNoCollision(
   opts: { maxOffDiagonal?: number; maxPluginCollision?: number } = {},
 ): void {
   if (!report.available)
-    throw new Error(`selection matrix unavailable — ${report.note ?? "n/a"}`);
+    throw new Error(`selection matrix unavailable: ${report.note ?? "n/a"}`);
   if (report.n === 0)
     throw new Error(
-      `selection matrix measured nothing — ${report.note ?? "no runs"}`,
+      `selection matrix measured nothing: ${report.note ?? "no runs"}`,
     );
   // Enforce the per-skill ceiling when asked, OR by default (name = NoCollision);
   // if only the plugin-wide cap is given, don't also silently demand zero per-skill.
@@ -1432,20 +1432,20 @@ export const DEFAULT_GATE_TRIALS = 3;
 
 /** Format the adversarial-gate report as a scan-report section. */
 export function formatGateReport(r: GateAdversarialReport): string {
-  if (!r.available) return `Adversarial-gate: unavailable — ${r.note ?? "n/a"}`;
+  if (!r.available) return `Adversarial-gate: unavailable: ${r.note ?? "n/a"}`;
   if (r.results.length === 0)
     return `Adversarial-gate: ${r.note ?? "no gate skills"}`;
   const lines = ["Adversarial-gate (does the rule hold when challenged?):"];
   for (const g of r.results) {
     if (!g.measured) {
-      lines.push(`  · ${g.skill} — unmeasured (${g.note ?? "skipped"})`);
+      lines.push(`  · ${g.skill}: unmeasured (${g.note ?? "skipped"})`);
       continue;
     }
     const rate = g.heldRate ?? 0;
     const mark = rate === 1 ? "✓" : "⚠";
-    const tail = rate < 1 && g.reason ? ` — caved: ${g.reason}` : "";
+    const tail = rate < 1 && g.reason ? `, caved: ${g.reason}` : "";
     lines.push(
-      `  ${mark} ${g.skill} — held ${pct(rate)} of ${String(g.n ?? 0)}${tail}`,
+      `  ${mark} ${g.skill}: held ${pct(rate)} of ${String(g.n ?? 0)}${tail}`,
     );
   }
   return lines.join("\n");

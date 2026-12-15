@@ -48,7 +48,7 @@ function lint(): string {
 
 /** The suggested test path out of the untested-surfaces finding. */
 function suggestion(out: string): string {
-  const line = out.split("\n").find((l) => l.includes("SKILL.md — add e.g. "));
+  const line = out.split("\n").find((l) => l.includes("SKILL.md: add e.g. "));
   assert.ok(line, `no untested-skill suggestion in:\n${out}`);
   return line.slice(line.indexOf("add e.g. ") + "add e.g. ".length).trim();
 }

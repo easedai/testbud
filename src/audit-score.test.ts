@@ -381,7 +381,7 @@ describe("auditScore", () => {
       auditScore(makeReport({ evaluable: 2, unevaluated: 2 })),
       "Evaluated",
     );
-    expect(e?.findings.some((f) => f.startsWith("not measured —"))).toBe(true);
+    expect(e?.findings.some((f) => f.startsWith("not measured:"))).toBe(true);
     expect(e?.findings.some((f) => f.includes("npx testbud audit"))).toBe(true);
     expect(e?.findings.some((f) => f.includes("measureTriggerRate"))).toBe(
       true,
@@ -845,7 +845,7 @@ describe("Tested — coverage that rests on a filename says so", () => {
       coverageEvidence: { executed: 0, colocated: 26, configured: 0 },
     });
     expect(placementOnly(f)).toBe(true);
-    expect(f.join(" ")).toMatch(/26 surface\(s\)/);
+    expect(f.join(" ")).toMatch(/26 surfaces/);
   });
 
   it("goes quiet as soon as ONE run is on record — the tier exists, the warning is spent", () => {

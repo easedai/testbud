@@ -1101,7 +1101,7 @@ export function skillTestNudge(
   if (untested)
     return (
       `testbud: you edited ${untested.path}, and nothing measures whether it ` +
-      `still does what it claims — no test or eval covers it.\n` +
+      `still does what it claims: no test or eval covers it.\n` +
       `Don't hand-roll a runner: the \`test-harness\` skill carries the ` +
       `tier→API table (runHook · runHarnessTest+scriptModel · ` +
       `measureTriggerRate · runEval with checks or judged) and picks the cheapest ` +
@@ -1175,12 +1175,12 @@ export function evalTierQuestion(kind: SurfaceKind): string | null {
       // measured a different harness's trigger rate and reported it as a number.
       return (
         `A deterministic test covers it, but nothing has ever measured whether ` +
-        `its description actually FIRES — and a harness structurally cannot ` +
+        `its description actually FIRES, and a harness structurally cannot ` +
         `tell you that.\n` +
         `See the \`test-harness\` skill for which tier answers it ` +
         `(\`measureTriggerRate\`, plus \`irrelevantPrompts\` for the precision ` +
-        `side). Pass your harness's driver — ` +
-        `\`defineEval({ measureTriggerRate: spec, evalDriver })\` — because a bare one runs ` +
+        `side). Pass your harness's driver: ` +
+        `\`defineEval({ measureTriggerRate: spec, evalDriver })\`, because a bare one runs ` +
         `the eval tier's DEFAULT harness, which may not be the one this repo ` +
         `targets.`
       );
@@ -1200,12 +1200,12 @@ export function evalTierQuestion(kind: SurfaceKind): string | null {
         `Nothing has measured whether a REAL model, handed this agent's prompt, ` +
         `stays inside its tool contract and returns the result it promises.\n` +
         `NOT \`measureTriggerRate\`: it installs \`<name>/SKILL.md\` skills and ` +
-        `decides "fired" by skill SELECTION, so it cannot address an agent — ` +
+        `decides "fired" by skill SELECTION, so it cannot address an agent: ` +
         `pointed at an agents-only plugin it reports rate 0.0 over 0 ` +
         `competitors instead of failing (measured).\n` +
         `See the \`test-harness\` skill: run the real-model tier (\`runEval\` ` +
         `scored by \`checks\`) and keep the assertions your deterministic test already ` +
-        `makes — \`check.subagent(name, [...])\` for the nested trace, \`check.tool(name, { max: 0 })\` for ` +
+        `makes: \`check.subagent(name, [...])\` for the nested trace, \`check.tool(name, { max: 0 })\` for ` +
         `the tool contract, \`experimental_assertAgentOk\` for the typed result. That ` +
         `call drives Claude Code and take no \`evalDriver\`, so on another ` +
         `harness this tier has no public dispatch yet.`
@@ -1255,7 +1255,7 @@ function legacyCoversNote(report: UntestedReport): string[] {
   const more = files.length > 3 ? ` (+${String(files.length - 3)} more)` : "";
   return [
     `  ${String(files.length)} test file(s) still carry the retired \`testbud:covers\` ` +
-      `marker (${shown}${more}). It has granted no coverage since 15.x — a test counts ` +
+      `marker (${shown}${more}). It has granted no coverage since 15.x; a test counts ` +
       `when it is NAMED after the surface and sits next to it. The marker is now an ` +
       `ordinary comment; delete it or rename the file.`,
   ];
@@ -1277,7 +1277,7 @@ function staleRunNote(report: UntestedReport): string[] {
   const more = stale.length > 3 ? ` (+${String(stale.length - 3)} more)` : "";
   return [
     `  ${String(stale.length)} surface(s) have a run record from BEFORE their current ` +
-      `text (${shown}${more}) — measured, but not this version, so it grants no ` +
+      `text (${shown}${more}): measured, but not this version, so it grants no ` +
       `coverage. Re-run \`testbud test\` / \`testbud eval\` to refresh it.`,
   ];
 }
@@ -1338,7 +1338,7 @@ function retiredTestNameNote(report: UntestedReport): string[] {
   const more = found.length > 3 ? ` (+${String(found.length - 3)} more)` : "";
   return [
     `  ${String(found.length)} file(s) sit beside an untested surface and are named ` +
-      `after it, but carry a \`.test.\`/\`.spec.\` suffix (${shown}${more}) — the name a ` +
+      `after it, but carry a \`.test.\`/\`.spec.\` suffix (${shown}${more}), the name a ` +
       `default vitest/jest run collects, which is why it stopped counting in 15.x. A ` +
       `harness test drives an agent, and under a foreign runner testbud refuses to ` +
       `spawn one, so that run FAILS on it rather than testing anything. Rename to ` +
@@ -1412,7 +1412,7 @@ export function formatUntestedReport(
   ];
   for (const s of report.untested) {
     lines.push(
-      `    ${s.kind} ${s.path} — add e.g. ${suggestedTestPath(s, report.testExt)}`,
+      `    ${s.kind} ${s.path}: add e.g. ${suggestedTestPath(s, report.testExt)}`,
     );
   }
   // Name the two gaps SEPARATELY — they lead to different work at wildly
@@ -1437,7 +1437,7 @@ export function formatUntestedReport(
   lines.push(
     `  Testing these another way (promptfoo / a home-grown eval loop)? Either ` +
       `put the file NEXT TO the surface and name it after it ` +
-      `(\`<surface>/<surface>.eval.mjs\`), or — for a centralized layout — point ` +
+      `(\`<surface>/<surface>.eval.mjs\`), or, for a centralized layout, point ` +
       `\`include\` at it USING THE \`{surface}\` placeholder, e.g. ` +
       `\`"tests/{surface}/evals/promptfooconfig*.yaml"\`. An \`include\` entry ` +
       `WITHOUT \`{surface}\` widens what counts as a test file but never says ` +

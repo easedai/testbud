@@ -176,7 +176,7 @@ test("the user's own skill of the same name is never replaced, and the report na
     assert.ok(readFileSync(join(mine, "SKILL.md"), "utf-8").endsWith("mine\n"));
     assert.ok(out.includes("5 linked now, 0 already linked, 1 skipped"), out);
     assert.ok(
-      out.includes(`${homeOf(CC)}/test-harness left alone — it is a directory`),
+      out.includes(`${homeOf(CC)}/test-harness left alone: it is a directory`),
       out,
     );
   });

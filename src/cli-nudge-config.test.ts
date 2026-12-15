@@ -36,7 +36,7 @@ const SKILL = ".claude/skills/demo/SKILL.md";
 /** How `testbud lint` prints an untested skill on stdout (the finding + fix). */
 /** The skill's folder, as an `overrides` glob. */
 const SKILL_FOLDER = `${SKILL.slice(0, SKILL.lastIndexOf("/"))}/**`;
-const UNTESTED_IN_LINT = /skill \.claude\/skills\/demo\/SKILL\.md — add e\.g\./;
+const UNTESTED_IN_LINT = /skill \.claude\/skills\/demo\/SKILL\.md: add e\.g\./;
 
 let dir: string;
 
@@ -136,7 +136,7 @@ test("…and disabling it for SKILLS only still leaves the other rules alone", (
   );
   assert.match(
     lint(),
-    /hook \.testbud\/hooks\/a\.hook\.mjs — add/,
+    /hook \.testbud\/hooks\/a\.hook\.mjs: add/,
     "the hook rule still reports",
   );
   assert.equal(nudge(), "", "but an edited SKILL.md is not nudged");
@@ -226,7 +226,7 @@ test("a CODEX repo gets the nudge its own linter gives — the layout is not ass
   );
   assert.match(
     lint(),
-    /skill \.agents\/skills\/demo\/SKILL\.md — add e\.g\./,
+    /skill \.agents\/skills\/demo\/SKILL\.md: add e\.g\./,
     "precondition: lint resolves the Codex adapter and sees the surface",
   );
   assert.match(

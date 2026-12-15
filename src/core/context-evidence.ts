@@ -174,7 +174,7 @@ function missingLines(trials: readonly ContextEvidence[]): readonly string[] {
     const k = trials.filter(
       (e) => e.kind === "missing" && e.files.includes(f),
     ).length;
-    return `✗ context: ${f} missing from the model's request ${count(k, trials.length)} — not scored`;
+    return `✗ context: ${f} missing from the model's request ${count(k, trials.length)}, not scored`;
   });
 }
 
@@ -213,7 +213,7 @@ export function contextSummaryLines(
 ): readonly string[] {
   if (trials.length === 0) return [];
   if (trials.every((e) => e.kind === "nothing-expected"))
-    return ["context: no instruction files in this arm — nothing to check"];
+    return ["context: no instruction files in this arm, nothing to check"];
   return [
     ...missingLines(trials),
     ...unobservableLines(trials),

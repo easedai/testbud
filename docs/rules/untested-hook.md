@@ -44,7 +44,7 @@ runs and cannot say whether anything tests it. Those lines are not counted as
 untested; the report says how many there are instead:
 
 ```
-  2 hand-written hook line(s): coverage not measured — testbud does not read what they run
+  2 hand-written hook line(s): coverage not measured; testbud does not read what they run
 ```
 
 To get a hand-written hook measured, compile it ([compiled hooks](../compiled-hooks.md)).

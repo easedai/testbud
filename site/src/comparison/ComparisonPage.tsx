@@ -102,13 +102,13 @@ export function ComparisonPage() {
       </a>
 
       <h1 className="mt-8 text-3xl font-bold tracking-tight sm:text-4xl">
-        What breaks in an agent harness — and what notices
+        What breaks in a Claude Code setup, and what catches it
       </h1>
       <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-        Config that parses perfectly and still does nothing: a tool the harness
-        drops, a hook wired to an event that does not exist, a script nobody
-        committed. Below is every failure we check for, and whether the
-        validator you already have catches it.
+        A config file can parse fine and still do nothing. A subagent can list a
+        tool Claude Code drops, or a hook can be registered on an event that
+        does not exist. Below is every failure testbud checks for, and whether
+        the validator you already have catches it.
       </p>
 
       <section id="config" className="mt-14 scroll-mt-8">
@@ -116,21 +116,21 @@ export function ComparisonPage() {
           Is your config actually wired?
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          Measured, not asserted. Each row was planted as a real defect in a
-          throwaway plugin and run through{" "}
+          We planted each row as a real defect in a throwaway plugin and ran it
+          through{" "}
           <code className="rounded bg-muted/60 px-1 py-0.5 font-mono">
             {snapshot.tool}
           </code>{" "}
-          {snapshot.version}, in both shapes a user has — a repo-local{" "}
+          {snapshot.version}, both as a repo-local{" "}
           <code className="rounded bg-muted/60 px-1 py-0.5 font-mono">
             .claude/
           </code>{" "}
-          harness and a packaged plugin, with and without{" "}
+          setup and as a packaged plugin, with and without{" "}
           <code className="rounded bg-muted/60 px-1 py-0.5 font-mono">
             --strict
           </code>
-          . It flagged <strong>{caught}</strong> of {config.length}. Re-run it
-          yourself:{" "}
+          . It flagged <strong>{caught}</strong> of {config.length}. To run the
+          measurement yourself:{" "}
           <code className="rounded bg-muted/60 px-1 py-0.5 font-mono">
             node tools/measure-validate-overlap.mjs
           </code>
@@ -139,7 +139,7 @@ export function ComparisonPage() {
         {/* ONE line, not a two-column header: at 390px the two-column version
             collapsed into a four-line stack ("TESTBUD / CATCHES / EVERY / ROW"). */}
         <p className="mt-8 text-sm text-foreground">
-          testbud catches every row below. The verdict on each is{" "}
+          testbud reports each of the rows below. The verdict shown on each is{" "}
           <code className="rounded bg-muted/60 px-1 py-0.5 font-mono text-xs">
             {snapshot.tool}
           </code>{" "}
@@ -185,10 +185,10 @@ export function ComparisonPage() {
           Does the agent actually behave?
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          These have no column above, and that is the honest answer rather than
-          a gap: a config validator is not attempting them. Whether a skill
-          fires cannot be decided by reading the file at all — it depends on a
-          model choosing, so it has to be measured by running one.
+          These rows have no validator column, because a config validator does
+          not try to answer them. Reading a skill file cannot tell you whether
+          the model will use it. The model makes that choice, so you have to run
+          one to measure it.
         </p>
         <div className="mt-6">
           {behaviour.map((r) => (
@@ -200,8 +200,8 @@ export function ComparisonPage() {
       <section className="mt-16 rounded-xl border border-border/60 bg-card/40 p-6">
         <h2 className="text-base font-semibold">Grade your own harness</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          One command, nothing uploaded, nothing executed — a deterministic
-          read.
+          One command. It reads your files, uploads none of them and runs none
+          of your code.
         </p>
         <pre className="mt-4 whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-background p-3 font-mono text-sm">
           npx testbud audit
@@ -212,8 +212,8 @@ export function ComparisonPage() {
         Every measured cell on this page comes from{" "}
         <code className="font-mono">{snapshot.command}</code>, run against{" "}
         {snapshot.tool} {snapshot.version} on {snapshot.measuredAt}. A blank
-        cell means we have not run that tool against that defect — not that it
-        fails. Only tools this repository actually runs appear here.
+        cell means we have not run that tool against that defect yet. This page
+        lists only tools this repository runs.
       </p>
     </main>
   );

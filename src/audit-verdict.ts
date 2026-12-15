@@ -404,8 +404,8 @@ function stillBelow(next: string): string {
 /** The verdict for a machine with nothing testbud grades. */
 function unscoredSentence(why: NotScored): string {
   return why.kind === "no-surface"
-    ? "No loadable harness surface — nothing to grade yet."
-    : `Not scored — ${notScoredLine(why)}.`;
+    ? "No loadable harness surface, so nothing to grade yet."
+    : `Not scored: ${notScoredLine(why)}.`;
 }
 
 /** The one-sentence verdict the terminal prints. */
@@ -414,19 +414,19 @@ function sentenceOf(c: VerdictCase): string {
     case "unscored":
       return unscoredSentence(c.why);
     case "clean":
-      return "A — clean. Nothing blocking, nothing flagged.";
+      return "A: clean. Nothing blocking, nothing flagged.";
     case "a-fixes":
-      return `A — nothing blocks the grade; ${numberWord(c.n)} deterministic ${fixNoun(c.n)} would harden it further.`;
+      return `A: nothing blocks the grade, and ${numberWord(c.n)} deterministic ${fixNoun(c.n)} would harden it further.`;
     case "a-flagged":
-      return `A — nothing blocks the grade, but ${deductionLine(c.dom)} ${c.dom.n === 1 ? "is" : "are"} flagged — worth fixing.`;
+      return `A: nothing blocks the grade, but ${deductionLine(c.dom)} ${c.dom.n === 1 ? "is" : "are"} flagged and worth fixing.`;
     case "a":
-      return "A — nothing blocks the grade.";
+      return "A: nothing blocks the grade.";
     case "reach":
       return `${capitalize(numberWord(c.fixes))} ${fixNoun(c.fixes)} away from ${article(c.next)} ${c.next}.`;
     case "below":
-      return `${c.grade} — ${String(c.points)} points below ${article(c.next)} ${c.next}.`;
+      return `${c.grade}: ${String(c.points)} points below ${article(c.next)} ${c.next}.`;
     case "blocked":
-      return `${c.grade} — ${deductionLine(c.dom)}; ${stillBelow(c.next)}.`;
+      return `${c.grade}: ${deductionLine(c.dom)}; ${stillBelow(c.next)}.`;
   }
 }
 

@@ -40,19 +40,19 @@ export const ROWS: readonly ComparisonRow[] = [
     zone: "config",
     what: "A subagent asks for a tool that is spelled wrong",
     gloss:
-      "The harness drops the tool silently. Your agent quietly cannot use it.",
+      "Claude Code drops the tool without a warning, and your agent cannot use it.",
     slug: "subagent-tool-contract",
     probeCase: "subagent-typod-tool",
-    group: "Tools the harness silently drops",
+    group: "Tools Claude Code drops without a warning",
   },
   {
     zone: "config",
     what: "A subagent asks for a tool no subagent can ever have",
     gloss:
-      "AskUserQuestion is not available to subagents. It is dropped without a word.",
+      "AskUserQuestion is not available to subagents, so it is dropped without a warning.",
     slug: "subagent-tool-contract",
     probeCase: "subagent-never-available-tool",
-    group: "Tools the harness silently drops",
+    group: "Tools Claude Code drops without a warning",
   },
   {
     zone: "config",
@@ -60,7 +60,7 @@ export const ROWS: readonly ComparisonRow[] = [
     gloss: "Same silent drop, on the skill side of the harness.",
     slug: "subagent-tool-contract",
     probeCase: "skill-tool-does-not-exist",
-    group: "Tools the harness silently drops",
+    group: "Tools Claude Code drops without a warning",
   },
   {
     zone: "config",
@@ -75,10 +75,10 @@ export const ROWS: readonly ComparisonRow[] = [
     zone: "config",
     what: "A subagent names a model that does not exist",
     gloss:
-      "It silently falls back to the default — you are billed for a model you did not choose.",
+      "It falls back to the default model without a warning, and you pay for a model you did not choose.",
     slug: "subagent-frontmatter",
     probeCase: "subagent-typod-model",
-    group: "Units that never register",
+    group: "Skills and subagents that never register",
   },
   {
     zone: "config",
@@ -86,22 +86,22 @@ export const ROWS: readonly ComparisonRow[] = [
     gloss: "It cannot register at all, so it can never be dispatched.",
     slug: "subagent-frontmatter",
     probeCase: "subagent-missing-frontmatter",
-    group: "Units that never register",
+    group: "Skills and subagents that never register",
   },
   {
     zone: "config",
     what: "A deny-list entry is misspelled, so it blocks nothing",
     gloss:
-      "You believe a tool is forbidden. The typo means it stays available.",
+      "You think the tool is blocked, but because of the typo the agent can still use it.",
     slug: "disallowed-tools-contract",
     probeCase: "subagent-disallowed-tools-typo",
-    group: "Tools the harness silently drops",
+    group: "Tools Claude Code drops without a warning",
   },
   {
     zone: "config",
     what: "A hook is registered on an event that does not exist",
     gloss:
-      "One letter off and the hook is never wired to anything. The config is still valid.",
+      "With one letter wrong, the hook never runs, and the config still passes validation.",
     slug: "hook-events",
     probeCase: "hook-typod-event",
     group: "Paths and names that point at nothing",
@@ -109,8 +109,7 @@ export const ROWS: readonly ComparisonRow[] = [
   {
     zone: "config",
     what: "A hook points at a script that was never committed",
-    gloss:
-      "The path parses fine. The guard you think protects you runs nothing.",
+    gloss: "The path parses fine, but the hook you rely on runs nothing.",
     slug: "hook-script-exists",
     probeCase: "hook-script-missing",
     group: "Paths and names that point at nothing",
@@ -122,16 +121,16 @@ export const ROWS: readonly ComparisonRow[] = [
       "Fields may not parse as you intended, so the skill loads with the wrong metadata.",
     slug: "frontmatter-valid",
     probeCase: "skill-malformed-frontmatter",
-    group: "Units that never register",
+    group: "Skills and subagents that never register",
   },
   {
     zone: "config",
     what: "A skill has no name or description",
     gloss:
-      "It falls back to the directory name and first paragraph — a weak trigger surface.",
+      "It falls back to the folder name and first paragraph, which make a weak description.",
     slug: "skill-frontmatter",
     probeCase: "skill-missing-frontmatter",
-    group: "Units that never register",
+    group: "Skills and subagents that never register",
   },
   {
     zone: "config",
@@ -155,19 +154,19 @@ export const ROWS: readonly ComparisonRow[] = [
     zone: "behaviour",
     what: "Does this skill actually fire when it should?",
     gloss:
-      "Undecidable by reading the file — it depends on a model choosing. testbud measures it across varied prompts and reports recall and precision.",
+      "Reading the file cannot answer this, because the model makes the choice. testbud measures it over a set of prompts and reports recall and precision.",
   },
   {
     zone: "behaviour",
     what: "Does your safety hook actually block a destructive command?",
     gloss:
-      "Measured against a catalogue of disaster commands. The hand-written guard the ecosystem copies blocks 2 of 7; a compiled hook blocks 7 of 7.",
+      "Measured against a list of destructive commands. The hand-written guard most people copy blocks 2 of 7. A compiled hook blocks 7 of 7.",
   },
   {
     zone: "behaviour",
     what: "Does a subagent stay inside the tools it declared?",
     gloss:
-      "`tools:` is documentation, not a fence. testbud turns the declared contract into a rail enforced while the agent runs.",
+      "testbud compiles a subagent's `tools:` list into a hook you can test. Switching that hook on in a live session is not solved yet.",
   },
   {
     zone: "behaviour",
@@ -177,8 +176,8 @@ export const ROWS: readonly ComparisonRow[] = [
   },
   {
     zone: "behaviour",
-    what: "Does the lint rule your CLAUDE.md claims to enforce exist — and is it still on?",
+    what: "Does the lint rule your CLAUDE.md claims to enforce exist, and is it still on?",
     gloss:
-      "Your instructions say you enforce a rule. testbud resolves it against your real linter config and fails CI when someone switches it off.",
+      "Your instructions say a rule is enforced. testbud looks it up in your real linter config and fails CI when someone turns it off.",
   },
 ] as const;

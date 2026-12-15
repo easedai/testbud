@@ -309,7 +309,7 @@ export function termIssue(
         verdict: "withheld",
         severity: "scored",
         suggestion: null,
-        message: `${noun} "${verdict.term.name}" is never available to a subagent — remove it from the tools list.`,
+        message: `${noun} "${verdict.term.name}" is never available to a subagent. Remove it from the tools list.`,
       };
     case "unrecognised": {
       const near = nearest(vocab, verdict.name);
@@ -323,7 +323,7 @@ export function termIssue(
           severity: "scored",
           suggestion,
           message:
-            `${noun} "${verdict.name}" matches no known name — ${deadConsequence}. ` +
+            `${noun} "${verdict.name}" matches no known name: ${deadConsequence}. ` +
             `Did you mean "${near.name}"?`,
         };
       const hint = suggestion !== null ? ` Did you mean "${suggestion}"?` : "";
@@ -334,7 +334,7 @@ export function termIssue(
         message:
           `${noun} "${verdict.name}" is not in testbud's ${vocab.kind} catalog ` +
           `(captured from ${vocab.capturedFrom}). If it is newer than that capture, or ` +
-          `custom to your harness, testbud is out of date — not your config. ` +
+          `custom to your harness, testbud is out of date, not your config. ` +
           `If it is a typo, ${deadConsequence}.${hint}`,
       };
     }
