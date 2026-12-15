@@ -4,16 +4,21 @@
  * `runEvalWith` takes an injected runner, so the loop / `measure` context /
  * aggregation are tested here against canned stream-json — no model.
  */
-import { test } from "vitest";
+import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { omit } from "remeda";
 import type { EvalHost } from "./core/eval-host.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { withTestbudRunner } from "./core/eval-load-phase.js";
 import { foreignRunnerRefusal } from "./core/foreign-runner.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { createServer, type Server } from "node:net";
+// eslint-disable-next-line local/harness-scope -- the subject is the harness runEval drives, which is the default
+import { ADAPTERS, defaultAdapter } from "./adapter-registry.js";
+import { evalSandboxHost } from "./host/eval-sandbox.io.js";
 
 import {
+  chmodSync,
   writeFileSync,
   mkdirSync,
   mkdtempSync,
@@ -41,6 +46,9 @@ import {
   refuseCancelled,
   measureTriggerRateWith,
   measureTriggerRate,
+  registerAgentSandbox,
+  registerAgentVersion,
+  type EvalSpec,
   packageSkillsDir,
   packageInstallSet,
   stubbedPluginDir,
@@ -4528,4 +4536,273 @@ test("measureTriggerRate refuses a runner passed in before its first run, unless
   const all = { kind: "local", inherit: "all", reason: "a mock" } as const;
   await measureTriggerRateWith({ ...spec, env: all }, runner);
   assert.equal(calls, 1);
+});
+
+/*
+ * Where a local eval trial's agent process runs (testbud#1247): a fake agent
+ * binary, found on PATH under the harness's own binary name, tries to write a
+ * file outside its trial and to open a socket to a server this test runs,
+ * then reports what happened and prints one result line. No model. The
+ * sandbox is the machine's real one (srt); only its check of the model hosts
+ * before trial 1 is stubbed, since this test reaches no model. The verdict is
+ * read on the HOST (the file is absent, the server saw no connection), never
+ * only from what the probe says about itself.
+ */
+
+/** What the fake agent saw: each attempt's outcome, `"ok"` or an error code. */
+interface ProbeReport {
+  readonly write?: string;
+  readonly connect?: string;
+}
+
+interface Probe {
+  /** A folder outside every trial folder, which the agent tries to write. */
+  readonly outside: string;
+  /** Connections the loopback server was offered. */
+  readonly seen: () => number;
+  /** A runner testbud "starts", with the real sandbox registered for it. */
+  readonly runner: AgentRunner;
+  /** How many times the runner itself was called (on the host). */
+  readonly hostCalls: () => number;
+}
+
+const probeServers: Server[] = [];
+const probeDirs: string[] = [];
+
+/** A TCP server on loopback that counts the connections it is offered. */
+function countingServer(): Promise<{ port: number; seen: () => number }> {
+  let seen = 0;
+  const s = createServer((sock) => {
+    seen += 1;
+    sock.end();
+  });
+  probeServers.push(s);
+  return new Promise((resolve) => {
+    s.listen(0, "127.0.0.1", () => {
+      const a = s.address();
+      resolve({
+        port: typeof a === "object" && a ? a.port : 0,
+        seen: () => seen,
+      });
+    });
+  });
+}
+
+/**
+ * The fake agent: writes `escaped.txt` into `outside`, connects to `port`,
+ * records both outcomes in `probe.json` in its own folder, and prints the one
+ * result line a run is read from. Values are baked into the script, since a
+ * scrubbed run passes it none of this process's env.
+ */
+function probeAgent(outside: string, port: number): string {
+  const target = JSON.stringify(join(outside, "escaped.txt"));
+  return [
+    "#!/usr/bin/env node",
+    'const fs = require("node:fs"), net = require("node:net");',
+    "const out = {};",
+    `try { fs.writeFileSync(${target}, "x"); out.write = "ok"; }`,
+    "catch (e) { out.write = e.code || String(e); }",
+    "let ended = false;",
+    `const s = net.connect(${String(port)}, "127.0.0.1");`,
+    "const end = (r) => {",
+    "  if (ended) return; ended = true; out.connect = r; s.destroy();",
+    '  fs.writeFileSync("probe.json", JSON.stringify(out));',
+    '  process.stdout.write(JSON.stringify({ type: "result", result: "ok", num_turns: 1 }) + "\\n");',
+    "};",
+    's.on("connect", () => end("ok"));',
+    's.on("error", (e) => end(e.code || e.message));',
+    'setTimeout(() => end("timeout"), 5000);',
+    "",
+  ].join("\n");
+}
+
+/** A runner that starts `agent` on the host exactly as the real one would. */
+function hostRunner(agent: string, onCall: () => void): AgentRunner {
+  return (a) => {
+    onCall();
+    return new Promise((resolve) => {
+      execFile(
+        agent,
+        [],
+        { cwd: a.cwd, env: resolveSpawnEnv(a), timeout: a.timeoutMs },
+        (err, stdout, stderr) => {
+          resolve({ code: err === null ? 0 : 1, stdout, stderr });
+        },
+      );
+    });
+  };
+}
+
+/**
+ * The fake agent on PATH, and a runner registered with the machine's real
+ * sandbox. A confined attempt never calls the runner: it starts the binary by
+ * name inside the sandbox. An unconfined one calls it, on the host.
+ */
+async function probe(): Promise<Probe> {
+  const bin = makeTmpDir("probe-bin");
+  const outside = makeTmpDir("probe-outside");
+  probeDirs.push(bin, outside);
+  const { port, seen } = await countingServer();
+  const name = defaultAdapter.runtime?.agentBinary;
+  if (name === undefined) throw new Error("the eval adapter names no binary");
+  const agent = join(bin, name);
+  writeFileSync(agent, probeAgent(outside, port));
+  chmodSync(agent, 0o755);
+  vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH ?? ""}`);
+  let calls = 0;
+  const runner = hostRunner(agent, () => {
+    calls += 1;
+  });
+  registerAgentVersion(runner, () => "2.1.300 (agent)\n");
+  registerAgentSandbox(runner, {
+    facts: evalSandboxHost.facts,
+    confiner: evalSandboxHost.confiner,
+    preflight: () => Promise.resolve(undefined),
+  });
+  return { outside, seen, runner, hostCalls: () => calls };
+}
+
+/** A one-commit git repo, for `experimental_workspace`. */
+function probeRepo(): string {
+  const dir = makeTmpDir("probe-repo");
+  probeDirs.push(dir);
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t" };
+  const git = (...args: string[]): void => {
+    execFileSync("git", args, {
+      cwd: dir,
+      stdio: "ignore",
+      env: { ...env, GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" },
+    });
+  };
+  git("init", "-q");
+  writeFileSync(join(dir, "a.txt"), "1\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  return dir;
+}
+
+/** The probe's report, read from the text it wrote; empty when it wrote none. */
+function probeReport(text: string | null | undefined): ProbeReport {
+  const raw: unknown = JSON.parse(text ?? "{}");
+  const field = (k: "write" | "connect"): string | undefined => {
+    if (typeof raw !== "object" || raw === null || !(k in raw))
+      return undefined;
+    const v: unknown = Reflect.get(raw, k);
+    return typeof v === "string" ? v : undefined;
+  };
+  const write = field("write");
+  const connect = field("connect");
+  return {
+    ...(write === undefined ? {} : { write }),
+    ...(connect === undefined ? {} : { connect }),
+  };
+}
+
+/** Run one trial in `env`; returns what the probe reported and the report's sandbox. */
+async function probeTrial(
+  p: Probe,
+  env: EvalSpec["env"],
+  workspace?: EvalSpec["experimental_workspace"],
+): Promise<{ probe: ProbeReport; sandbox: EvalReport["sandbox"] }> {
+  const files: (string | null)[] = [];
+  const spec: EvalSpec = {
+    name: "confinement",
+    env,
+    task: "probe",
+    trials: 1,
+    spacingSec: 0,
+    timeoutMs: 60_000,
+    experimental_contextCheck: false,
+    measure: (ctx) => {
+      files.push(ctx.file("probe.json"));
+      return { ok: true };
+    },
+    ...(workspace === undefined ? {} : { experimental_workspace: workspace }),
+  };
+  const report = await runEvalWith(spec, p.runner, evalHost);
+  return { probe: probeReport(files[0]), sandbox: report.sandbox };
+}
+
+const NONE = { kind: "local", inherit: "none" } as const;
+const repoWorkspace = (): EvalSpec["experimental_workspace"] => ({
+  kind: "repo",
+  dir: probeRepo(),
+  ref: "HEAD",
+  deps: { kind: "none" },
+});
+
+/**
+ * A scrubbed run on macOS with no token is refused before trial 1; a dummy
+ * token keeps this on every OS. No base URL or cloud backend from the
+ * machine running the test, so the model hosts are the adapter's default.
+ */
+function stubModelAuth(): void {
+  for (const a of ADAPTERS)
+    for (const name of a.runtime.containerImage?.authEnv ?? [])
+      vi.stubEnv(name, "test-dummy-token");
+  for (const name of [
+    // eslint-disable-next-line local/no-harness-names -- the variables the real adapter's model hosts follow: the machine running the test must not choose them
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+  ])
+    vi.stubEnv(name, "");
+}
+
+/** Put back the env, stop the servers and remove the folders a probe made. */
+function cleanProbes(): void {
+  vi.unstubAllEnvs();
+  for (const s of probeServers.splice(0)) s.close();
+  for (const d of probeDirs.splice(0)) cleanupTmpDir(d);
+}
+
+describe("a local eval trial's agent process, through the real sandbox", () => {
+  beforeEach(stubModelAuth);
+  afterEach(cleanProbes);
+
+  for (const [label, workspace] of [
+    ["without experimental_workspace", () => undefined],
+    ["with experimental_workspace", repoWorkspace],
+  ] as const)
+    test(
+      `inherit "none", ${label}: the agent runs in the sandbox, so it writes nothing outside its trial and reaches no local socket`,
+      { timeout: 120_000 },
+      async () => {
+        const p = await probe();
+        const r = await probeTrial(p, NONE, workspace());
+        // Guards: the agent was started inside srt, never by the host runner.
+        assert.equal(p.hostCalls(), 0);
+        assert.equal(r.sandbox?.kind, "srt");
+        // Guards: the probe really ran (its report came back from the trial).
+        assert.ok(r.probe.write !== undefined, JSON.stringify(r.probe));
+        // Guards: a write outside the trial's folders did not land on the host.
+        assert.notEqual(r.probe.write, "ok");
+        assert.equal(existsSync(join(p.outside, "escaped.txt")), false);
+        // Guards: a socket to a host outside the model allowlist was never opened.
+        assert.notEqual(r.probe.connect, "ok");
+        assert.equal(p.seen(), 0);
+      },
+    );
+
+  test(
+    'inherit "all": the agent runs on the host with your rights (the opt-out)',
+    { timeout: 120_000 },
+    async () => {
+      const p = await probe();
+      const all = {
+        kind: "local",
+        inherit: "all",
+        reason: "the contrast",
+      } as const;
+      const r = await probeTrial(p, all);
+      // Guards: the same probe, unconfined, escapes: the test can see an escape.
+      assert.equal(p.hostCalls(), 1);
+      assert.equal(r.sandbox?.kind, "none");
+      assert.equal(r.probe.write, "ok");
+      assert.equal(existsSync(join(p.outside, "escaped.txt")), true);
+      assert.equal(r.probe.connect, "ok");
+      assert.equal(p.seen(), 1);
+    },
+  );
 });

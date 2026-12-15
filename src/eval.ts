@@ -480,8 +480,10 @@ export type EvalSpec<M extends Metrics = Metrics> = {
    * installs. Each arm's `project` must then be `{ files }`, written over
    * it. Refused beside an arm's `{ dir }` project, with the cache on, and when
    * the repo's `.testbudrc.json` declares harnesses this runner does not drive.
-   * The agent is NOT confined: it runs with your rights, as `paid_runEval`
-   * always does.
+   * The workspace does not change where the agent runs: `env` and `sandbox`
+   * decide it, as for any trial. With `inherit: "none"` it runs in the
+   * sandbox, writing only the trial's own folders (the copy among them); with
+   * `inherit: "all"` or a sandbox opt-out it runs with your rights.
    */
   readonly experimental_workspace?: RepoWorkspace;
   /**
