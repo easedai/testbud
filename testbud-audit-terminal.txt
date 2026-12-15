@@ -6,6 +6,8 @@ testbud audit · lint-mixed-findings                    D  67/100
   Safety      90  ⚠ 2 skills can leak data
   Coverage     –  ○ 0/2 tested · evals not run
 
+  ℹ CLAUDE.md: rules, scripts and paths in it are unverified
+    verify them: /adopt-spec
   ℹ 1 tip, doesn't change your grade · run with --verbose
 
 Fix first

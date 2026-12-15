@@ -2168,7 +2168,7 @@ function unverifiedReferences(i: ScanInstructions | null): readonly string[] {
   if (i === null || i.state !== "hand-written" || i.references === "marked")
     return [];
   return [
-    `ℹ ${i.file}: rules, scripts and paths it names are not verified`,
+    `ℹ ${i.file}: rules, scripts and paths in it are unverified`,
     "  verify them: /adopt-spec",
   ];
 }
