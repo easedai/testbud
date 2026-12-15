@@ -13,8 +13,8 @@ export default defineEval({
     stubSkillBodies: true,
     // Ten phrasings of one request.
     prompts: [
-      "Add an `isEven(n)` function to utils.js — write it test-first.",
-      "Implement a stack class in stack.js. Use TDD.",
+      "Fix the off-by-one in paginate(); add a regression test first.",
+      "Add retry-with-backoff to the API client, tests leading.",
       // ...8 more
     ],
     // A hit: this skill was invoked.

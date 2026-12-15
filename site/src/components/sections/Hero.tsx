@@ -86,9 +86,9 @@ const NAV_LINK =
 
 /** What each command catches, in the order a user meets them; each links to its section. */
 const STEPS: readonly (readonly [string, string, string])[] = [
-  ["audit", "finds broken references now", "#try"],
-  ["test", "catches breakage in CI", "#tests"],
-  ["eval", "measures what Claude follows", "#tests"],
+  ["audit", "finds what is already broken", "#try"],
+  ["test", "fails CI when a hook or skill breaks", "#tests"],
+  ["eval", "measures whether Claude follows a rule", "#tests"],
 ];
 
 export function Hero() {
@@ -134,8 +134,8 @@ export function Hero() {
             Why isn&apos;t it tested?
           </h1>
           <p className="mb-6 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
-            Claude ignores a CLAUDE.md rule, a hook stops firing, a skill never
-            triggers, and you never find out.
+            Claude ignores a CLAUDE.md rule, a hook stops blocking, a file
+            CLAUDE.md imports isn&apos;t there, and you never find out.
           </p>
           <dl className="mb-10 grid max-w-[480px] grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-[15px]">
             {STEPS.map(([verb, what, href]) => (

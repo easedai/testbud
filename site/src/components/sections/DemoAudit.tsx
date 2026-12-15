@@ -440,21 +440,9 @@ export function DemoAudit() {
           </div>
         </>
       ) : (
-        <>
-          <p className="text-muted-foreground">
-            Real audits, run in your browser. Pick one.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              track("demo_open_input");
-              setInput("click");
-            }}
-            className="mt-4 text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-          >
-            Grade another public repo →
-          </button>
-        </>
+        <p className="text-muted-foreground">
+          Real audits, run in your browser. Pick one.
+        </p>
       )}
     </div>
   );
@@ -510,6 +498,18 @@ export function DemoAudit() {
           );
         })}
       </ul>
+      {input === "closed" ? (
+        <button
+          type="button"
+          onClick={() => {
+            track("demo_open_input");
+            setInput("click");
+          }}
+          className="mt-5 block text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+        >
+          Grade another public repo →
+        </button>
+      ) : null}
       <p className="mt-6 text-sm text-muted-foreground">
         <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
         For a private repo, run{" "}
@@ -556,7 +556,7 @@ export function DemoAudit() {
         <h2 className="section-title">What it finds in popular plugins.</h2>
         {/* Phone: input, result, examples. Wide: input and examples on the
             left, the result beside them. */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 [grid-template-areas:'intro'_'result'_'examples'] min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:grid-rows-[auto_1fr] min-[1000px]:gap-x-16 min-[1000px]:[grid-template-areas:'intro_result'_'examples_result']">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 [grid-template-areas:'intro'_'examples'_'result'] min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:grid-rows-[auto_1fr] min-[1000px]:gap-x-16 min-[1000px]:[grid-template-areas:'intro_result'_'examples_result']">
           {intro}
           {result}
           {examples}

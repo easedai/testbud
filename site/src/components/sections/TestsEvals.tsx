@@ -115,7 +115,7 @@ function Output({ text }: { text: string }) {
 
 function PaneView({ pane }: { pane: Pane }) {
   return (
-    <Term copyText={pane.code}>
+    <Term copyText={pane.code} className="self-start">
       <CodeBlock
         code={pane.code.trim()}
         language="typescript"
@@ -179,14 +179,14 @@ export function TestsEvals() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-x-16 min-[1000px]:gap-y-0">
         <Column
           title="Tests"
-          line="A test asserts it works: the hook blocks, the skill loads. Same answer every run, no model, so it runs in CI and fails loudly where your setup fails silently."
+          line="A test checks that your setup works: the hook blocks, the skill loads. Same answer every run, no model, so it runs in CI and fails loudly where your setup fails silently."
           checks={TEST_CHECKS}
           example="In code: a force-push guard that stopped blocking."
           pane={TEST}
         />
         <Column
           title="Evals"
-          line="Change a skill or a line in CLAUDE.md and you get no signal whether it helped. An eval runs a real model with and without the change and measures the difference."
+          line="Change a skill or a line in CLAUDE.md and you get no signal whether it helped. An eval runs a real model on your prompts and counts how often it does the right thing, so you can compare before and after."
           checks={EVAL_CHECKS}
           example="In code: does the superpowers TDD skill fire?"
           pane={EVAL}
