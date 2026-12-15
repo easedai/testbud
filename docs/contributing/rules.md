@@ -384,7 +384,7 @@ Harness/eval test SCRIPTS must run whether authored in JavaScript (`.mjs` / `.cj
 
 ## one-schema-not-two-guards
 
-Supporting JavaScript callers does not mean re-writing the TypeScript types as hand-written runtime guards. A public input that must be checked at run time is described ONCE, as a schema (Zod), and the type is derived from it or bound to it by a compile-time test.
+Supporting JavaScript callers does not mean re-writing the TypeScript types as hand-written runtime guards. A public input that must be checked at run time is described ONCE, as an Effect Schema, and the type is derived from it or bound to it by a compile-time test.
 
 **Why a runtime check exists at all.** Most callers of the eval API write `.mjs` (33 of 34 eval files on 2026-11-24), and tsc checks nothing there. A malformed spec would be found only after a paid run, or worse, read as a different spec than the one the author wrote. So the entry point has to refuse a bad input itself, before it spends anything.
 
@@ -392,10 +392,12 @@ Supporting JavaScript callers does not mean re-writing the TypeScript types as h
 
 **The rule.**
 
-- One Zod schema is the source of truth for what the input may be, and its custom messages are the refusals (prefixed with the entry point's name, and saying what to write instead).
-- Prefer deriving the public type from it (`z.infer` / `z.input`).
-- When the type must stay hand-written, because it is generic or has function-valued fields Zod cannot type precisely, a type-level equality test in `test/types/` binds the two. Use exact identity, not mutual assignability, which a dropped `?: never` passes. `test/types/eval-spec-schema.ts` binds `EvalSpec` to `EVAL_SHAPE` this way.
-- The precedent is the config: `configFor` in `src/core/config-schema.ts` builds the shape, the defaults and the messages of `.testbudrc.json` from one schema, and the config type is derived from it.
+- One Effect Schema is the source of truth for what the input may be, and its custom messages are the refusals (prefixed with the entry point's name, and saying what to write instead).
+- Prefer deriving the public type from it (`Schema.Schema.Type` / `Schema.Codec.Encoded`).
+- When the type must stay hand-written, because it is generic or has function-valued fields the schema cannot type precisely, a type-level equality test in `test/types/` binds the two. Use exact identity, not mutual assignability, which a dropped `?: never` passes. `test/types/eval-spec-schema.ts` binds `EvalSpec` to `EVAL_SHAPE` this way.
+- The precedent is the config: `configFor` in `src/core/config-schema.ts` builds the shape, the defaults and the messages of `.testbudrc.json` from one schema, and the config type is derived from it. It is still written in Zod.
+
+**Zod is deprecated.** New code writes its schema with Effect Schema (`import { Schema } from "effect"`); Effect is already a runtime dependency, and one schema library is one vocabulary for refusals. ESLint refuses a new `zod` import (`@typescript-eslint/no-restricted-imports`). The files that imported Zod when this rule changed are listed in `eslint-rules/zod-grandfathered.mjs`; that list only shrinks, so a file leaves it when it moves to Effect Schema and none is added.
 
 **Prior art.** Schema-first validation with the type derived from the schema is how Astro config, tRPC inputs, ESLint flat config and webpack (`schema-utils`) check JavaScript callers.
 

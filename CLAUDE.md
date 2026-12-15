@@ -1,4 +1,4 @@
-<!-- testbud:sha256:f92231f2b0c6d155 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:8f8d325fb511a232 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -385,7 +385,7 @@ BUILD + TOOLING + GENERATED:
 
 ### One Schema Not Two Guards
 
-**Guidance only** — Supporting JavaScript callers does not mean re-writing the TypeScript types as hand-written runtime guards: a public input that must be checked at run time is described ONCE, as a schema (Zod), and the type is derived from it or bound to it by a compile-time test. [Details](docs/contributing/rules.md#one-schema-not-two-guards)
+**Guidance only** — Supporting JavaScript callers does not mean re-writing the TypeScript types as hand-written runtime guards: a public input that must be checked at run time is described ONCE, as an Effect Schema, and the type is derived from it or bound to it by a compile-time test; Zod is deprecated, and the files that still use it only shrink. [Details](docs/contributing/rules.md#one-schema-not-two-guards)
 
 ### Analogical Transfer
 

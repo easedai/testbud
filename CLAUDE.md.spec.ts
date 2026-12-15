@@ -620,7 +620,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "one-schema-not-two-guards": guidance(
-      "Supporting JavaScript callers does not mean re-writing the TypeScript types as hand-written runtime guards: a public input that must be checked at run time is described ONCE, as a schema (Zod), and the type is derived from it or bound to it by a compile-time test.",
+      "Supporting JavaScript callers does not mean re-writing the TypeScript types as hand-written runtime guards: a public input that must be checked at run time is described ONCE, as an Effect Schema, and the type is derived from it or bound to it by a compile-time test; Zod is deprecated, and the files that still use it only shrink.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "one-schema-not-two-guards",

@@ -35,11 +35,11 @@
  * wall (the skill reaches only the model + the service); until then that job is
  * the operator's. See docs/evals.md § Experimental.
  *
- * WHAT SHIPS TODAY vs LATER. Today: the TYPES, the {@link ContainerRuntime} port,
- * the pure {@link experimental_startServices} / {@link experimental_withServices}
- * orchestration, and a Docker backend (`src/services-docker.ts`). Deferred: the
- * `runEval` `services` option + `ctx.service(name)`, per-trial
- * reset via an eval-loop hook, and the egress wall. Requires Docker (Linux-first).
+ * WHAT SHIPS. The TYPES, the {@link ContainerRuntime} port, the pure
+ * {@link experimental_startServices} / {@link experimental_withServices}
+ * orchestration, and a Docker backend (`src/services-docker.ts`). There is no
+ * `runEval` `services` option, no `ctx.service(name)`, no per-trial reset and no
+ * network wall around the services. Requires Docker (Linux-first).
  * It is an explicit opt-in and NEVER part of `testbud audit` (audit stays
  * side-effect-free).
  *

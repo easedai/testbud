@@ -74,7 +74,7 @@ function fixFirstLines(
   const { shown, more } = fixFirst(slots);
   const footer = paint("muted", footerLine(more, fullReport));
   if (slots.length === 0)
-    return [`${paint("good", "✓")} Nothing to fix.`, "", footer];
+    return [`${paint("good", "✓")} Nothing broken found.`, "", footer];
   return [
     "Fix first",
     ...shown.flatMap((s, i) => [...slotLines(s, i, paint), ""]),
