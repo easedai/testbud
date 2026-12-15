@@ -7,7 +7,7 @@ import { Start } from "@/components/sections/Start";
 import { Footer } from "@/components/Footer";
 
 /**
- * The landing page, top to bottom (light only; tinted bands alternate):
+ * The landing page, top to bottom (light only; each section has its own pale colour):
  *
  *   Hero        — left: the problem, `npx testbud audit`; right: the real
  *                 terminal output it prints on a small broken setup.

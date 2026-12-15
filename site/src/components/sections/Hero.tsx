@@ -19,10 +19,10 @@ my-app                                                 D  64/100
   Safety      90  ⚠ 1 skill can leak data
   Coverage     –  ○ 0/2 tested · evals not run
 
-  ℹ 1 tip, doesn't change your grade · run with --verbose
+  ℹ 1 info finding, not graded · run with --verbose
 
 Fix first
-  1. reviewer asks for "Bassh", which is not a real tool
+  1. subagent reviewer asks for "Bassh", which is not a real tool
      → use "Bash"
                                           subagent-tool-contract
 

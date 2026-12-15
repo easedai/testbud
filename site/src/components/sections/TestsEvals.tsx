@@ -181,12 +181,35 @@ checks: [check.tool("Bash", {
  * (`  ${arm.padEnd(10)} `), so a wrapped row stays under its own text instead
  * of starting again at the left edge.
  */
+/** The tokens the CLI paints in a terminal (src/eval-format.ts), in the same tones. */
+const TONE: Readonly<Record<string, string>> = {
+  BETTER: "t-ok",
+  "✓": "t-ok",
+  WORSE: "t-bad",
+  "✗": "t-bad",
+  "NO SIGNAL": "t-warn",
+  "⚠": "t-warn",
+};
+const TONED = /(BETTER|WORSE|NO SIGNAL|✓|✗|⚠)/;
+
+function Toned({ line }: { line: string }) {
+  return line.split(TONED).map((part, i) =>
+    TONE[part] === undefined ? (
+      part
+    ) : (
+      <span key={i} className={TONE[part]}>
+        {part}
+      </span>
+    ),
+  );
+}
+
 function Output({ text }: { text: string }) {
   return (
-    <div className="mt-1">
+    <div className="mt-1 text-[12px]">
       {text.split("\n").map((line, n) => (
         <pre key={n} className="pl-[13ch] -indent-[13ch] whitespace-pre-wrap">
-          {line || " "}
+          {line ? <Toned line={line} /> : " "}
         </pre>
       ))}
     </div>
@@ -275,13 +298,20 @@ export function TestsEvals({ initialTab = 0 }: { initialTab?: number }) {
   return (
     <section
       id="tests"
-      className="band band-tint mx-auto w-full max-w-[1180px] px-6"
+      className="band band-tests mx-auto w-full max-w-[1180px] px-6"
     >
       <h2 className="section-title mb-4">Test your setup like code.</h2>
-      <p className="mb-9 max-w-[600px] text-[19px] text-muted-foreground">
-        A test checks that your CLAUDE.md, skill, subagent or hook is set up
-        right. An eval runs a real model and measures whether it follows them.
-      </p>
+      <dl className="mb-10 grid max-w-[640px] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-[17px] sm:text-[19px]">
+        <dt className="font-semibold">Test</dt>
+        <dd className="text-muted-foreground">
+          Checks that a CLAUDE.md, skill, subagent or hook is wired up. No API
+          key.
+        </dd>
+        <dt className="font-semibold">Eval</dt>
+        <dd className="text-muted-foreground">
+          Runs a real model and measures whether it does what they say.
+        </dd>
+      </dl>
       <Tabs
         id="surface"
         tabs={SURFACES.map((s) => ({ label: s.label }))}

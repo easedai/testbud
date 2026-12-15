@@ -157,10 +157,28 @@
   }
   /* Full-bleed tint on a width-constrained section: the shadow paints the band
      out to the viewport edges, clip-path stops it spilling vertically. */
-  .band-tint {
-    background: hsl(var(--muted));
-    box-shadow: 0 0 0 100vmax hsl(var(--muted));
+  .band-tint,
+  .band-tests,
+  .band-lint,
+  .band-try,
+  .band-start {
+    background: var(--band, hsl(var(--muted)));
+    box-shadow: 0 0 0 100vmax var(--band, hsl(var(--muted)));
     clip-path: inset(0 -100vmax);
+  }
+  /* One pale colour per section, so a reader scrolling knows where one part
+     ends and the next begins: tests blue, lint amber, try green, start violet. */
+  .band-tests {
+    --band: #eff6ff;
+  }
+  .band-lint {
+    --band: #fffbeb;
+  }
+  .band-try {
+    --band: #f0fdf4;
+  }
+  .band-start {
+    --band: #f5f3ff;
   }
   .sheet {
     background: hsl(var(--card));

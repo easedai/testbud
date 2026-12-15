@@ -551,7 +551,7 @@ export function DemoAudit() {
   );
 
   return (
-    <section id="try" className="band band-tint scroll-mt-20">
+    <section id="try" className="band band-try scroll-mt-20">
       <div className="mx-auto w-full max-w-[1180px] px-6">
         <h2 className="section-title">Grade a public repo in your browser.</h2>
         {/* Phone: input, result, examples. Wide: input and examples on the

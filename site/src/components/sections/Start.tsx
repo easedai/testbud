@@ -37,7 +37,10 @@ const NEW_ISSUE = "https://github.com/zernie/testbud/issues/new";
 
 export function Start() {
   return (
-    <section id="start" className="band mx-auto w-full max-w-[1180px] px-6">
+    <section
+      id="start"
+      className="band band-start mx-auto w-full max-w-[1180px] px-6"
+    >
       <div className="max-w-[760px]">
         <h2 className="section-title">
           Run one command, or ask your agent to set it up.

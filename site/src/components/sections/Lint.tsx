@@ -44,7 +44,10 @@ function DocLink({ href, children }: { href: string; children: string }) {
 
 export function Lint() {
   return (
-    <section id="lint" className="band mx-auto w-full max-w-[1180px] px-6">
+    <section
+      id="lint"
+      className="band band-lint mx-auto w-full max-w-[1180px] px-6"
+    >
       <h2 className="section-title">Check the rules your CLAUDE.md names.</h2>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
         <div className="min-w-0">

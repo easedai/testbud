@@ -124,10 +124,10 @@ it("alerts: a severe one keeps its line, the rest are one counted pointer", () =
   // Guards: a minor alert printed in full, spending the first screen.
   expect(out).not.toContain("loader note one");
   // Guards: minor alerts vanishing with no pointer to where they are (R4).
-  expect(pointerOf(out)).toContain("2 tips, don't change your grade");
+  expect(pointerOf(out)).toContain("2 info findings, not graded");
   // Guards: the singular pointer losing its agreement, or running past the first screen.
   const one = pointerOf(screenOf(r, alerts.slice(0, 2)));
-  expect(one).toContain("1 tip, doesn't change your grade");
+  expect(one).toContain("1 info finding, not graded");
   expect(one?.length).toBeLessThanOrEqual(64);
   // Guards: a pointer printed when nothing was folded away.
   expect(pointerOf(screenOf(r, alerts.slice(0, 1)))).toBeUndefined();
