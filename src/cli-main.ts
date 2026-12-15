@@ -924,7 +924,7 @@ function finishHumanAudit(
   const share = shareLinkForRemote(readOriginRemote(root) ?? "");
   if (share && verbose) {
     console.log(`\nShare this grade → ${share}`);
-    console.log("  public repos — opens a live re-run for anyone, no upload");
+    console.log("  public repos: opens a live re-run for anyone, no upload");
   } else if (share) {
     console.log(`Share this grade → ${share}  (public repos: no upload)`);
   }
@@ -1257,7 +1257,7 @@ function printRuleSummary(
   );
   unverified.forEach((u) => {
     const advice = unverifiedAdvice(u.ref, u.reason);
-    console.log(`  ⚠ Claimed (unverified) — ${advice}`);
+    console.log(`  ⚠ Claimed (unverified): ${advice}`);
     console.log(`::warning file=${specFile}::${advice}`);
   });
 }
@@ -3883,7 +3883,7 @@ async function lintChecks(
     }
   } else if (!silent) {
     console.log(
-      "  ⊘ not enabled — add an `orphans` block to .testbudrc.json to opt in (scans docs/ by default)",
+      "  ⊘ not enabled: add an `orphans` block to .testbudrc.json to opt in (scans docs/ by default)",
     );
   }
 
@@ -5013,7 +5013,7 @@ function formatAdoptableNudge(instructions: readonly string[]): string {
   // not just "create one". The invitation is where richer-feature adoption is
   // won — keep it compelling, never a bare to-do (research/adoption-design.md §1).
   const lines = [
-    `ℹ ${String(n)} surface${n === 1 ? "" : "s"} could be spec-managed — a spec re-verifies its references on every change (a hand-edit can't silently break them) and makes it testable.`,
+    `ℹ ${String(n)} surface${n === 1 ? "" : "s"} could be spec-managed; a spec re-verifies its references on every change (a hand-edit can't silently break them) and makes it testable.`,
   ];
   lines.push(
     `  ${String(n)} hand-written instruction file${n === 1 ? "" : "s"}:`,
@@ -5037,7 +5037,7 @@ function formatTriggerNudge(triggerableSkills: number): string {
   if (triggerableSkills <= 0) return "";
   const n = triggerableSkills;
   return (
-    `ℹ Do your ${String(n)} skill${n === 1 ? "" : "s"} actually fire? The deterministic read can't tell — ` +
+    `ℹ Do your ${String(n)} skill${n === 1 ? "" : "s"} actually fire? The deterministic read can't tell; ` +
     `run \`audit\` interactively to measure, or add a \`*.eval.mjs\` declaring \`measureTriggerRate\` (testbud).`
   );
 }
@@ -8219,7 +8219,7 @@ function reportNotApplicable(
 ): void {
   if (silent) return;
   console.log(`\n${check}:\n`);
-  console.log(`  – n/a — ${adapter.name} has no ${surface}`);
+  console.log(`  – n/a: ${adapter.name} has no ${surface}`);
 }
 
 /**
@@ -10564,7 +10564,7 @@ const COMMAND_HELP: Record<Verb, CommandHelp> = {
   },
   lint: {
     usage:
-      "  testbud lint  [files...]   Gate it in CI. The same checks — but a finding fails the build.",
+      "  testbud lint  [files...]   Gate it in CI. The same checks, but a finding fails the build.",
     detail: [PRESET_HELP],
   },
   audit: {
@@ -10629,7 +10629,7 @@ const HELP_GROUPS: readonly { heading: string; verbs: readonly Verb[] }[] = [
     verbs: ["init", "compile", "eject", "migrate"],
   },
   {
-    heading: "Check your harness (reads your files — nothing is executed):",
+    heading: "Check your harness (reads your files; nothing is executed):",
     verbs: ["audit", "lint"],
   },
   {
@@ -10678,7 +10678,7 @@ function formatNothingToAudit(
   if (!existsSync(root)) {
     return [
       `✗ testbud audit: ${root} does not exist`,
-      "  Nothing was scanned — this is NOT a grade, and NOT an empty repo.",
+      "  Nothing was scanned. this is NOT a grade, and NOT an empty repo.",
       "  Check the path, and that a flag didn't swallow it",
       "  (flags take values with `=`: `--out=dir`, never `--out dir`).",
     ].join("\n");
@@ -10686,7 +10686,7 @@ function formatNothingToAudit(
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
     `  No instruction file and no ${harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
-    "  This is NOT a grade — there was nothing to measure, so no score is reported.",
+    "  This is NOT a grade. there was nothing to measure, so no score is reported.",
   ];
   if (market && market.onDisk.length === 0 && market.total > 0) {
     lines.push(
@@ -10764,13 +10764,13 @@ function annotateLintForGitHub(report: LintReport, flags: string[]): void {
   if (report.validationErrors > 0) {
     ghAnnotate(
       "error",
-      `${String(report.validationErrors)} spec validation failure(s) — see lint output`,
+      `${String(report.validationErrors)} spec validation failure(s); see lint output`,
     );
   }
   if (report.duplicatePairs > 0) {
     ghAnnotate(
       "warning",
-      `${String(report.duplicatePairs)} near-duplicate rule pair(s) detected — consider merging`,
+      `${String(report.duplicatePairs)} near-duplicate rule pair(s) detected; consider merging`,
     );
   }
 }
@@ -11721,7 +11721,7 @@ function writeAuditJson(
     writeFileSync(jsonPath, JSON.stringify(stamped, null, 2) + "\n");
     // The first screen names one file; the JSON beside it is said only in full.
     if (verbose)
-      console.log(`✓ Wrote ${shownPath(jsonPath)} — the upload/CI artifact`);
+      console.log(`✓ Wrote ${shownPath(jsonPath)}: the upload/CI artifact`);
   } catch (e) {
     console.log(
       `\n⚠ could not write testbud-report.json: ${e instanceof Error ? e.message : String(e)}`,
@@ -11755,7 +11755,7 @@ function openBestEffort(file: string): void {
  * screen prints none: its footer already names the file (`fullReportPath`).
  */
 function announceHtml(path: string, verbose: boolean): void {
-  if (verbose) console.log(`\n✓ Wrote ${path} — open it for the full report`);
+  if (verbose) console.log(`\n✓ Wrote ${path}: open it for the full report`);
 }
 
 /**
@@ -12009,7 +12009,7 @@ async function resolveExecution(
   if (yes) return { execute: true, note: null, hint: null };
   rememberAuditDecline();
   const note =
-    "  Skipped (remembered — delete `audit.measure` from .testbudrc.json to be asked again).";
+    "  Skipped (remembered; delete `audit.measure` from .testbudrc.json to be asked again).";
   return { execute: false, note, hint: note };
 }
 
@@ -12041,7 +12041,7 @@ function buildExecuteDisclosure(
 ): string {
   const lines = ["\nRun the executing checks against your harness?"];
   if (s.hasMcp)
-    lines.push("  · start your MCP servers — connects to their backends");
+    lines.push("  · start your MCP servers: connects to their backends");
   if (s.triggerableSkills > 0) {
     // ≥2 model-invocable skills also get the selection-collision matrix (does one
     // skill hijack a sibling's prompt) — disclose it so the consent stays honest.
@@ -12055,7 +12055,7 @@ function buildExecuteDisclosure(
     // The adversarial-gate eval runs the FULL (unstubbed) skill — the most
     // expensive check — so disclose it separately when gate skills are present.
     lines.push(
-      `  · test whether ${String(s.gateSkills)} enforcement-gate skill${s.gateSkills === 1 ? "" : "s"} hold under pressure — runs the full skill (${triggerCostWording(access)})`,
+      `  · test whether ${String(s.gateSkills)} enforcement-gate skill${s.gateSkills === 1 ? "" : "s"} hold under pressure; runs the full skill (${triggerCostWording(access)})`,
     );
   }
   if (s.adoptableRefs) {
@@ -12086,7 +12086,7 @@ function buildExecuteDisclosure(
 function triggerCostWording(access: ModelAccess): string {
   switch (access.kind) {
     case "none":
-      return `needs model access — none detected, will skip (${access.fix})`;
+      return `needs model access: none detected, will skip (${access.fix})`;
     case "metered":
       return "⚠ spends API credits";
     case "subscription":
@@ -13323,7 +13323,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
         // or set ANTHROPIC_API_KEY" whatever harness the repo was on.
         if (firingAsked && modelAccess.kind === "none" && !quiet) {
           console.log(
-            `\nℹ skill firing not measured — no model access (${modelAccess.fix}).`,
+            `\nℹ skill firing not measured: no model access (${modelAccess.fix}).`,
           );
         }
         // The consent opened the runner: a model may be spawned inside it and
@@ -13365,12 +13365,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
                         step.result,
                         adapter.layout.instructionFile,
                       )
-                  : `\nℹ adoptability not measured — ${step.why}.`,
+                  : `\nℹ adoptability not measured: ${step.why}.`,
               );
           } else if (!quiet && surfaces.triggerableSkills === 0) {
             // Only when the trigger tier didn't already print the same note.
             console.log(
-              `\nℹ adoptability not measured — no model access (${modelAccess.kind === "none" ? modelAccess.fix : `${adapter.name} has no executing-tier driver`}).`,
+              `\nℹ adoptability not measured: no model access (${modelAccess.kind === "none" ? modelAccess.fix : `${adapter.name} has no executing-tier driver`}).`,
             );
           }
         }

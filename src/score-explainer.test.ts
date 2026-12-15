@@ -341,7 +341,7 @@ test("formatExplanations renders the symptom, cause+detector, and fix", () => {
       report({ skills: [skill({ name: "ghost", hasDescription: false })] }),
     ),
   );
-  assert.match(out, /ghost — the skill never fires/);
+  assert.match(out, /ghost: the skill never fires/);
   assert.match(out, /cause:.*\[skill-frontmatter\]/);
   assert.match(out, /fix:\s+Add a "description:"/);
 });

@@ -40,7 +40,7 @@ export const RULE_GROUPS = {
   },
   experimental: {
     graded: false,
-    label: "Experimental — doesn't change your grade",
+    label: "Experimental: doesn't change your grade",
     blurb:
       "Checks testbud ships but has not measured as reliable enough to grade you on. They never move the score.",
     preset: { name: "testbud:experimental", severity: "warn" },

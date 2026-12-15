@@ -196,7 +196,7 @@ export function locatePackage(
     ? {
         kind: "unsure",
         reason:
-          "testbud isn't installed yet and this package is in a workspace, where the install decides whether it lands in this package's node_modules or the workspace root's — run npm install, then npx testbud init",
+          "testbud isn't installed yet and this package is in a workspace, where the install decides whether it lands in this package's node_modules or the workspace root's; run npm install, then npx testbud init",
       }
     : { kind: "expected", dir: join(project, "node_modules", TESTBUD_PACKAGE) };
 }
@@ -333,7 +333,7 @@ export function writeSkillLink(
 export function linkFailureReason(code: string, message: string): string {
   const base = `could not create the link: ${message}`;
   return code === "EPERM"
-    ? `${base} — on Windows, creating a symlink needs Developer Mode (or an elevated shell), and git needs core.symlinks=true to check one out`
+    ? `${base}; on Windows, creating a symlink needs Developer Mode (or an elevated shell), and git needs core.symlinks=true to check one out`
     : base;
 }
 
@@ -380,7 +380,7 @@ export function skillLinksUsable(outcome: SkillLinkOutcome): boolean {
  */
 export function formatSkillLinks(outcome: SkillLinkOutcome): readonly string[] {
   if (outcome.kind === "not-linked")
-    return [`⚠ testbud's skills were NOT linked — ${outcome.reason}`];
+    return [`⚠ testbud's skills were NOT linked: ${outcome.reason}`];
   const count = (s: SkillLinkResult["status"]): number =>
     outcome.results.filter((r) => r.status === s).length;
   const skipped = outcome.results.filter(
@@ -395,7 +395,7 @@ export function formatSkillLinks(outcome: SkillLinkOutcome): readonly string[] {
       `${String(skipped.length)} skipped`,
     ...skipped.map(
       (r) =>
-        `  ${outcome.home}/${r.name} left alone — it is ${r.reason}. Rename it to get testbud's ${r.name}.`,
+        `  ${outcome.home}/${r.name} left alone: it is ${r.reason}. Rename it to get testbud's ${r.name}.`,
     ),
     ...(outcome.pending
       ? [

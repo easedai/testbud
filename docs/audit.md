@@ -25,14 +25,15 @@ my-repo                                                D  64/100
   2 skills · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Wiring      74  ⚠ 1 skill has no description
+  Wiring      74  ⚠ 1 skill has no usable description
   Safety      90  ⚠ 2 skills can leak data
   Coverage     –  ○ 0/3 tested · evals not run
 
   ℹ 1 info finding, not graded · run with --verbose
 
 Fix first
-  1. reviewer asks for "Bassh", which is not a real tool
+  1. subagent reviewer asks for "Bassh", which is not a real
+     tool
      → use "Bash"
                                           subagent-tool-contract
 

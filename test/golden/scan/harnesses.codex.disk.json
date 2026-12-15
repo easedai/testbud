@@ -217,7 +217,7 @@
           "notMeasured": true,
           "findings": [
             "2 surfaces never measured with a real model",
-            "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
           ]
         }
       ],
@@ -248,7 +248,7 @@
         "surface": "\"own-codex\" (.agents/skills/own-codex/SKILL.md) ↔ \"own-claude-code\" (skills/own-claude-code/SKILL.md)",
         "action": "differentiate",
         "rationale": "skills \"own-codex\" (.agents/skills/own-codex/SKILL.md) and \"own-claude-code\" (skills/own-claude-code/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"own-codex\" (.agents/skills/own-codex/SKILL.md) and \"own-claude-code\" (skills/own-claude-code/SKILL.md) (1 similar) — the selector picks by description, so near-identical text makes it fire the wrong one.",
+        "fix": "Differentiate the descriptions of \"own-codex\" (.agents/skills/own-codex/SKILL.md) and \"own-claude-code\" (skills/own-claude-code/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
         "confidence": "possible"
       },
@@ -256,7 +256,7 @@
         "surface": "\"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md) ↔ \"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md)",
         "action": "differentiate",
         "rationale": "skills \"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md) and \"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md) and \"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md) (1 similar) — the selector picks by description, so near-identical text makes it fire the wrong one.",
+        "fix": "Differentiate the descriptions of \"extra-codex\" (.ai/.agents/skills/extra-codex/SKILL.md) and \"extra-claude-code\" (.ai/skills/extra-claude-code/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
         "confidence": "possible"
       }

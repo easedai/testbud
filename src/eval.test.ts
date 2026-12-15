@@ -366,9 +366,7 @@ test("formatTriggerRateReport prints an EXPERIMENTAL caveat only when flagged", 
     ...base,
     experimental: "Codex trigger-rate is experimental — no skill event.",
   });
-  assert.ok(
-    exp.includes("⚠ EXPERIMENTAL — Codex trigger-rate is experimental"),
-  );
+  assert.ok(exp.includes("⚠ experimental: Codex trigger-rate is experimental"));
   assert.ok(exp.includes("trigger-rate: 50%"));
 });
 
@@ -785,7 +783,7 @@ test("runEvalWith scores a check vocabulary across trials: one 0/1 metric per ch
   assert.equal(arm.metrics["output(done)"], 1); // "done" in output every trial
   assert.equal(arm.metrics["tool(Read)"], 0); // Read never used
   assert.equal(arm.stats["tool(Read)"]?.passK, 0);
-  assert.ok(formatEvalReport(report).includes("tool(Bash)=1.00"));
+  assert.ok(formatEvalReport(report).includes("tool(Bash) 1.00"));
 });
 
 test("a checks-scored run aggregates usage like any other (the cost source)", async () => {
@@ -2290,7 +2288,9 @@ test("measureTriggerRateWith installSet measures the whole-harness tier", async 
   assert.equal(report.competitors, 1); // 'bar' co-installed as a competitor
   const used = seen[0]?.pluginDirs?.[0];
   assert.ok(used && !existsSync(used), "combined plugin dir cleaned up after");
-  assert.ok(formatTriggerRateReport(report).includes("whole-harness"));
+  assert.ok(
+    formatTriggerRateReport(report).includes("measured with 1 other skill"),
+  );
   cleanupTmpDir(ut);
   cleanupTmpDir(others);
 });
@@ -2370,8 +2370,8 @@ test("formatTriggerRateReport labels an isolated run honestly (upper-bound recal
     competitors: 0,
     usage: zeroUsage,
   });
-  assert.ok(out.includes("isolated"));
-  assert.ok(out.toLowerCase().includes("upper bound"));
+  assert.ok(out.includes("measured alone"));
+  assert.ok(out.includes("may fire less often"));
 });
 
 test("modelTier ranks by family; belowModelFloor is fail-open on unknowns", () => {
@@ -2452,8 +2452,8 @@ test("measureTriggerRateWith counts SIBLING skills as competitors (not just inst
   );
   assert.equal(report.competitors, 2); // 3 skills installed − the one under test
   const out = formatTriggerRateReport(report);
-  assert.ok(out.includes("whole-harness"));
-  assert.ok(!out.includes("isolated"));
+  assert.ok(out.includes("measured with 2 other skill"));
+  assert.ok(!out.includes("measured alone"));
   cleanupTmpDir(dir);
 });
 
@@ -3514,9 +3514,9 @@ test("formatEvalReport renders one line per arm", () => {
       },
     },
   });
-  assert.match(out, /demo \(6 trials\/arm\)/);
-  assert.match(out, /vanilla\s+caught=0\.00/);
-  assert.match(out, /gated\s+caught=0\.50/);
+  assert.match(out, /demo · 6 trials per arm/);
+  assert.match(out, /vanilla\s+caught 0\.00/);
+  assert.match(out, /gated\s+caught 0\.50/);
 });
 
 test("formatEvalReport prints a verdict per arm and metric against a named baseline", () => {
@@ -3563,8 +3563,9 @@ test("formatEvalReport shows ± se and pass^k when stats are present", () => {
       },
     },
   });
-  assert.match(out, /caught=0\.50±0\.25/);
-  assert.match(out, /pass\^k=0/);
+  assert.match(out, /caught 0\.50 ± 0\.25/);
+  // pass^k=0 prints nothing; only an every-trial pass is named
+  assert.doesNotMatch(out, /every trial/);
 });
 
 test("formatEvalReport surfaces cost/latency/tokens when usage is present", () => {
@@ -4216,8 +4217,8 @@ test("formatTriggerRateReport: a TOTAL zero names the setup causes, not the desc
     usage: zeroUsage,
   };
   const out = formatTriggerRateReport(zero);
-  assert.match(out, /nothing fired on ANY prompt/);
-  assert.match(out, /NAMESPACED id/); // cause 1
+  assert.match(out, /nothing fired on any prompt/);
+  assert.match(out, /namespaced id/); // cause 1
   assert.match(out, /skillsDir/); // cause 2
   assert.match(out, /fixture/); // cause 3
 });

@@ -69,7 +69,7 @@ const partSchema = z
     (p) => p.files === undefined || sumOf(Object.values(p.files)) === p.value,
     {
       message:
-        "`value` is not the sum of `files` — edited by hand; re-record it",
+        "`value` is not the sum of `files`. It was edited by hand; re-record it",
     },
   );
 
@@ -88,7 +88,7 @@ const entrySchema = z
       sumOf(Object.values(e.parts).map((p) => p.value)) === e.value,
     {
       message:
-        "`value` is not the sum of `parts` — edited by hand; re-record it",
+        "`value` is not the sum of `parts`. It was edited by hand; re-record it",
     },
   );
 
@@ -357,7 +357,7 @@ function incomparable(
     return `The baseline is in ${stored.unit}, this harness counts ${m.unit}. Re-record it with \`${UPDATE_BASELINE_COMMAND}\`.`;
   }
   if (stored.measure !== m.measure) {
-    return `The baseline was recorded by measurement ${String(stored.measure)}, this testbud uses ${String(m.measure)} — what counts changed in testbud, not in your files. Re-record it with \`${UPDATE_BASELINE_COMMAND}\`.`;
+    return `The baseline was recorded by measurement ${String(stored.measure)}, this testbud uses ${String(m.measure)}. What counts changed in testbud, not in your files. Re-record it with \`${UPDATE_BASELINE_COMMAND}\`.`;
   }
   return undefined;
 }
@@ -389,7 +389,7 @@ function grewText(
   const cure = remedy === undefined ? "" : ` If it is not:\n${remedy}`;
   return (
     `Grew ${head} over the recorded baseline.${changed}${parts}\n  ` +
-    `If the growth is intended, record it with \`${UPDATE_BASELINE_COMMAND}\` — the diff of ${BASELINE_FILE} is the review.${cure}`
+    `If the growth is intended, record it with \`${UPDATE_BASELINE_COMMAND}\`; the diff of ${BASELINE_FILE} is the review.${cure}`
   );
 }
 
@@ -414,7 +414,7 @@ function compared(
   const { head, parts } = movement(m.unit, current, stored);
   return at(
     "finding",
-    `The size went down: ${head}, below the recorded baseline, which still allows the old size — headroom that can be regrown without a finding. ` +
+    `The size went down: ${head}, below the recorded baseline, which still allows the old size. That headroom can be regrown without a finding. ` +
       `Record the new, lower number with \`${UPDATE_BASELINE_COMMAND}\`.${parts}`,
   );
 }
@@ -478,7 +478,7 @@ function unmeasuredLine(
   return {
     subject,
     status: "note",
-    text: `${where}${said} — ${BASELINE_FILE} keeps the entry until a run measures every part it recorded.`,
+    text: `${where}${said}. ${BASELINE_FILE} keeps the entry until a run measures every part it recorded.`,
   };
 }
 
@@ -489,8 +489,8 @@ function staleLine(subject: string, measured: boolean): StoreLine {
     subject,
     status: "note",
     text: measured
-      ? `${where}under the limit, so ${BASELINE_FILE} no longer needs its entry — \`${UPDATE_BASELINE_COMMAND}\` drops it (and deletes the file once it is empty).`
-      : `${where}nothing to measure any more, so its entry in ${BASELINE_FILE} is stale — \`${UPDATE_BASELINE_COMMAND}\` drops it.`,
+      ? `${where}under the limit, so ${BASELINE_FILE} no longer needs its entry; \`${UPDATE_BASELINE_COMMAND}\` drops it (and deletes the file once it is empty).`
+      : `${where}nothing to measure any more, so its entry in ${BASELINE_FILE} is stale; \`${UPDATE_BASELINE_COMMAND}\` drops it.`,
   };
 }
 
@@ -506,7 +506,7 @@ const unreadable = (run: RuleRun, message: string): readonly StoreLine[] => [
   {
     subject: ".",
     status: "finding",
-    text: `${BASELINE_FILE} cannot be read (${message}) — re-record it with \`${UPDATE_BASELINE_COMMAND}\``,
+    text: `${BASELINE_FILE} cannot be read (${message}); re-record it with \`${UPDATE_BASELINE_COMMAND}\``,
   },
   ...run.findings.map(asIs),
 ];

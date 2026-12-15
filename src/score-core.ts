@@ -111,7 +111,7 @@ export const W_CLASS_MAX = 30;
  * `(s)` placeholder is resolved by the caller's pluralizer against the count.
  */
 export const TRIFECTA_LABEL =
-  'unit(s) can read data, reach the web, and run commands — the "lethal trifecta", so a prompt injection could exfiltrate secrets';
+  'unit(s) can read data, reach the web, and run commands (the "lethal trifecta"), so a prompt injection could exfiltrate secrets';
 /**
  * The label for the units that hold the trifecta only through what the session
  * hands them — no tool list (`cause: "session"`, #392) or a list that closes no
@@ -364,7 +364,7 @@ export function skillRefDeduction(r: ScanReport): Deduction {
     // backticked kebab token, and on a 51-repo scan the hits opened were an
     // agent, a feature, a file and a namespace — never a typo (#1106).
     label:
-      "backticked name(s) one or two letters from a sibling skill — check each is not a typo",
+      "backticked name(s) one or two letters from a sibling skill (check each is not a typo)",
   };
 }
 
@@ -511,7 +511,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       weight: W_NO_DESCRIPTION,
       points: unreadSurfacesCharged(r) ? W_NO_DESCRIPTION : 0,
       label:
-        "surface dir(s) no harness reads — their files never load (charged once)",
+        "surface dir(s) no harness reads, so their files never load (charged once)",
     },
     {
       id: "fence",

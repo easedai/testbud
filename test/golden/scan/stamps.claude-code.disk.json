@@ -276,7 +276,7 @@
       "configured": 0
     },
     "coverageCaveats": [
-      "  1 file(s) sit beside an untested surface and are named after it, but carry a `.test.`/`.spec.` suffix (agents/a.md.spec.ts) — the name a default vitest/jest run collects, which is why it stopped counting in 15.x. A harness test drives an agent, and under a foreign runner testbud refuses to spawn one, so that run FAILS on it rather than testing anything. Rename to `<surface>.harness.<ext>` and it counts here without being swept up there."
+      "  1 file(s) sit beside an untested surface and are named after it, but carry a `.test.`/`.spec.` suffix (agents/a.md.spec.ts), the name a default vitest/jest run collects, which is why it stopped counting in 15.x. A harness test drives an agent, and under a foreign runner testbud refuses to spawn one, so that run FAILS on it rather than testing anything. Rename to `<surface>.harness.<ext>` and it counts here without being swept up there."
     ],
     "ownTestSignal": false,
     "puritySummary": {
@@ -361,7 +361,7 @@
           "notMeasured": true,
           "findings": [
             "4 surfaces never measured with a real model",
-            "not measured — run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` (`export default defineEval({ measureTriggerRate: … })`, testbud)"
           ]
         }
       ],
@@ -388,7 +388,7 @@
         "surface": "\"s\" (skills/s/SKILL.md) ↔ \"t\" (skills/t/SKILL.md)",
         "action": "differentiate",
         "rationale": "skills \"s\" (skills/s/SKILL.md) and \"t\" (skills/t/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"s\" (skills/s/SKILL.md) and \"t\" (skills/t/SKILL.md) (1 similar) — the selector picks by description, so near-identical text makes it fire the wrong one.",
+        "fix": "Differentiate the descriptions of \"s\" (skills/s/SKILL.md) and \"t\" (skills/t/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
         "detector": "description-overlap",
         "confidence": "possible"
       }

@@ -76,13 +76,13 @@ function noDescSkills(names: readonly string[]): ScanReport["skills"] {
 }
 
 describe("computeVerdict", () => {
-  it("a clean report reads A — nothing blocking", () => {
+  it("a clean report reads A: nothing blocking", () => {
     const v = verdictFor(makeReport());
     expect(v.grade).toBe("A");
     expect(v.pointsToNextGrade).toBeNull();
     expect(v.fixesToNextGrade).toBeNull();
     expect(v.perRecommendation).toEqual([]);
-    expect(v.sentence).toBe("A — clean. Nothing blocking, nothing flagged.");
+    expect(v.sentence).toBe("A: clean. Nothing blocking, nothing flagged.");
   });
 
   it("an A that carries a graded finding names it (never 'clean')", () => {
@@ -262,9 +262,7 @@ describe("computeVerdict", () => {
     expect(v.fixesToNextGrade).toBeNull();
     expect(v.perRecommendation).toEqual([]);
     // #622: the count reads as the Safety ring prints it, out of the surface.
-    expect(v.sentence).toMatch(
-      /^B — 2 of 2 units can read data, reach the web/,
-    );
+    expect(v.sentence).toMatch(/^B: 2 of 2 units can read data, reach the web/);
     expect(v.sentence).toMatch(/still leaves it below an A\.$/);
   });
 
@@ -272,7 +270,7 @@ describe("computeVerdict", () => {
     const report = makeReport({ commands: 0 }); // no surface at all → empty
     const v = verdictFor(report);
     expect(v.sentence).toBe(
-      "No loadable harness surface — nothing to grade yet.",
+      "No loadable harness surface, so nothing to grade yet.",
     );
     expect(v.perRecommendation).toEqual([]);
   });
@@ -291,7 +289,7 @@ describe("the verdict and the Safety ring name one count", () => {
     ]);
     const v = verdictFor(report);
     const count =
-      /^[A-F] — (\d+(?: of \d+)? skills? or subagents?) whose tool settings leave/.exec(
+      /^[A-F]: (\d+(?: of \d+)? skills? or subagents?) whose tool settings leave/.exec(
         v.sentence,
       )?.[1];
     const safety = auditScore(report).categories.find(
@@ -359,7 +357,7 @@ describe("the verdict's headline and detail", () => {
       FINDINGS["trifecta-unit"](2),
     ]);
     const v = verdictFor(report);
-    const count = /^[A-F] — (\d+(?: of \d+)?) /.exec(v.sentence)?.[1];
+    const count = /^[A-F]: (\d+(?: of \d+)?) /.exec(v.sentence)?.[1];
     // Guards: a headline that still carries the clause after the first, or the grade letter.
     expect(v.headline).toMatch(/^\d/);
     expect(v.headline).not.toMatch(/[;:]/);
@@ -376,7 +374,7 @@ describe("the verdict's headline and detail", () => {
 
   it("a clean A drops the grade letter from the headline", () => {
     const v = verdictFor(makeReport());
-    // Guards: "A — " leaking into a headline that sits beside the A ring.
+    // Guards: "A: " leaking into a headline that sits beside the A ring.
     expect(v.headline).not.toMatch(/^A —/);
     expect(v.detail).not.toBeNull();
   });

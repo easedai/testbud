@@ -147,8 +147,8 @@
       }
     },
     "verdict": {
-      "sentence": "No loadable harness surface — nothing to grade yet.",
-      "headline": "No loadable harness surface — nothing to grade yet.",
+      "sentence": "No loadable harness surface, so nothing to grade yet.",
+      "headline": "No loadable harness surface, so nothing to grade yet.",
       "detail": null,
       "lead": null,
       "grade": null,

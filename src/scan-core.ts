@@ -1164,8 +1164,8 @@ export function hookScriptMissingMessage(script: string): string {
     "a fail-open ending (`|| exit 0`, `|| true`) makes a hook that cannot load " +
     "look like one with nothing to say";
   return isDependencyPath(script)
-    ? `hook runner "${script}" is referenced but not installed — every hook it starts fails to load, and ${silent}. Install dependencies (npm ci), or point the hook at a runner that exists.`
-    : `hook script "${script}" is referenced but missing — the hook never runs, and ${silent}.`;
+    ? `hook runner "${script}" is referenced but not installed: every hook it starts fails to load, and ${silent}. Install dependencies (npm ci), or point the hook at a runner that exists.`
+    : `hook script "${script}" is referenced but missing: the hook never runs, and ${silent}.`;
 }
 
 /**
@@ -1208,7 +1208,7 @@ export function staleHookMessage(hook: StaleHook): string {
   return (
     `${hook.event} hook \`${hook.command}\` wires ${hook.ref} but is not the ` +
     "line `testbud compile` writes for it — its command or its failure policy " +
-    "(`onFailure`): edited or stale — recompile (`testbud compile`)."
+    "(`onFailure`): edited or stale. Recompile (`testbud compile`)."
   );
 }
 
@@ -1327,8 +1327,8 @@ function agentIssue(
 ): string {
   const loadedAs = cls.agentName(path);
   return missing.includes("name") && loadedAs !== null
-    ? `agent ${path} has no \`name\` in its frontmatter, so it loads under its file name, as \`${loadedAs}\` — name and describe it, or move it out of the agents directory if it is documentation.`
-    : `agent ${path} is missing required frontmatter: ${missing.join(", ")} — it won't register.`;
+    ? `agent ${path} has no \`name\` in its frontmatter, so it loads under its file name, as \`${loadedAs}\`; name and describe it, or move it out of the agents directory if it is documentation.`
+    : `agent ${path} is missing required frontmatter: ${missing.join(", ")}, so it won't register.`;
 }
 
 export function frontmatterIssuesFor(
@@ -1415,7 +1415,7 @@ export function frontmatterValueIssuesFor(
           field: "model",
           value: fm.model,
           suggestion: near,
-          message: `agent ${path} has model "${fm.model}", not a known alias — it silently falls back. Did you mean "${near}"?`,
+          message: `agent ${path} has model "${fm.model}", not a known alias, so it silently falls back. Did you mean "${near}"?`,
         });
       }
     }
@@ -1427,7 +1427,7 @@ export function frontmatterValueIssuesFor(
           field: "color",
           value: fm.color,
           suggestion: near,
-          message: `agent ${path} has color "${fm.color}", not a valid color — it's ignored. Did you mean "${near}"?`,
+          message: `agent ${path} has color "${fm.color}", not a valid color, so it's ignored. Did you mean "${near}"?`,
         });
       }
     }
@@ -1489,11 +1489,11 @@ function parseIssueOf(
       return null;
     case "loaded-lenient": {
       const { strictError } = verdict;
-      const message = `${path}: strict YAML parsers reject this frontmatter (${strictError}); ${harness} reads it, other tools may not — quoting the value makes it valid YAML.`;
+      const message = `${path}: strict YAML parsers reject this frontmatter (${strictError}); ${harness} reads it, other tools may not; quoting the value makes it valid YAML.`;
       return { kind: "loaded-lenient", path, strictError, message };
     }
     case "dropped": {
-      const message = `${path}: frontmatter is not valid YAML — fields may not parse as intended (a colon, quote, or bracket likely needs escaping/quoting).`;
+      const message = `${path}: frontmatter is not valid YAML; fields may not parse as intended (a colon, quote, or bracket likely needs escaping/quoting).`;
       return { kind: "dropped", path, message };
     }
     default:
@@ -1526,7 +1526,7 @@ export function skillMetaIssuesFor(
       path,
       kind: "skill",
       missing,
-      message: `skill ${path} has no explicit frontmatter ${missing.join(" / ")} — recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
+      message: `skill ${path} has no explicit frontmatter ${missing.join(" / ")}; recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
     });
   }
   return out.sort((a, b) => a.path.localeCompare(b.path));

@@ -103,13 +103,13 @@ export function formatExecuteSkip(reason: ExecuteSkipReason): string | null {
       return null;
     case "headless":
       return (
-        "\nℹ Executing checks (safety battery · live MCP · skill firing) skipped — " +
+        "\nℹ Executing checks (safety battery · live MCP · skill firing) skipped: " +
         "`audit` runs them only interactively (a terminal). For automation, test the " +
         `harness with the \`testbud\` testing API: ${HARNESS_TESTING_DOCS_URL}`
       );
     case "remembered-no":
       return (
-        "\nℹ Executing checks not run (you disabled them — edit .testbudrc.json " +
+        "\nℹ Executing checks not run (you disabled them: edit .testbudrc.json " +
         "`audit.measure` to re-enable)."
       );
   }

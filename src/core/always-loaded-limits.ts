@@ -208,7 +208,7 @@ export function describeSource(source: LimitSource): string {
 /** One over-limit part, as a line. */
 export function describeOver(p: PartLimit, unit: string): string {
   return (
-    `${PART_LABEL[p.part]} ${n(p.size)} ${unit}, limit ${n(p.limit)} (${describeSource(p.source)}) — ` +
+    `${PART_LABEL[p.part]} ${n(p.size)} ${unit}, limit ${n(p.limit)} (${describeSource(p.source)}), ` +
     `${n(p.size - p.limit)} over; ${CONSEQUENCE[p.onExceed]}`
   );
 }
@@ -273,7 +273,7 @@ export function formatCeiling(
     .join(", ");
   return (
     `${where}always-loaded instructions are ${n(verdict.total)} ${verdict.unit}, ` +
-    `max ${n(verdict.max)} — ${n(verdict.total - verdict.max)} over. ` +
+    `max ${n(verdict.max)}, ${n(verdict.total - verdict.max)} over. ` +
     `Largest: ${biggest}.\n${remedy}\n` +
     `Moving text to another always-loaded file does not help, ` +
     `and recording a baseline does not lift the ceiling.`

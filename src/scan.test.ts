@@ -268,7 +268,7 @@ for (const adapter of ADAPTERS) {
           r,
         ),
       );
-      assert.match(text, /Experimental — doesn't change your grade:/);
+      assert.match(text, /Experimental: doesn't change your grade:/);
       assert.match(
         text,
         /✗ \S+SKILL\.md:7: rca: bundled resource "scripts\/gone\.py" is/,
@@ -2371,7 +2371,7 @@ test("advisory vocabulary notes REACH the report (computed-then-dropped guard)",
   const text = formatScanReport(shown(r));
   assert.match(text, /Vocabulary notes \(don't change your grade\)/);
   assert.match(text, /OnFileSave/);
-  assert.match(text, /testbud is out of date — not your config/);
+  assert.match(text, /testbud is out of date, not your config/);
 
   // …while contributing NOTHING to the graded findings.
   assert.deepEqual(r.hookEventIssues, []);

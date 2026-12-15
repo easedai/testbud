@@ -1619,7 +1619,7 @@ function section(
 /** One skill's report line: ✓/⚠ + name + notes (no-trigger, user-invoked). */
 function skillLine(s: ScanSkill): string {
   if (!s.hasDescription) {
-    return `  ⚠ ${s.name} (no usable description — no frontmatter description and no body text — can't trigger)`;
+    return `  ⚠ ${s.name} (no usable description: under 20 characters, so it can't trigger)`;
   }
   const notes: string[] = [];
   if (s.userInvoked) notes.push("user-invoked");
@@ -1663,7 +1663,7 @@ function trifectaLines(r: ScanReport, paint: Paint): string[] {
 function agentLines(a: ScanAgent): string[] {
   const tools =
     a.tools === null
-      ? "tools: (inherits all — no contract)"
+      ? "tools: (inherits all, no contract)"
       : `tools: ${a.tools.join(", ") || "(none)"}`;
   const broken = a.toolIssues.length + a.disallowedToolIssues.length;
   let mark = "✓";
@@ -1678,7 +1678,7 @@ function agentLines(a: ScanAgent): string[] {
     unrestricted: "unrestricted",
   };
   const purityTag = PURITY_TAGS[a.purity] ?? "unrestricted";
-  const lines = [`  ${mark} ${a.name} — ${tools} [${purityTag}]`];
+  const lines = [`  ${mark} ${a.name}: ${tools} [${purityTag}]`];
   for (const issue of a.toolIssues) lines.push(`      ✗ ${issue.message}`);
   for (const issue of a.mcpToolIssues) lines.push(`      ⚠ ${issue.message}`);
   for (const issue of a.disallowedToolIssues)
@@ -1721,7 +1721,7 @@ function instructionWeightLines(w: InstructionWeight): string[] {
   // line says what the file IS and what it points at, above the number.
   const redirectLines = w.redirects.map(
     (r) =>
-      `  ↪ ${r.path} is a REDIRECT — its entire content is import(s): ${r.to.join(", ")}`,
+      `  ↪ ${r.path} is a REDIRECT: its entire content is import(s): ${r.to.join(", ")}`,
   );
   // 🔴 AN IMPORTED FILE IS NAMED WHETHER OR NOT WE ARE OVER BUDGET. The
   // breakdown below only prints when over, and an import is exactly the entry a
@@ -1746,7 +1746,7 @@ function instructionWeightLines(w: InstructionWeight): string[] {
   const deltaLine = (): string => {
     const here = `${g(w.effectiveTotal)} in this working copy, not scored`;
     if (local > 0) {
-      return `  + ${g(local)} ${w.unit} from per-machine file(s) — ${here}`;
+      return `  + ${g(local)} ${w.unit} from per-machine file(s): ${here}`;
     }
     // NAMED, not just signed. A reader meeting "−93" has to be told which
     // committed file stopped being loaded and what silenced it, or the number
@@ -1761,7 +1761,7 @@ function instructionWeightLines(w: InstructionWeight): string[] {
       )
       .join(", ");
     return (
-      `  − ${g(-local)} ${w.unit}: a per-machine file REMOVES committed instruction(s) — ${here}` +
+      `  − ${g(-local)} ${w.unit}: a per-machine file REMOVES committed instruction(s): ${here}` +
       (by === "" ? "" : `\n      not loaded here: ${by}`)
     );
   };
@@ -1800,7 +1800,7 @@ function instructionWeightLines(w: InstructionWeight): string[] {
   if (over === null) return [head, ...redirectLines, ...importedLines, ...tail];
   const consequence =
     w.onExceed === "truncates"
-      ? "past the budget is SILENTLY TRUNCATED — those rules never reach the model"
+      ? "past the budget is SILENTLY TRUNCATED, so those rules never reach the model"
       : "the harness warns; the rules still reach the model, you pay for them every request";
   return [
     over,
@@ -1822,7 +1822,7 @@ function weightOverLine(w: InstructionWeight): string | null {
   if (w.overBy === null) return null;
   const g = groupThousands;
   const factor = (w.committedTotal / w.limit).toFixed(1);
-  return `Always-loaded instructions: ${g(w.committedTotal)} ${w.unit} (budget ${g(w.limit)}) — ${factor}x OVER by ${g(w.overBy)} ${w.unit}`;
+  return `Always-loaded instructions: ${g(w.committedTotal)} ${w.unit} (budget ${g(w.limit)}), ${factor}x OVER by ${g(w.overBy)} ${w.unit}`;
 }
 
 /** The scan field, present only when some spec still uses `keyFiles`. */
@@ -1869,11 +1869,11 @@ function loadedPartValue(
     case "none":
       return what === "output style" ? "none selected" : "no skill listed";
     case "not-supported":
-      return `n/a — this harness has no ${what}s`;
+      return `n/a: this harness has no ${what}s`;
     case "not-modelled":
-      return `not measured — the ${what} is not modelled for this harness`;
+      return `not measured: the ${what} is not modelled for this harness`;
     case "unresolved":
-      return `"${part.name}" is selected and no repository style declares that name (a built-in style, or a name that loads the default) — not counted`;
+      return `"${part.name}" is selected and no repository style declares that name (a built-in style, or a name that loads the default); not counted`;
   }
 }
 
@@ -2017,7 +2017,7 @@ const HOOK_FILE_LABEL: Readonly<
   missing: { mark: "✗", note: " (referenced but MISSING)" },
   "not-observable": {
     mark: "?",
-    note: " (not visible to this scan — a file map holds no node_modules)",
+    note: " (not visible to this scan: a file map holds no node_modules)",
   },
 };
 
@@ -2151,7 +2151,7 @@ function ungradedAlert(g: UngradedGroup): readonly string[] {
 
 /** The verdict when nothing was read: zero is not "nothing is wrong" (#240). */
 const NOTHING_READ =
-  "⚠ nothing to check — 0 skills, 0 agents, 0 commands were read";
+  "⚠ nothing to check: 0 skills, 0 agents, 0 commands were read";
 
 /** How the report names each instruction-file state. */
 const INSTRUCTIONS_TAG: Readonly<Record<InstructionSpecState, string>> = {
@@ -2176,13 +2176,13 @@ function malformedFrontmatterNotes(
   return [
     ...(dropped > 0
       ? [
-          `ℹ ${String(dropped)} file(s) have frontmatter that isn't valid YAML — fields may not parse as intended (verify before enforcing \`frontmatter-valid\`)`,
+          `ℹ ${String(dropped)} file(s) have frontmatter that isn't valid YAML; fields may not parse as intended (verify before enforcing \`frontmatter-valid\`)`,
           "",
         ]
       : []),
     ...(lenient > 0
       ? [
-          `ℹ ${String(lenient)} file(s) have frontmatter that isn't valid YAML, though the harness reads it — strict YAML tools may not`,
+          `ℹ ${String(lenient)} file(s) have frontmatter that isn't valid YAML, though the harness reads it; strict YAML tools may not`,
           "",
         ]
       : []),
@@ -2286,7 +2286,7 @@ function gradedReportLines(
       "Invisible skills (missing frontmatter fence)",
       r.skillFenceIssues.map(
         (s) =>
-          `  ✗ ${s.name} (${s.path}): opens with \`${s.finding.key}:\` but no \`---\` fence — loads as body, never fires`,
+          `  ✗ ${s.name} (${s.path}): opens with \`${s.finding.key}:\` but no \`---\` fence; loads as body, never fires`,
       ),
     ),
   );
@@ -2374,7 +2374,7 @@ function gradedReportLines(
   // via fallbacks) — reported as a soft note, never counted in the verdict.
   if (r.skillMetaIssues.length > 0) {
     out.push(
-      `ℹ ${String(r.skillMetaIssues.length)} skill(s) lack an explicit frontmatter name/description (recommended for a reliable trigger surface) — they still load via fallback`,
+      `ℹ ${String(r.skillMetaIssues.length)} skill(s) lack an explicit frontmatter name/description (recommended for a reliable trigger surface); they still load via fallback`,
       "",
     );
   }
@@ -2389,7 +2389,7 @@ function gradedReportLines(
   const broken = brokenCount(r);
   out.push(
     broken > 0
-      ? `⚠ ${String(broken)} structural issue(s) — see ✗/⚠ above`
+      ? `⚠ ${String(broken)} structural issue(s): see ✗/⚠ above`
       : // 🔴 "NOTHING WAS FOUND" IS NOT "NOTHING IS WRONG" (#240). With zero
         // surfaces read, `broken` is zero for want of anything to count, and this
         // line was the sentence the reporter quoted under an A (100): a repo whose

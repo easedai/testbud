@@ -40,7 +40,7 @@ import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
  */
 export class DraftRunFailed extends Error {
   constructor(reason: string) {
-    super(`could not run the drafting model — ${reason}`);
+    super(`could not run the drafting model: ${reason}`);
     this.name = "DraftRunFailed";
   }
 }
@@ -343,7 +343,7 @@ export function formatAdoptability(
   r: AdoptabilityResult,
   instructionFile: string,
 ): string {
-  const lines = ["Adoptability — what testbud would lock in"];
+  const lines = ["Adoptability: what testbud would lock in"];
   if (r.total === 0) {
     lines.push(
       `  no machine-verifiable references found in ${instructionFile}.`,
@@ -354,7 +354,7 @@ export function formatAdoptability(
     `  testbud drafted a spec from ${instructionFile}: ${String(r.total)} verifiable reference(s) found`,
   );
   if (r.broken === 0) {
-    lines.push("  ✓ all resolve right now — adopt a spec to keep it that way.");
+    lines.push("  ✓ all resolve right now; adopt a spec to keep it that way.");
     return lines.join("\n");
   }
   lines.push(`  ${String(r.broken)} broken right now:`);
