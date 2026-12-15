@@ -143,22 +143,27 @@ function Column({
   pane: Pane;
 }) {
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 min-[1000px]:row-span-5 min-[1000px]:grid min-[1000px]:grid-rows-subgrid">
       <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
         {title}
       </h3>
       <p className="mb-5 mt-1.5 text-muted-foreground">{line}</p>
-      <ul className="mb-6 space-y-1.5 text-[15px]">
-        {checks.map((c) => (
-          <li key={c} className="flex gap-2.5">
-            <span className="text-muted-foreground" aria-hidden>
-              ·
-            </span>
-            {c}
-          </li>
-        ))}
-      </ul>
-      <p className="mb-3 text-sm text-muted-foreground">{example}</p>
+      <div className="mb-6">
+        <p className="mb-2 text-[15px] text-muted-foreground">
+          Among other things, it checks:
+        </p>
+        <ul className="space-y-1.5 text-[15px]">
+          {checks.map((c) => (
+            <li key={c} className="flex gap-2.5">
+              <span className="text-muted-foreground" aria-hidden>
+                ·
+              </span>
+              {c}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="mb-3 self-end text-sm text-muted-foreground">{example}</p>
       <PaneView pane={pane} />
     </div>
   );
@@ -171,19 +176,19 @@ export function TestsEvals() {
       className="band band-tests mx-auto w-full max-w-[1180px] px-6"
     >
       <h2 className="section-title mb-10">Test your setup like code.</h2>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-x-16 min-[1000px]:gap-y-0">
         <Column
           title="Tests"
           line="Deterministic: the same answer every run, with no model and no API key, so it is free to run in CI."
           checks={TEST_CHECKS}
-          example="Example: a force-push guard that stopped blocking."
+          example="In code: a force-push guard that stopped blocking."
           pane={TEST}
         />
         <Column
           title="Evals"
           line="A real model runs your task with and without your setup, and you see what changed."
           checks={EVAL_CHECKS}
-          example="Example: does the superpowers TDD skill fire?"
+          example="In code: does the superpowers TDD skill fire?"
           pane={EVAL}
         />
       </div>
