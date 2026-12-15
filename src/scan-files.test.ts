@@ -336,6 +336,7 @@ describe("scanFiles — non-plugin and empty inputs", () => {
     expect(report.instructions).toEqual({
       file: "CLAUDE.md",
       state: "hand-written",
+      references: "unmarked",
     });
     expect(report.skills).toEqual([]);
     expect(report.agents).toEqual([]);
@@ -353,6 +354,7 @@ describe("scanFiles — non-plugin and empty inputs", () => {
     expect(scanFiles(map).instructions).toEqual({
       file: "CLAUDE.md",
       state: "spec-managed",
+      references: "unmarked",
     });
   });
 
@@ -361,6 +363,7 @@ describe("scanFiles — non-plugin and empty inputs", () => {
     expect(scanFiles(map).instructions).toEqual({
       file: "CLAUDE.md",
       state: "redirect",
+      references: "unmarked",
     });
   });
 
