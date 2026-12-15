@@ -12,7 +12,15 @@
  *   - a file inside a package → `pkg:<name>@<version>/<path inside it>`, the
  *     same under npm, pnpm's `.pnpm` store or a workspace hoisted above the
  *     project; its bytes are still hashed, so a patched package is caught;
- *   - any other file → its path from the project root (`../x` outside it).
+ *   - any other file → its path from the project root (`../x` outside it):
+ *     the git top level when the eval sits in a work tree, else the nearest
+ *     directory holding a `package.json` or a `.git`.
+ *
+ * Besides the bytes of each file, the lock records each RESOLUTION: importer +
+ * specifier → the key it resolved to. `--check` resolves every one again from
+ * where its importer is now, so a hoisting change, an `imports`/`exports`/
+ * `main` edit, a tsconfig path or a nearer `node_modules` is a change even
+ * when no tracked file's bytes moved.
  *
  * What is deliberately NOT tracked: the Node version (it would stale every lock
  * between two machines), testbud's own code (its version is not an eval input;
@@ -24,27 +32,55 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { isAbsolute, relative, sep } from "node:path";
 import * as Schema from "effect/Schema";
 import * as R from "remeda";
-import type TS from "typescript";
-import { ts } from "./typescript-lazy.js";
+
+/** How a module was asked for: `require` resolves under other conditions than `import`. */
+export type ImportKind = "import" | "require";
+
+/** One resolution the eval's code made: importer + specifier → what it resolved to. */
+export interface TrackedImport {
+  /** The importer's lock key. */
+  readonly from: string;
+  /** The specifier as the importer wrote it. */
+  readonly specifier: string;
+  readonly kind: ImportKind;
+  /** The lock key it resolved to. */
+  readonly to: string;
+}
 
 /** The tracked part of a lock: each map is key → short sha256 of the bytes or value. */
 export interface TrackedInputs {
   /** The eval's code closure: its file, what it imports, the packages it reaches. */
   readonly code: Readonly<Record<string, string>>;
+  /** Every resolution inside the closure, re-made at `--check`. */
+  readonly imports: readonly TrackedImport[];
   /** Project files the eval's own code read while it ran. */
   readonly reads: Readonly<Record<string, string>>;
+  /** Project files the eval's own code tried to read and found absent: one appearing is a change. */
+  readonly absent: readonly string[];
   /** Each env variable the spec declares (`lock.env`) → the hash of its value. */
   readonly env: Readonly<Record<string, string>>;
-  /** Env variables the eval's code read without declaring them: warned, not locked. */
+  /** Env variables the eval's code read by name without declaring them: warned, not locked. */
   readonly envUnlocked: readonly string[];
+  /** Whether the eval's code enumerated `process.env` (a spread, a child's env): warned, never listed. */
+  readonly envEnumerated: boolean;
 }
 
 /** The schema a lock's `tracked` field is parsed with on read. */
 export const TrackedInputsSchema = Schema.Struct({
   code: Schema.Record(Schema.String, Schema.String),
+  imports: Schema.Array(
+    Schema.Struct({
+      from: Schema.String,
+      specifier: Schema.String,
+      kind: Schema.Literals(["import", "require"]),
+      to: Schema.String,
+    }),
+  ),
   reads: Schema.Record(Schema.String, Schema.String),
+  absent: Schema.Array(Schema.String),
   env: Schema.Record(Schema.String, Schema.String),
   envUnlocked: Schema.Array(Schema.String),
+  envEnumerated: Schema.Boolean,
 });
 
 /** The schema of `lock.env` on a spec: the env variable names its result depends on. */
@@ -144,63 +180,6 @@ export function byText(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-/** Hook keys of a `defineEval` argument: they re-run on a replay, so they are not inputs. */
-const HOOK_KEYS = new Set(["assert", "skipIf"]);
-
-/**
- * The eval file's text with the `assert` and `skipIf` properties of its
- * `defineEval({ … })` argument cut out. Those re-run against the replayed
- * report, so editing a threshold must not stale the lock; any other edit, a
- * comment included, does. Read with TypeScript's parser, never a pattern.
- */
-export function withoutHooks(fileName: string, text: string): string {
-  const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
-  const spans = [...hookSpans(sf, sf)].sort((a, b) => b.start - a.start);
-  return spans.reduce(
-    (out, s) => out.slice(0, s.start) + out.slice(s.end),
-    text,
-  );
-}
-
-interface Span {
-  readonly start: number;
-  readonly end: number;
-}
-
-function hookSpans(
-  node: Readonly<TS.Node>,
-  sf: Readonly<TS.SourceFile>,
-): readonly Span[] {
-  const own = isDefineEvalCall(node) ? argumentHooks(node, sf) : [];
-  return [...own, ...node.getChildren(sf).flatMap((c) => hookSpans(c, sf))];
-}
-
-function isDefineEvalCall(node: Readonly<TS.Node>): node is TS.CallExpression {
-  if (!ts.isCallExpression(node)) return false;
-  const callee = node.expression;
-  const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
-  return ts.isIdentifier(name) && name.text === "defineEval";
-}
-
-function argumentHooks(
-  call: Readonly<TS.CallExpression>,
-  sf: Readonly<TS.SourceFile>,
-): readonly Span[] {
-  const arg = call.arguments.at(0);
-  if (arg === undefined || !ts.isObjectLiteralExpression(arg)) return [];
-  return arg.properties
-    .filter((p) => HOOK_KEYS.has(propertyName(p)))
-    .map((p) => ({ start: p.getStart(sf), end: p.getEnd() }));
-}
-
-function propertyName(p: Readonly<TS.ObjectLiteralElementLike>): string {
-  const name = p.name;
-  return name !== undefined &&
-    (ts.isIdentifier(name) || ts.isStringLiteral(name))
-    ? name.text
-    : "";
-}
-
 /** What decides whether a recorded read is the eval's own input. */
 export interface ReadFilter {
   readonly root: string;
@@ -211,10 +190,12 @@ export interface ReadFilter {
 }
 
 /**
- * The recorded reads that are the eval's inputs: inside the project, outside
+ * The recorded reads that are the eval's inputs, wherever they are: outside
  * any `node_modules` (a package's files are in the code closure by identity
  * and bytes), not a module source, not testbud's own `.testbud/`, and read
- * with the eval's own code on the stack (testbud's reads are not).
+ * with the eval's own code on the stack (testbud's reads are not). The caller
+ * splits them into the ones inside the root, which it tracks, and the rest,
+ * which it names.
  */
 export function ownReads(
   reads: ReadonlyMap<string, ReadonlySet<string>>,
@@ -231,11 +212,27 @@ function isOwnRead(
   stack: ReadonlySet<string>,
   f: ReadFilter,
 ): boolean {
-  const rel = relative(f.root, path);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return false;
-  const parts = rel.split(sep);
-  if (parts.includes("node_modules") || parts[0] === ".testbud") return false;
+  const ours =
+    isInside(path, f.root) &&
+    relative(f.root, path).split(sep)[0] === ".testbud";
+  const skipped =
+    ours || path === f.root || path.split(sep).includes("node_modules");
+  if (skipped) return false;
   return !f.moduleFiles.has(path) && [...stack].some((u) => f.ownCode.has(u));
+}
+
+/** Whether `path` is `root` or below it. */
+export function isInside(path: string, root: string): boolean {
+  const rel = relative(root, path);
+  return rel.split(sep)[0] !== ".." && !isAbsolute(rel);
+}
+
+/** Whether the eval's own project code enumerated `process.env` (stacks of each enumeration). */
+export function enumeratesEnv(
+  stacks: ReadonlySet<string>,
+  projectCode: ReadonlySet<string>,
+): boolean {
+  return [...stacks].some((u) => projectCode.has(u));
 }
 
 /**
@@ -264,6 +261,8 @@ export type Current =
 
 /** What a `--check` sees now for the keys a lock recorded. */
 export interface CurrentInputs {
+  /** One line per recorded resolution that resolves elsewhere now (see `resolvedNow`). */
+  readonly resolutions: readonly string[];
   readonly code: (key: string) => Current;
   readonly read: (key: string) => Current;
   readonly env: (name: string) => string;
@@ -280,8 +279,12 @@ export function driftOf(
   now: CurrentInputs,
 ): readonly string[] {
   return [
+    ...now.resolutions,
     ...moved("code", recorded.code, now.code),
     ...moved("read", recorded.reads, now.read),
+    ...recorded.absent.flatMap((key) =>
+      now.read(key).kind === "hash" ? [`read ${key}: now exists`] : [],
+    ),
     ...envDrift(recorded.env, now),
   ];
 }
@@ -316,16 +319,26 @@ export function envText(value: string | undefined): string {
   return value === undefined ? "\u0000unset" : `=${value}`;
 }
 
+/** One resolution the resolver answered: `parentURL` is `""` for an entry point. */
+export type RecordedEdge = readonly [
+  parentURL: string,
+  specifier: string,
+  url: string,
+  kind: ImportKind,
+];
+
 /** What one eval child recorded (`src/eval-code-recorder.mts` fills it). */
 export interface RecordedRun {
   /** Whether the resolve hook could be registered (`module.registerHooks` exists). */
   readonly hooks: boolean;
-  /** Every resolved edge, `[parentURL, url]`; `parentURL` is `""` for an entry point. */
-  readonly edges: [string, string][];
+  /** Every resolution, in the order the resolver answered them. */
+  readonly edges: RecordedEdge[];
   /** Absolute path read → the `file:` URLs on the stack when it was read. */
   readonly reads: Map<string, Set<string>>;
-  /** Env variable name read → the `file:` URLs on the stack when it was read. */
+  /** Env variable name read by name → the `file:` URLs on the stack when it was read. */
   readonly env: Map<string, Set<string>>;
+  /** The `file:` URLs on the stack of every enumeration of `process.env`. */
+  readonly envEnumerated: Set<string>;
 }
 
 /**

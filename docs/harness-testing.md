@@ -730,31 +730,67 @@ the first eval file turns it red until its lock is committed.
 `testbud eval --update` also records what the eval's own code depends on, so
 `--check` goes stale when any of it changes, not only the skill and prompts:
 
-| Tracked input                         | What counts                                                                                                              | Stale on `--check` when                     |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| **The eval file**                     | its bytes, except the `assert` and `skipIf` of `defineEval({ … })`                                                       | any other edit, a comment included          |
-| **Code it imports**                   | every module the eval file reaches, your own files and packages; a package is keyed by name and version, not by its path | a file's bytes change, or a version changes |
-| **Project files its code reads**      | files inside the project that the eval's code read while it ran (a fixture, a `data.json`)                               | a file's bytes change, or it is gone        |
-| **Environment variables you declare** | the names in `lock: { env: ["THRESHOLD"] }` on the eval spec, by a hash of their value                                   | a value changes, set or unset included      |
+| Tracked input                         | What counts                                                                                   | Stale on `--check` when                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| **The eval file**                     | its bytes, except the `assert` and `skipIf` of `defineEval({ … })`                            | any other edit, a comment included                         |
+| **Code it imports**                   | every module the eval file reaches, your own files and packages, and how each import resolved | a file's bytes change, or an import now resolves elsewhere |
+| **Files its code reads**              | files in the repository that the eval's code read while it ran (a fixture, a `data.json`)     | a file's bytes change, or it is gone                       |
+| **Files its code looked for**         | a file the eval's code tried to read that did not exist (an optional `override.json`)         | the file appears                                           |
+| **Environment variables you declare** | the names in `lock: { env: ["THRESHOLD"] }` on the eval spec, by a hash of their value        | a value changes, set or unset included                     |
 
-Keys are paths from the project root, so a checkout at another path, a pnpm
-layout or another Node version replays the same lock.
+**How an import is checked.** The lock records each import as the importing
+file, the specifier and the file it resolved to. A package is named by name and
+version, never by its path. `--check` resolves each import again, from where
+the importing file is now, the way Node does. So these all go stale: a package
+hoisted or nested differently, a new nearer `node_modules`, and an edit to an
+`imports`, `exports` or `main` field, or to a tsconfig path an import used
+(a TypeScript eval run through `tsx`).
 
-Three things it does not lock, and says so:
+**Where keys start.** Keys are paths from the top of the git repository, so a
+file in a sibling folder of a monorepo is tracked, and a checkout at another
+path, a pnpm layout or another Node version replays the same lock. Outside git,
+keys start at the nearest folder with a `package.json`. Record and check the
+lock the same way: a lock recorded inside git and checked outside it goes stale.
+
+What it does not lock, and says so:
 
 - ⚠️ **An environment variable your code reads but does not declare.** A change
   to it still replays. Every `--update` and `--check` prints its name.
   Declare it in `lock.env` to lock it. Never declare a secret: a hash of a short
   value can be guessed.
+- ⚠️ **The whole environment, passed on.** A spread of `process.env`, or a child
+  process started with it, does not count as reading each variable, so the
+  machine's variable names never reach the lock. `--update` notes it once.
 - ⚠️ **A file git ignores** (a `.env`, say) is read but not tracked, so its
   contents never reach a committed lock. `--update` names it.
-- ⚠️ **Reads from a child process, a worker or native code** are not seen.
+- ⚠️ **A file outside the repository** is read but not tracked: it has no key
+  that holds on another machine. `--update` names it.
+
+What it cannot see at all:
+
+- **Reads from a child process, a worker or native code.**
+- **A directory listing**: `readdir`, `stat` and a glob are not reads, so a new
+  file a glob would pick up does not make the lock stale.
+- **Code deep in a call chain.** A read counts as the eval's when the eval's
+  code is within the 40 innermost stack frames.
+- **A `require` that only a custom loader hook resolves.** `--check` resolves
+  a `require` with Node's own resolver, so such an import reads as stale.
+
+Two ways a lock goes stale without a real change, both toward re-running, never
+toward a wrong replay:
+
+- An `assert` defined outside the `defineEval({ … })` call (passed in as
+  `assert,` or by a spread) is not cut out of the eval file, so an edit to it
+  reads as a change.
+- `--check` must run under `testbud eval`, which starts each eval with Node's
+  `--experimental-import-meta-resolve`. Under another runner `--check` reports
+  the lock as stale and names `testbud eval --check` as the fix.
 
 `--update` needs Node 22.15 or newer, which can report every module an eval
-imports; on an older Node it refuses before the first model call, naming the
-version. A lock recorded before tracking existed still replays, with a note on
-every `--check` saying an edit to the eval's code would not be caught until the
-next `--update`.
+imports. On Node 22.12 to 22.14 it refuses before the first model call, naming
+the version. A lock recorded before tracking existed still replays, with a note
+on every `--check` saying an edit to the eval's code would not be caught until
+the next `--update`.
 
 ### Three files, three different jobs
 

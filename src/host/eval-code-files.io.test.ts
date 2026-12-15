@@ -1,11 +1,12 @@
 /**
- * Finding the files a lock names on this machine: a project key resolves from
- * the root, a package key is found above the project with its recorded
- * version, a package reached only through another one is found, and a version
- * that no longer matches is not found.
+ * Where the files a lock names are on this machine: the root its keys start
+ * from (the git top level, else the nearest package), the key of a resolved
+ * URL (a project path, or a package by name and version), and a resolver
+ * that refuses to exist where Node would silently ignore the importer.
  */
 import { it } from "vitest";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -15,8 +16,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { codeFiles, projectRoot, versionOf } from "./eval-code-files.io.js";
+import { keyOfUrl, projectRoot, versionOf } from "./eval-code-files.io.js";
+
+const temp = (): string =>
+  realpathSync(mkdtempSync(join(tmpdir(), "testbud-codefiles-")));
 
 function pkg(dir: string, version: string): void {
   mkdirSync(dir, { recursive: true });
@@ -24,48 +29,84 @@ function pkg(dir: string, version: string): void {
   writeFileSync(join(dir, "i.js"), "1\n");
 }
 
-it("finds project files and packages hoisted above the project, by version", () => {
-  const ws = realpathSync(mkdtempSync(join(tmpdir(), "testbud-codefiles-")));
+it("the root is the git top level, so a sibling package's file has a key", () => {
+  const ws = temp();
   try {
     const app = join(ws, "packages", "app");
     mkdirSync(app, { recursive: true });
     writeFileSync(join(app, "package.json"), "{}");
+    assert.equal(projectRoot(join(app)), app, "outside git: nearest package");
+    spawnSync("git", ["init", "-q"], { cwd: ws });
+    // Guards: a read in `shared/` beside the eval's package is inside the root.
+    assert.equal(projectRoot(app), ws);
+  } finally {
+    rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+it("a resolved URL keys as a project path or a package by name and version", () => {
+  const ws = temp();
+  try {
     pkg(join(ws, "node_modules", "dep"), "1.2.3");
-    // `inner` is reachable only from `dep`'s own node_modules.
     pkg(join(ws, "node_modules", "dep", "node_modules", "inner"), "0.1.0");
-    assert.equal(projectRoot(join(app, "src")), app);
-    const files = codeFiles(
-      [
-        "x.eval.mjs",
-        "pkg:dep@1.2.3/i.js",
-        "pkg:inner@0.1.0/i.js",
-        "pkg:dep@9.9.9/i.js",
-      ],
-      app,
-    );
-    assert.equal(files.get("x.eval.mjs"), join(app, "x.eval.mjs"));
+    const key = (path: string): string =>
+      keyOfUrl(pathToFileURL(join(ws, path)).href, ws);
+    assert.equal(key("lib/a.mjs"), "lib/a.mjs");
+    assert.equal(key("node_modules/dep/i.js"), "pkg:dep@1.2.3/i.js");
     assert.equal(
-      files.get("pkg:dep@1.2.3/i.js"),
-      join(ws, "node_modules", "dep", "i.js"),
+      key("node_modules/dep/node_modules/inner/i.js"),
+      "pkg:inner@0.1.0/i.js",
     );
-    assert.equal(
-      files.get("pkg:inner@0.1.0/i.js"),
-      join(ws, "node_modules", "dep", "node_modules", "inner", "i.js"),
-    );
-    // Guards: a version that is not installed is a different package, never the one on disk.
-    assert.equal(files.get("pkg:dep@9.9.9/i.js"), undefined);
+    assert.equal(keyOfUrl("node:fs", ws), "node:fs");
   } finally {
     rmSync(ws, { recursive: true, force: true });
   }
 });
 
 it("a package.json without a version, or none at all, reads as unknown", () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "testbud-codefiles-")));
+  const dir = temp();
   try {
     writeFileSync(join(dir, "package.json"), "{}");
     assert.equal(versionOf(dir), "unknown");
     assert.equal(versionOf(join(dir, "absent")), "unknown");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** Run `nodeResolver` from the built module in a fresh Node, with or without the flag. */
+function resolveInChild(ws: string, flags: readonly string[]): string {
+  const mod = pathToFileURL(
+    join(process.cwd(), "dist", "host", "eval-code-files.io.js"),
+  ).href;
+  const from = pathToFileURL(join(ws, "x.mjs")).href;
+  const script = `const { nodeResolver } = await import(${JSON.stringify(mod)});
+const r = nodeResolver(${JSON.stringify(ws)});
+const at = (s, k) => { const u = r.resolve(s, ${JSON.stringify(from)}, k); return u && r.keyOf(u); };
+console.log(r === undefined ? "none" : [at("dep", "import"), at("dep", "require"), at("absent", "import") ?? "none"].join(" "));`;
+  const run = spawnSync(
+    process.execPath,
+    [...flags, "--input-type=module", "-e", script],
+    { encoding: "utf8" },
+  );
+  return run.stdout.trim();
+}
+
+it("a resolver exists only where Node resolves from the importer", () => {
+  const ws = temp();
+  try {
+    pkg(join(ws, "node_modules", "dep"), "1.0.0");
+    writeFileSync(
+      join(ws, "node_modules", "dep", "package.json"),
+      JSON.stringify({ version: "1.0.0", main: "i.js" }),
+    );
+    // Guards: without the flag Node resolves from the caller, a wrong answer, so there is no resolver.
+    assert.equal(resolveInChild(ws, []), "none");
+    assert.equal(
+      resolveInChild(ws, ["--experimental-import-meta-resolve"]),
+      "pkg:dep@1.0.0/i.js pkg:dep@1.0.0/i.js none",
+    );
+  } finally {
+    rmSync(ws, { recursive: true, force: true });
   }
 });

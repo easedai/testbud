@@ -10314,6 +10314,7 @@ async function handleRunScripts(
       ? {
           entry: resolve(import.meta.dirname, "eval-program.js"),
           preload: [resolve(import.meta.dirname, "eval-code-recorder.mjs")],
+          nodeFlags: ["--experimental-import-meta-resolve"],
         }
       : {}),
     ...(json

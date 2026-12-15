@@ -1,7 +1,7 @@
 /**
  * The pure part of the eval lock's tracked inputs: path-independent keys, the
- * walk over recorded resolve edges, the cut of `assert`/`skipIf`, which reads
- * and env names count as the eval's own, and what `--check` calls drift.
+ * walk over recorded resolve edges, which reads and env names count as the
+ * eval's own, and what `--check` calls drift.
  */
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
@@ -10,14 +10,15 @@ import { join, sep } from "node:path";
 import {
   closureOf,
   driftOf,
+  enumeratesEnv,
   envText,
+  isInside,
   ownReads,
   packageAt,
   packageKey,
   parsePackageKey,
   projectKey,
   unlockedEnv,
-  withoutHooks,
   type CurrentInputs,
   type TrackedInputs,
 } from "./eval-tracked.js";
@@ -110,43 +111,6 @@ describe("closureOf", () => {
   });
 });
 
-describe("withoutHooks", () => {
-  const file = (assertBody: string, fired = "true"): string =>
-    `import { defineEval } from "testbud";\n` +
-    `export default defineEval({\n` +
-    `  measureTriggerRate: { fired: () => ${fired} },\n` +
-    `  assert: (r) => { ${assertBody} },\n` +
-    `  "skipIf": () => false,\n` +
-    `});\n`;
-
-  it("an assert or skipIf edit leaves the hashed text alone", () => {
-    // Guards: a threshold edit replays (assert re-runs on the replayed report).
-    assert.equal(
-      withoutHooks("x.eval.mjs", file("if (r.n < 1) throw 0;")),
-      withoutHooks("x.eval.mjs", file("if (r.n < 9) throw 0;")),
-    );
-  });
-
-  it("any other edit moves it", () => {
-    assert.notEqual(
-      withoutHooks("x.eval.mjs", file("x")),
-      withoutHooks("x.eval.mjs", file("x", "false")),
-    );
-  });
-
-  it("finds `defineEval` called on a namespace too, and leaves other calls alone", () => {
-    const ns = `export default t.defineEval({ assert: () => 1, a: 2 });\nother({ assert: 3 });\n`;
-    assert.equal(
-      withoutHooks("x.eval.mjs", ns),
-      `export default t.defineEval({ , a: 2 });\nother({ assert: 3 });\n`,
-    );
-    assert.equal(
-      withoutHooks("x.eval.mjs", "defineEval(spec);"),
-      "defineEval(spec);",
-    );
-  });
-});
-
 describe("ownReads and unlockedEnv", () => {
   const root = p("r");
   const own = "file:///r/x.eval.mjs";
@@ -160,14 +124,15 @@ describe("ownReads and unlockedEnv", () => {
     [root, new Set([own])],
   ]);
 
-  it("keeps only project files the eval's own code read, never module sources", () => {
+  it("keeps the files the eval's own code read, never packages or module sources", () => {
     const kept = ownReads(reads, {
       root,
       moduleFiles: new Set([p("r", "lib", "a.mjs")]),
       ownCode: new Set([own]),
     });
-    // Guards: testbud's reads, packages, its own dir and the loader stay out.
-    assert.deepEqual(kept, [p("r", "data.json")]);
+    // Guards: packages, testbud's own dir and the loader's module reads stay out;
+    // a read outside the root is kept, so the caller names it rather than drop it.
+    assert.deepEqual(kept, [p("elsewhere", "a.json"), p("r", "data.json")]);
   });
 
   it("names an env variable only when the project's code read it undeclared", () => {
@@ -180,6 +145,21 @@ describe("ownReads and unlockedEnv", () => {
       "OTHER",
     ]);
   });
+
+  it("counts an enumeration of process.env only when the project's code made it", () => {
+    assert.equal(enumeratesEnv(new Set([own]), new Set([own])), true);
+    assert.equal(
+      enumeratesEnv(new Set(["file:///r/node_modules/d/i.js"]), new Set([own])),
+      false,
+    );
+  });
+
+  it("a path is inside the root by its segments, never by a shared prefix", () => {
+    assert.equal(isInside(p("r", "a", "b.json"), root), true);
+    assert.equal(isInside(p("rx", "b.json"), root), false);
+    assert.equal(isInside(p("r", "..x", "b.json"), root), true);
+    assert.equal(isInside(p("elsewhere", "a.json"), root), false);
+  });
 });
 
 describe("driftOf", () => {
@@ -188,23 +168,28 @@ describe("driftOf", () => {
     reads: { "data.json": "3" },
     env: { A: "4", B: "5" },
     envUnlocked: [],
+    imports: [],
+    absent: ["override.json"],
+    envEnumerated: false,
   };
   const now = (over: Partial<CurrentInputs> = {}): CurrentInputs => ({
+    resolutions: [],
     code: (k) => ({ kind: "hash", hash: recorded.code[k] ?? "" }),
-    read: (k) => ({ kind: "hash", hash: recorded.reads[k] ?? "" }),
+    read: (k) =>
+      k in recorded.reads
+        ? { kind: "hash", hash: recorded.reads[k] ?? "" }
+        : { kind: "missing" },
     env: (n) => recorded.env[n] ?? "",
     declaredEnv: ["A", "B"],
     ...over,
   });
 
-  it("is empty when nothing moved", () => {
+  it("is empty when nothing moved, and names each moved, missing or appeared input", () => {
     assert.deepEqual(driftOf(recorded, now()), []);
-  });
-
-  it("names each moved, missing or re-declared input", () => {
     const lines = driftOf(
       recorded,
       now({
+        resolutions: ['import "dep" from x.eval.mjs: now pkg:dep@2/i.js'],
         code: (k) =>
           k === "lib/a.mjs" ? { kind: "missing" } : { kind: "hash", hash: "1" },
         read: () => ({ kind: "hash", hash: "x" }),
@@ -213,8 +198,15 @@ describe("driftOf", () => {
       }),
     );
     // Guards: every kind of move is stale, never a replay.
-    assert.equal(lines.length, 5);
-    for (const key of ["lib/a.mjs", "data.json", "env A", "env B", "env C"])
+    assert.equal(lines.length, 7);
+    const envs = ["A", "B", "C"].map((n) => `env ${n}`);
+    for (const key of [
+      "dep",
+      "lib/a.mjs",
+      "data.json",
+      "override.json",
+      ...envs,
+    ])
       assert.ok(
         lines.some((l) => l.includes(key)),
         key,

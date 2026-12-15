@@ -2617,7 +2617,7 @@ function refuseUntrackable(
 ): void {
   const untrackable = tracking?.refusal();
   if (untrackable !== undefined)
-    throw new Error(`testbud eval --${mode}: ${untrackable}`);
+    throw new Error(`eval lock mode "${mode}": ${untrackable}`);
 }
 
 /** `--update`'s tracked inputs, recorded after the run, with their notes printed. */

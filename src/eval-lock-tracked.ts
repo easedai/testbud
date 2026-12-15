@@ -15,13 +15,27 @@ import {
 } from "./core/eval-tracked.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 
-/** A version 2 lock's `tracked` field, parsed; a malformed one throws with the fix. */
-export function trackedOf(path: string, raw: unknown): TrackedInputs {
+/**
+ * A lock's `tracked` field, parsed: required on a version 2 lock, absent on a
+ * version 1 lock. A malformed one, or one on a version 1 lock, throws with
+ * the fix rather than replay on inputs nobody checked.
+ */
+export function trackedOf(
+  path: string,
+  tracks: boolean,
+  raw: unknown,
+): TrackedInputs | undefined {
+  if (!tracks && raw === undefined) return undefined;
+  const fix = `delete it and re-run \`testbud eval --update\``;
+  if (!tracks)
+    throw new Error(
+      `eval lock: ${path} is a version 1 lock carrying a \`tracked\` field, which only version 2 has — ${fix}`,
+    );
   try {
     return Schema.decodeUnknownSync(TrackedInputsSchema)(raw);
   } catch {
     throw new Error(
-      `eval lock: ${path} has a malformed \`tracked\` field — delete it and re-run \`testbud eval --update\``,
+      `eval lock: ${path} has a malformed \`tracked\` field — ${fix}`,
     );
   }
 }
@@ -54,7 +68,9 @@ export function trackedDrift(
   if (existing?.tracked === undefined) return [];
   if (tracking === undefined)
     return [
-      "the lock tracks the eval's code, reads and env, which only `testbud eval --check` can compare",
+      "the lock was recorded by `testbud eval`, which tracks the eval's code, " +
+        "reads and env; this run cannot compare them. Check it with the runner " +
+        "that recorded it: `testbud eval --check`",
     ];
   return tracking.drift(existing.tracked, declaredEnv);
 }
@@ -89,9 +105,18 @@ export function replayNotes(name: string, lock: EvalLock): readonly string[] {
         `its code, an import or a file it reads replays the old result. Run ` +
         `\`testbud eval --update\` to cover it.`,
     ];
-  return lock.tracked.envUnlocked.map(
-    (n) =>
-      `eval lock "${name}": the eval's code reads ${n} outside lock.env, so a change ` +
-      `to it replays the old result (declare it in lock.env to lock it).`,
-  );
+  const enumerated = lock.tracked.envEnumerated
+    ? [
+        `eval lock "${name}": the eval's code enumerates process.env, so a change ` +
+          `to a variable it passes on replays the old result (only lock.env is locked).`,
+      ]
+    : [];
+  return [
+    ...lock.tracked.envUnlocked.map(
+      (n) =>
+        `eval lock "${name}": the eval's code reads ${n} outside lock.env, so a change ` +
+        `to it replays the old result (declare it in lock.env to lock it).`,
+    ),
+    ...enumerated,
+  ];
 }

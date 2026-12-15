@@ -3,11 +3,16 @@
  * eval` starts, before any other module, so the lock can name what an eval's
  * result depends on (`src/eval-lock-tracking.ts` reads what it records).
  *
- * It records three things, and only under `testbud eval --update`
- * (`TESTBUD_EVAL_LOCK=update`); any other run installs nothing:
+ * It records three things in every eval child, whatever the lock mode: the
+ * mode can be set on the spec itself (`lock: { mode: "update" }`), which only
+ * the eval's own code knows, so whether to record is decided when the lock is
+ * written, not here.
  *
- * 1. EDGES — every `parentURL → url` the module resolver answers, through a
- *    synchronous `module.registerHooks` resolve hook. A resolve hook sees an
+ * 1. EDGES — every `parentURL + specifier → url` the module resolver answers,
+ *    and whether it was an `import` or a `require`, through a synchronous
+ *    `module.registerHooks` resolve hook. It is registered first, so it sees
+ *    the specifier as the importer wrote it and the URL the whole hook chain
+ *    (tsx included) settled on. A resolve hook sees an
  *    edge even when the module was already loaded by testbud itself, which a
  *    load hook does not, and it must be in place before the first import, or
  *    the edges of testbud's own static imports into a module the eval also
@@ -16,9 +21,13 @@
  *    when it was read. The lock keeps a read only when the eval's own code is
  *    on that stack; module sources, `node_modules` and the rest are dropped
  *    there, not here.
- * 3. ENV — every environment variable name read, with the files on the stack.
- *    Only names the eval DECLARES are hashed into the lock; the rest are named
- *    in a warning, never stored as values.
+ * 3. ENV — every environment variable read BY NAME, with the files on the
+ *    stack; a read Node's own built-ins make (`child_process` reading
+ *    `NODE_V8_COVERAGE`) is not the eval's and is left out. Only names the eval DECLARES are hashed into the lock; the rest are
+ *    named in a warning, never stored as values. Enumerating `process.env` (a
+ *    spread, `Object.keys`, a child's env) is not a read of each name: it is
+ *    recorded once, as an enumeration, so the machine's variable names never
+ *    reach a lock.
  *
  * It imports nothing but Node built-ins: it runs before testbud is loaded and
  * must not load it. `module.registerHooks` is Node ≥ 22.15; on an older Node it
@@ -33,22 +42,25 @@ import { RECORDER_SLOT } from "./core/eval-recorder-slot.js";
 
 const SELF = import.meta.url;
 
-/** File URLs on the current stack, the recorder's own frames left out. */
-function stackFiles(): Set<string> {
+/** The current stack's call sites, at most 40, the recorder's own frames left out. */
+function stackSites(): NodeJS.CallSite[] {
   const prepare = Error.prepareStackTrace;
   const limit = Error.stackTraceLimit;
   const holder: { stack?: NodeJS.CallSite[] } = {};
   try {
     Error.stackTraceLimit = 40;
     Error.prepareStackTrace = (_e, sites): NodeJS.CallSite[] => sites;
-    Error.captureStackTrace(holder, stackFiles);
-    return new Set(
-      (holder.stack ?? []).flatMap((site) => fileOf(site.getFileName())),
-    );
+    Error.captureStackTrace(holder, stackSites);
+    return (holder.stack ?? []).filter((site) => site.getFileName() !== SELF);
   } finally {
     Error.prepareStackTrace = prepare;
     Error.stackTraceLimit = limit;
   }
+}
+
+/** File URLs on the current stack, the recorder's own frames left out. */
+function stackFiles(sites: NodeJS.CallSite[] = stackSites()): Set<string> {
+  return new Set(sites.flatMap((site) => fileOf(site.getFileName())));
 }
 
 /** A frame's file as a `file:` URL, or nothing for a built-in or eval'd frame. */
@@ -58,8 +70,11 @@ function fileOf(name: string | undefined | null): string[] {
   return name.startsWith("/") ? [pathToFileURL(name).href] : [];
 }
 
-function note(into: Map<string, Set<string>>, key: string): void {
-  const files = stackFiles();
+function note(
+  into: Map<string, Set<string>>,
+  key: string,
+  files: Set<string> = stackFiles(),
+): void {
   const seen = into.get(key);
   if (seen === undefined) into.set(key, files);
   else for (const f of files) seen.add(f);
@@ -108,22 +123,52 @@ function patchFs(reads: Map<string, Set<string>>): void {
   nodeModule.syncBuiltinESMExports();
 }
 
-function proxyEnv(env: Map<string, Set<string>>): void {
-  const real = process.env;
-  process.env = new Proxy(real, {
+/**
+ * Wrap `process.env`. An enumeration hands each listed name one free `get`
+ * until the current synchronous step ends — a spread or a child's env fetches
+ * each value once — and records the enumeration itself; any other `get`, or
+ * an `in` test, is a read of that name.
+ */
+function proxyEnv(state: RecordedRun): void {
+  const listed = new Set<string>();
+  process.env = new Proxy(process.env, {
+    ownKeys(target): (string | symbol)[] {
+      const keys = Reflect.ownKeys(target);
+      for (const k of keys) if (typeof k === "string") listed.add(k);
+      for (const f of stackFiles()) state.envEnumerated.add(f);
+      queueMicrotask(() => listed.clear());
+      return keys;
+    },
     get(target, key): unknown {
-      if (typeof key === "string") note(env, key);
+      if (typeof key === "string" && !listed.delete(key)) noteEnv(state, key);
       return Reflect.get(target, key);
+    },
+    has(target, key): boolean {
+      if (typeof key === "string") noteEnv(state, key);
+      return Reflect.has(target, key);
     },
   });
 }
 
-function hookResolve(edges: [string, string][]): boolean {
+/**
+ * Record a read of `name`, unless Node itself made it: a built-in reading its
+ * own knob (`child_process` and `NODE_V8_COVERAGE`) is not the eval's choice.
+ */
+function noteEnv(state: RecordedRun, name: string): void {
+  const sites = stackSites();
+  if (sites[0]?.getFileName()?.startsWith("node:") === true) return;
+  note(state.env, name, stackFiles(sites));
+}
+
+function hookResolve(edges: RecordedRun["edges"]): boolean {
   if (typeof nodeModule.registerHooks !== "function") return false;
   nodeModule.registerHooks({
     resolve(specifier, context, nextResolve) {
       const resolved = nextResolve(specifier, context);
-      edges.push([context.parentURL ?? "", resolved.url]);
+      const kind = context.conditions.includes("require")
+        ? "require"
+        : "import";
+      edges.push([context.parentURL ?? "", specifier, resolved.url, kind]);
       return resolved;
     },
   });
@@ -131,16 +176,16 @@ function hookResolve(edges: [string, string][]): boolean {
 }
 
 function install(): void {
-  if (process.env["TESTBUD_EVAL_LOCK"] !== "update") return;
-  const edges: [string, string][] = [];
+  const edges: RecordedRun["edges"] = [];
   const state: RecordedRun = {
     hooks: hookResolve(edges),
     edges,
     reads: new Map(),
     env: new Map(),
+    envEnumerated: new Set(),
   };
   patchFs(state.reads);
-  proxyEnv(state.env);
+  proxyEnv(state);
   Reflect.set(globalThis, RECORDER_SLOT, state);
 }
 

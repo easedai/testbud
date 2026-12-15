@@ -336,6 +336,9 @@ const TRACKED: TrackedInputs = {
   reads: { "data.json": "b2" },
   env: { THRESHOLD: "c3" },
   envUnlocked: ["OTHER"],
+  imports: [],
+  absent: [],
+  envEnumerated: false,
 };
 
 function trackedLock(): EvalLock {

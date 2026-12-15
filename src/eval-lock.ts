@@ -239,9 +239,12 @@ export function readLock(dir: string, name: string): EvalLock | null {
   // NEVER replays the wrong eval's report. The stored name is the source of truth.
   if (obj.name !== name) return null;
   const lock = obj as unknown as EvalLock;
-  return obj.version === TRACKED_LOCK_VERSION
-    ? { ...lock, tracked: trackedOf(path, obj.tracked) }
-    : lock;
+  const tracked = trackedOf(
+    path,
+    obj.version === TRACKED_LOCK_VERSION,
+    obj.tracked,
+  );
+  return tracked === undefined ? lock : { ...lock, tracked };
 }
 
 /** Both lock versions are read; any other throws with the fix. */

@@ -1,15 +1,23 @@
 /**
- * Where the files an eval lock names are on this machine: the project root of
- * an eval file, a package's version, and the file behind each recorded code
- * key, a package found the way Node finds it. Read by
- * `src/host/eval-tracked.io.ts`.
+ * Where the files an eval lock names are on this machine: the root its keys
+ * are relative to, a package's version, the key of a resolved URL, and Node's
+ * own resolver to make each recorded resolution again from where its importer
+ * is now. Read by `src/host/eval-tracked.io.ts`.
  */
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, isAbsolute, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import * as Schema from "effect/Schema";
-import * as R from "remeda";
 
-import { parsePackageKey } from "../core/eval-tracked.js";
+import type { Resolver } from "../core/eval-imports.js";
+import {
+  packageAt,
+  packageKey,
+  projectKey,
+  type ImportKind,
+} from "../core/eval-tracked.js";
 
 const Version = Schema.Struct({ version: Schema.String });
 
@@ -19,8 +27,18 @@ function ancestors(dir: string): readonly string[] {
   return up === dir ? [dir] : [dir, ...ancestors(up)];
 }
 
-/** The nearest directory at or above `dir` holding a `package.json` or a `.git`. */
+/**
+ * The root a lock's keys are relative to: the git top level when `dir` is in
+ * a work tree, so a file elsewhere in the same repository has a key; else the
+ * nearest directory at or above `dir` holding a `package.json` or a `.git`.
+ */
 export function projectRoot(dir: string): string {
+  const git = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  const top = git.status === 0 ? git.stdout.trim() : "";
+  if (top !== "") return realpathSync(top);
   return (
     ancestors(dir).find(
       (d) => existsSync(join(d, "package.json")) || existsSync(join(d, ".git")),
@@ -40,63 +58,47 @@ export function versionOf(pkgDir: string): string {
   }
 }
 
-interface PendingPackage {
-  readonly key: string;
-  readonly name: string;
-  readonly version: string;
-  readonly inner: string;
+/** The lock key of a resolved URL; a URL that is not a file is its own key. */
+export function keyOfUrl(url: string, root: string): string {
+  if (!url.startsWith("file:")) return url;
+  const path = fileURLToPath(url);
+  const pkg = packageAt(path);
+  return pkg === undefined
+    ? projectKey(path, root)
+    : packageKey(pkg, versionOf(pkg.dir));
 }
 
 /**
- * Where each recorded code key is on this machine. A project key is a path
- * from the root. A package key is found the way Node finds it: a
- * `node_modules/<name>` above a file already found (the project first, then
- * each package found), with the recorded version — repeated until nothing new
- * turns up, so a package reached only through another package is found too.
+ * Node's resolver from any importer: `import.meta.resolve` with a parent for
+ * an `import` (through every registered hook, tsx's included), `require.resolve`
+ * from the importer for a `require`. Undefined when this process cannot pass
+ * a parent — `testbud eval` starts its children with the flag that allows it.
  */
-export function codeFiles(
-  keys: readonly string[],
-  root: string,
-): ReadonlyMap<string, string> {
-  const project = keys
-    .filter((key) => parsePackageKey(key) === undefined)
-    .map((key) => [key, resolve(root, key)] as const);
-  const packages = keys.flatMap((key) => {
-    const pkg = parsePackageKey(key);
-    return pkg === undefined ? [] : [{ key, ...pkg }];
-  });
-  const starts = [root, ...project.map(([, f]) => dirname(f))];
-  return new Map([...project, ...findPackages(packages, starts)]);
+export function nodeResolver(root: string): Resolver | undefined {
+  if (!resolvesFromParent()) return undefined;
+  return { resolve: resolveFrom, keyOf: (url) => keyOfUrl(url, root) };
 }
 
-/** Each pending package found from `starts`, then from the packages found, until none turns up. */
-function findPackages(
-  pending: readonly PendingPackage[],
-  starts: readonly string[],
-): readonly (readonly [string, string])[] {
-  const found = pending.flatMap((p) => {
-    const dir = findPackage(starts, p.name, p.version);
-    return dir === undefined ? [] : [{ p, dir }];
-  });
-  if (found.length === 0) return [];
-  const rest = pending.filter((p) => !found.some((f) => f.p === p));
-  return [
-    ...found.map(
-      ({ p, dir }) => [p.key, join(dir, ...p.inner.split("/"))] as const,
-    ),
-    ...findPackages(rest, [...starts, ...found.map((f) => f.dir)]),
-  ];
+/** Without its flag, Node ignores the parent and resolves from the caller: a wrong answer, not an error. */
+function resolvesFromParent(): boolean {
+  try {
+    const probe = "file:///testbud-probe/";
+    return import.meta.resolve("./p", `${probe}x.mjs`) === `${probe}p`;
+  } catch {
+    return false;
+  }
 }
 
-function findPackage(
-  starts: readonly string[],
-  name: string,
-  version: string,
+function resolveFrom(
+  specifier: string,
+  parentURL: string,
+  kind: ImportKind,
 ): string | undefined {
-  const dir = R.unique(starts.flatMap(ancestors))
-    .map((d) => join(d, "node_modules", ...name.split("/")))
-    .find(
-      (d) => existsSync(join(d, "package.json")) && versionOf(d) === version,
-    );
-  return dir === undefined ? undefined : realpathSync(dir);
+  try {
+    if (kind === "import") return import.meta.resolve(specifier, parentURL);
+    const found = createRequire(parentURL).resolve(specifier);
+    return isAbsolute(found) ? pathToFileURL(found).href : `node:${found}`;
+  } catch {
+    return undefined;
+  }
 }

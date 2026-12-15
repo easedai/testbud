@@ -1073,6 +1073,9 @@ const TRACKED = {
   reads: { "data.json": "bbbb" },
   env: { THRESHOLD: "cccc" },
   envUnlocked: ["OTHER_KNOB"],
+  imports: [],
+  absent: [],
+  envEnumerated: false,
 };
 
 function fakeTracking(

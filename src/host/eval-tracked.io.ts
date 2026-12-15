@@ -1,34 +1,38 @@
 /**
  * The machine side of the eval lock's tracked inputs (`src/core/eval-tracked.ts`):
- * where the project root is, what the preloaded recorder saw, the bytes of each
- * file, the version of each package, which reads git ignores, and the value of
- * each declared env variable. Built once per eval file by `src/eval-program.ts`.
+ * what the preloaded recorder saw, the bytes of each file, each resolution
+ * made again at `--check` (`src/core/eval-imports.ts`), and the value of each
+ * declared env variable. Built once per eval file by `src/eval-program.ts`.
  */
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { sha256short } from "../core/hash.js";
 import { RECORDER_SLOT } from "../core/eval-recorder-slot.js";
-import { codeFiles, projectRoot, versionOf } from "./eval-code-files.io.js";
+import {
+  importsOf,
+  resolvedNow,
+  type ResolvedNow,
+  type Resolver,
+} from "../core/eval-imports.js";
+import { withoutHooks } from "../core/eval-hook-cut.js";
 import {
   byText,
   closureOf,
   driftOf,
+  enumeratesEnv,
   envText,
-  ownReads,
   packageAt,
-  packageKey,
-  projectKey,
   unlockedEnv,
-  withoutHooks,
   type Current,
   type CurrentInputs,
   type LockTracking,
   type RecordedRun,
   type TrackedInputs,
 } from "../core/eval-tracked.js";
+import { keyOfUrl, nodeResolver, projectRoot } from "./eval-code-files.io.js";
+import { trackedReads, type Reads } from "./eval-reads.io.js";
 
 /** testbud's own built files: the walk over the eval's code stops at them. */
 const SELF_DIST = pathToFileURL(resolve(import.meta.dirname, "..")).href + "/";
@@ -39,6 +43,7 @@ const EMPTY_RUN: RecordedRun = {
   edges: [],
   reads: new Map(),
   env: new Map(),
+  envEnumerated: new Set(),
 };
 
 function isRecordedRun(v: unknown): v is RecordedRun {
@@ -50,63 +55,39 @@ function recorded(): RecordedRun | undefined {
   return isRecordedRun(slot) ? slot : undefined;
 }
 
-/** The lock key of an absolute file path. */
-function keyOf(path: string, root: string): string {
-  const pkg = packageAt(path);
-  return pkg === undefined
-    ? projectKey(path, root)
-    : packageKey(pkg, versionOf(pkg.dir));
-}
-
-/** The paths of `paths` git ignores; outside a git repository, the dotfiles. */
-function ignoredOf(
-  root: string,
-  paths: readonly string[],
-): ReadonlySet<string> {
-  if (paths.length === 0) return new Set();
-  const r = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
-    cwd: root,
-    input: paths.join("\0"),
-    encoding: "utf8",
-  });
-  // 0: some are ignored, 1: none is. Anything else: not a work tree, or no git.
-  if (r.status === 0 || r.status === 1)
-    return new Set(
-      r.stdout
-        .split("\0")
-        .filter(Boolean)
-        .map((p) => resolve(root, p)),
-    );
-  return new Set(paths.filter((p) => basename(p).startsWith(".")));
-}
+/** How `--check` finds the resolutions again: Node's own resolver by default. */
+export type ResolverFor = (root: string) => Resolver | undefined;
 
 /** The lock tracking of one eval file. */
-export function lockTrackingFor(evalFile: string): LockTracking {
+export function lockTrackingFor(
+  evalFile: string,
+  resolverFor: ResolverFor = nodeResolver,
+): LockTracking {
   const entry = realpathSync(resolve(evalFile));
   const root = projectRoot(dirname(entry));
   const hashFile = (path: string): string =>
     path === entry
       ? sha256short(withoutHooks(entry, readFileSync(path, "utf8")))
       : sha256short(readFileSync(path));
+  const at = { entry, root, hashFile };
   return {
     refusal: () => refusalOf(recorded()),
     record: (declaredEnv) =>
-      recordRun(recorded() ?? EMPTY_RUN, {
-        entry,
-        root,
-        hashFile,
-        declaredEnv,
-      }),
+      recordRun(recorded() ?? EMPTY_RUN, { ...at, declaredEnv }),
     drift: (tracked, declaredEnv) =>
-      driftOf(tracked, currentInputs(tracked, { root, hashFile, declaredEnv })),
+      driftOf(
+        tracked,
+        currentInputs(tracked, { ...at, declaredEnv }, resolverFor(root)),
+      ),
   };
 }
 
 function refusalOf(run: RecordedRun | undefined): string | undefined {
   if (run === undefined)
     return (
-      "the code recorder is not loaded in this process, so the lock cannot name " +
-      "the code this eval runs. Run it with `testbud eval --update`."
+      "this process did not start under `testbud eval`, which preloads the " +
+      "recorder that names the code an eval runs, so this lock cannot track " +
+      "it. Record the lock with `testbud eval --update`."
     );
   return run.hooks
     ? undefined
@@ -115,87 +96,61 @@ function refusalOf(run: RecordedRun | undefined): string | undefined {
         `Upgrade Node and run \`testbud eval --update\` again.`;
 }
 
-interface RecordAt {
+interface At {
   readonly entry: string;
   readonly root: string;
   readonly hashFile: (path: string) => string;
   readonly declaredEnv: readonly string[];
 }
 
-function recordRun(
-  r: RecordedRun,
-  at: RecordAt,
-): ReturnType<LockTracking["record"]> {
-  const closure = closureOf(r.edges, pathToFileURL(at.entry).href, (u) =>
-    u.startsWith(SELF_DIST),
+const ENUMERATED_NOTE =
+  "the eval's code enumerates process.env (a spread, or a child process's env): " +
+  "a change to a variable it passes on replays the old result; only lock.env is locked";
+
+function recordRun(r: RecordedRun, at: At): ReturnType<LockTracking["record"]> {
+  const closure = closureOf(
+    r.edges.map(([from, , to]) => [from, to] as const),
+    pathToFileURL(at.entry).href,
+    (u) => u.startsWith(SELF_DIST),
   );
-  const reads = trackedReads(r, at.root, new Set(closure));
+  const inClosure = new Set(closure);
+  const reads = trackedReads(r, at.root, inClosure);
   const projectCode = new Set(
     closure.filter((u) => packageAt(fileURLToPath(u)) === undefined),
   );
   const envUnlocked = unlockedEnv(r.env, projectCode, at.declaredEnv);
-  const tracked: TrackedInputs = {
-    code: codeHashes(closure, at),
-    reads: reads.tracked,
-    env: envHashes(at.declaredEnv),
-    envUnlocked,
-  };
-  return { tracked, notes: [...reads.notes, ...envNotes(envUnlocked)] };
+  const envEnumerated = enumeratesEnv(r.envEnumerated, projectCode);
+  const notes = [
+    ...reads.notes,
+    ...envNotes(envUnlocked),
+    ...(envEnumerated ? [ENUMERATED_NOTE] : []),
+  ];
+  const env = { envUnlocked, envEnumerated };
+  return { tracked: trackedOf({ r, closure, reads, env }, at), notes };
 }
 
-function codeHashes(
-  closure: readonly string[],
-  at: RecordAt,
-): Readonly<Record<string, string>> {
-  return sortedRecord(
-    closure.map((u) => {
-      const p = fileURLToPath(u);
-      return [keyOf(p, at.root), at.hashFile(p)] as const;
-    }),
-  );
+interface Recorded {
+  readonly r: RecordedRun;
+  readonly closure: readonly string[];
+  readonly reads: Reads;
+  readonly env: Pick<TrackedInputs, "envUnlocked" | "envEnumerated">;
 }
 
-/** Every module file of the run's graph: the loader's own reads of them are not inputs. */
-function moduleFilesOf(r: RecordedRun): ReadonlySet<string> {
-  return new Set(
-    r.edges
-      .flat()
-      .filter((u) => u.startsWith("file:"))
-      .map((u) => fileURLToPath(u)),
-  );
-}
-
-interface Reads {
-  readonly tracked: Readonly<Record<string, string>>;
-  readonly notes: readonly string[];
-}
-
-function trackedReads(
-  r: RecordedRun,
-  root: string,
-  ownCode: ReadonlySet<string>,
-): Reads {
-  const own = ownReads(r.reads, {
-    root,
-    moduleFiles: moduleFilesOf(r),
-    ownCode,
-  });
-  const ignored = ignoredOf(root, own);
-  const kept = own.filter((p) => !ignored.has(p) && existsSync(p));
-  const key = (p: string): string => projectKey(p, root);
+function trackedOf(
+  { r, closure, reads, env }: Recorded,
+  at: At,
+): TrackedInputs {
+  const keyOf = (u: string): string => keyOfUrl(u, at.root);
   return {
-    tracked: sortedRecord(
-      kept.map((p) => [key(p), sha256short(readFileSync(p))] as const),
+    code: sortedRecord(
+      closure.map((u) => [keyOf(u), at.hashFile(fileURLToPath(u))] as const),
     ),
-    notes: [
-      ...[...ignored].map((p) => ignoredNote(key(p))),
-      ...kept.map((p) => `tracks ${key(p)}, a file the eval's code read`),
-    ],
+    imports: importsOf(r.edges, new Set(closure), keyOf),
+    reads: sortedRecord(Object.entries(reads.tracked)),
+    absent: reads.absent,
+    env: envHashes(at.declaredEnv),
+    ...env,
   };
-}
-
-function ignoredNote(key: string): string {
-  return `read ${key} but did not track it: git ignores it, so its contents stay out of a committed lock`;
 }
 
 function envNotes(names: readonly string[]): readonly string[] {
@@ -218,22 +173,38 @@ function sortedRecord(
   return Object.fromEntries([...entries].sort(([a], [b]) => byText(a, b)));
 }
 
-interface CheckAt {
-  readonly root: string;
-  readonly hashFile: (path: string) => string;
-  readonly declaredEnv: readonly string[];
-}
+const NO_RESOLVER =
+  "imports: this process cannot resolve the eval's imports again; check it " +
+  "with `testbud eval --check`, which can";
 
-function currentInputs(tracked: TrackedInputs, at: CheckAt): CurrentInputs {
-  const files = codeFiles(Object.keys(tracked.code), at.root);
+function currentInputs(
+  tracked: TrackedInputs,
+  at: At,
+  resolver: Resolver | undefined,
+): CurrentInputs {
+  const now = resolutionsNow(tracked, at, resolver);
   const hashOf = (path: string | undefined): Current =>
     path !== undefined && existsSync(path)
       ? { kind: "hash", hash: at.hashFile(path) }
       : { kind: "missing" };
+  const fileOf = (url: string | undefined): string | undefined =>
+    url?.startsWith("file:") === true ? fileURLToPath(url) : undefined;
   return {
-    code: (key) => hashOf(files.get(key)),
+    resolutions: now.moved,
+    code: (key) => hashOf(fileOf(now.urls.get(key))),
     read: (key) => hashOf(resolve(at.root, key)),
     env: (name) => sha256short(envText(process.env[name])),
     declaredEnv: at.declaredEnv,
   };
+}
+
+function resolutionsNow(
+  tracked: TrackedInputs,
+  at: At,
+  resolver: Resolver | undefined,
+): ResolvedNow {
+  if (resolver === undefined) return { urls: new Map(), moved: [NO_RESOLVER] };
+  const url = pathToFileURL(at.entry).href;
+  const entry = { key: keyOfUrl(url, at.root), url };
+  return resolvedNow(tracked.imports, entry, resolver);
 }

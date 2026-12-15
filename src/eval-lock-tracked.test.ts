@@ -1,7 +1,8 @@
 /**
  * The tracked half of an eval lock: drift turns only a replay stale and names
  * what moved, a tracked lock with no tracking context is stale, `lock.env`
- * parsing, and the notes a replay prints.
+ * parsing, a `tracked` field a lock's version cannot carry, and the notes a
+ * replay prints.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -12,6 +13,7 @@ import {
   replayNotes,
   staleOnDrift,
   trackedDrift,
+  trackedOf,
 } from "./eval-lock-tracked.js";
 import type { LockTracking, TrackedInputs } from "./core/eval-tracked.js";
 
@@ -20,6 +22,9 @@ const TRACKED: TrackedInputs = {
   reads: { "data.json": "b2" },
   env: { THRESHOLD: "c3" },
   envUnlocked: ["OTHER"],
+  imports: [],
+  absent: [],
+  envEnumerated: false,
 };
 
 function trackedLock(): EvalLock {
@@ -87,4 +92,12 @@ test("replayNotes: an untracked lock gets one note, a tracked one a note per unl
     replayNotes("t", { ...lock, tracked: { ...TRACKED, envUnlocked: [] } }),
     [],
   );
+});
+
+test("a `tracked` field is refused on a version 1 lock and when malformed", () => {
+  // Guards: a v1 lock with a hand-added `tracked` is never read as tracked, nor ignored silently.
+  assert.throws(() => trackedOf("l.json", false, TRACKED), /version 1/);
+  assert.throws(() => trackedOf("l.json", true, { code: 1 }), /malformed/);
+  assert.equal(trackedOf("l.json", false, undefined), undefined);
+  assert.deepEqual(trackedOf("l.json", true, TRACKED), TRACKED);
 });

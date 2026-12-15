@@ -341,6 +341,12 @@ export interface RunScriptsOptions {
    */
   readonly preload?: readonly string[];
   /**
+   * Node flags each child starts with, before the preloads. `testbud eval`
+   * passes `--experimental-import-meta-resolve`, which lets `--check` resolve
+   * an eval's recorded imports again from their importers.
+   */
+  readonly nodeFlags?: readonly string[];
+  /**
    * Where each child's buffered output goes. Default: stdout. `testbud test
    * --json` sends it to stderr so stdout carries the JSON document and nothing else.
    */
@@ -448,7 +454,13 @@ export async function runScripts(
       ]);
       const child = spawn(
         "node",
-        [...preload, "--import", hookImport(hook, probe), ...argv],
+        [
+          ...(opts.nodeFlags ?? []),
+          ...preload,
+          "--import",
+          hookImport(hook, probe),
+          ...argv,
+        ],
         {
           cwd,
           stdio: ["ignore", "pipe", "pipe"],
