@@ -1207,3 +1207,22 @@ test("a malformed lock.env is refused, naming the field", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("an untracked update never overwrites a tracked lock: it refuses before the first run", async () => {
+  const dir = tmp();
+  try {
+    await withLockTracking(fakeTracking(), () =>
+      runEvalWith(trackedSpec(dir, "update"), countingRunner().run),
+    );
+    const r = countingRunner();
+    await assert.rejects(
+      () => runEvalWith(trackedSpec(dir, "update"), r.run),
+      /testbud eval --update/,
+    );
+    // Guards: a version 2 lock is not silently downgraded to version 1.
+    assert.equal(r.calls(), 0);
+    assert.equal(readLock(dir, "wiring eval")?.version, TRACKED_LOCK_VERSION);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

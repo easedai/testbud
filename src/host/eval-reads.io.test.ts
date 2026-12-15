@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,6 +83,43 @@ it("outside a git work tree, a dotfile read is treated as ignored", () => {
     const r = readsIn(root, [join(root, "data.json"), join(root, ".env")]);
     assert.deepEqual(Object.keys(r.tracked), ["data.json"]);
     assert.ok(r.notes.some((n) => n.includes(".env")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("a read behind a symlink never lets a gitignored file into the lock", () => {
+  const root = temp();
+  try {
+    spawnSync("git", ["init", "-q"], { cwd: root });
+    writeFileSync(join(root, ".gitignore"), "secret.json\n");
+    writeFileSync(join(root, "secret.json"), "{}\n");
+    mkdirSync(join(root, "real"));
+    writeFileSync(join(root, "real", "a.json"), "{}\n");
+    symlinkSync("real", join(root, "link"));
+    // `git check-ignore` exits 128 on a path beyond a symlink, for the whole batch.
+    const r = readsIn(root, [
+      join(root, "secret.json"),
+      join(root, "link", "a.json"),
+    ]);
+    // Guards: the P1 — one unanswerable path must not switch the filter off.
+    assert.ok(!("secret.json" in r.tracked), JSON.stringify(r.tracked));
+    assert.ok(r.notes.some((n) => n.includes("secret.json")));
+    // A file behind the link is judged where it really is, and tracked.
+    assert.deepEqual(Object.keys(r.tracked), ["link/a.json"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("a read of a directory is tracked as a directory, never thrown on", () => {
+  const root = temp();
+  try {
+    mkdirSync(join(root, "fixtures"));
+    // Guards: a `stat` or `open` of a directory must not throw after the paid
+    // run, before the lock is written.
+    const r = readsIn(root, [join(root, "fixtures")]);
+    assert.deepEqual(Object.keys(r.tracked), ["fixtures"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

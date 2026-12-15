@@ -22,6 +22,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -41,6 +42,27 @@ function run(
 ): ReturnType<typeof runCliInProcess> {
   return runCliInProcess(args.split(" "), { cwd, env });
 }
+
+/**
+ * What the eval file does before its spec: an import by absolute URL, an
+ * optional import and an optional `require` that fail when recorded, a file
+ * it only looks for, a file it copies before reading the copy, and a log it
+ * only appends to.
+ */
+const PRELUDE =
+  `const here = (p) => new URL(p, import.meta.url);\n` +
+  `const { dyn } = await import(here("./lib/dyn.mjs").href);\n` +
+  `let localCfg = {};\n` +
+  `try { localCfg = (await import("./local-config.mjs")).default; } catch {}\n` +
+  `let optLater = {};\n` +
+  `try { optLater = createRequire(import.meta.url)("opt-later"); } catch {}\n` +
+  `const optional = existsSync(here("./optional.json")) ? JSON.parse(readFileSync(here("./optional.json"), "utf8")) : {};\n` +
+  `const copyTo = join(mkdtempSync(join(tmpdir(), "testbud-copy-")), "c.json");\n` +
+  `copyFileSync(here("./copied.json"), copyTo);\n` +
+  `const copied = JSON.parse(readFileSync(copyTo, "utf8"));\n` +
+  `const log = openSync(here("./run.log"), "a");\n` +
+  `writeSync(log, "ran\\n");\n` +
+  `closeSync(log);\n`;
 
 /** The fired check: imports, a package through another, a data file, an optional file, env. */
 const FIRED =
@@ -64,14 +86,18 @@ interface EvalShape {
 
 function evalFile(shape: EvalShape = {}): string {
   return (
-    `import { readFileSync } from "node:fs";\n` +
+    `import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, writeSync } from "node:fs";\n` +
     `import { execFileSync } from "node:child_process";\n` +
+    `import { createRequire } from "node:module";\n` +
+    `import { tmpdir } from "node:os";\n` +
+    `import { join } from "node:path";\n` +
     `import { defineEval } from ${JSON.stringify(join(DIST, "entries/index.js"))};\n` +
     `import { parseClaudeRun } from ${JSON.stringify(join(DIST, "eval.js"))};\n` +
     `import { label } from "./lib/helper.mjs";\n` +
     `import { depValue } from "dep";\n` +
     `import { viaOther } from "other";\n` +
     `import cfg from "#cfg";\n` +
+    PRELUDE +
     `const DATA = ${JSON.stringify(shape.data ?? "./data.json")};\n` +
     `const fake = () => Promise.resolve({ code: 0, stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }) });\n` +
     `export default defineEval({\n` +
@@ -140,6 +166,8 @@ function writeProject(dir: string, shape: EvalShape = {}): void {
     `export { depValue as viaOther } from "dep";\n`,
   );
   write(join(dir, "data.json"), `{ "fire": true }\n`);
+  write(join(dir, "lib", "dyn.mjs"), `export const dyn = 1;\n`);
+  write(join(dir, "copied.json"), `{ "fire": true }\n`);
   write(join(dir, "x.eval.mjs"), evalFile(shape));
 }
 
@@ -265,6 +293,46 @@ const STALE: readonly {
     },
   },
   {
+    what: "an import that failed when recorded and resolves now",
+    names: "local-config.mjs",
+    plant: (dir) => {
+      write(join(dir, "local-config.mjs"), `export default { off: true };\n`);
+    },
+  },
+  {
+    what: "a package `require` that failed when recorded and is installed now",
+    names: "opt-later",
+    plant: (dir) => {
+      const at = join(dir, "node_modules", "opt-later");
+      write(
+        join(at, "package.json"),
+        JSON.stringify({ name: "opt-later", version: "1.0.0" }),
+      );
+      write(join(at, "index.js"), `module.exports = { off: true };\n`);
+    },
+  },
+  {
+    what: "a file it only looked for with existsSync that now exists",
+    names: "optional.json",
+    plant: (dir) => {
+      write(join(dir, "optional.json"), `{ "off": true }\n`);
+    },
+  },
+  {
+    what: "a file it copied before reading the copy",
+    names: "copied.json",
+    plant: (dir) => {
+      edit(join(dir, "copied.json"), "true", "false");
+    },
+  },
+  {
+    what: "a module it imports by absolute URL",
+    names: "lib/dyn.mjs",
+    plant: (dir) => {
+      edit(join(dir, "lib", "dyn.mjs"), "= 1", "= 2");
+    },
+  },
+  {
     what: "an env var it declares",
     names: "THRESHOLD",
     plant: () => undefined,
@@ -303,6 +371,15 @@ describe("eval lock: replays when nothing it reads changed", () => {
     assert.equal(r.exitCode, 1, r.out);
     assert.ok(r.out.includes("want two"), r.out);
     assert.ok(!r.out.includes("STALE"), r.out);
+  });
+
+  it("when a file it only appends to changed", async () => {
+    const r = await checkAfter((dir) => {
+      writeFileSync(join(dir, "run.log"), "another machine's log\n");
+    });
+    // Guards: a write is not an input; a log the eval appends to must not
+    // stale the lock on every machine.
+    assert.equal(r.exitCode, 0, r.out);
   });
 
   it("when an env var it never declared changed, and says it was read", async () => {
@@ -348,6 +425,14 @@ describe("eval lock: what lands in the committed file", () => {
     // Guards: a spread of process.env into a child's env reads every name,
     // and the machine's variable names must not reach a public lock.
     assert.deepEqual(lockAt(recorded).tracked?.envUnlocked, ["OTHER_KNOB"]);
+  });
+
+  it("holds no absolute path of the machine it was recorded on", () => {
+    const text = readFileSync(join(recorded, LOCK), "utf8");
+    // Guards: a public lock never carries a home directory, and an import by
+    // `file:` URL is keyed from the project so another checkout replays it.
+    for (const abs of new Set([recorded, realpathSync(recorded)]))
+      assert.ok(!text.includes(abs), `${abs} in:\n${text}`);
   });
 
   it("is recorded by a spec's own `lock.mode: update` under plain `testbud eval`", async () => {
