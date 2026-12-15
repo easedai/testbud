@@ -84,6 +84,13 @@ function AuditLine({ line }: { line: string }): ReactNode {
 const NAV_LINK =
   "ml-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground";
 
+/** What each command catches, in the order a user meets them; each links to its section. */
+const STEPS: readonly (readonly [string, string, string])[] = [
+  ["audit", "finds broken references now", "#try"],
+  ["test", "catches breakage in CI", "#tests"],
+  ["eval", "measures what Claude follows", "#tests"],
+];
+
 export function Hero() {
   const cmd = useCopy("npx testbud audit");
   return (
@@ -122,14 +129,29 @@ export function Hero() {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-16 pt-6 sm:pt-12 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
         <div className="min-w-0 min-[1000px]:pt-6">
           <h1 className="mb-6 text-[clamp(30px,4.2vw,46px)] font-bold leading-[1.1] tracking-[-0.03em]">
-            Your agent setup is code.
+            Your Claude Code setup is code.
             <br />
             Why isn&apos;t it tested?
           </h1>
-          <p className="mb-10 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
-            It breaks silently: a missing import, a skill that can&apos;t
-            trigger, a tool name with a typo. testbud finds them in one command.
+          <p className="mb-6 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
+            Claude ignores a CLAUDE.md rule, a hook stops firing, a skill never
+            triggers, and nothing tells you.
           </p>
+          <dl className="mb-10 grid max-w-[480px] grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-[15px]">
+            {STEPS.map(([verb, what, href]) => (
+              <div key={verb} className="contents">
+                <dt className="font-mono text-muted-foreground">{verb}</dt>
+                <dd>
+                  <a
+                    href={href}
+                    className="underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+                  >
+                    {what}
+                  </a>
+                </dd>
+              </div>
+            ))}
+          </dl>
           <div className="flex items-center gap-3 font-mono text-[15px]">
             <span>
               <span className="select-none text-muted-foreground">$ </span>
