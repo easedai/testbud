@@ -125,9 +125,9 @@ export function Hero() {
             Lint and test your Claude Code setup.
           </h1>
           <p className="mb-10 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
-            A CLAUDE.md can import a file that doesn&apos;t exist, and a
-            subagent can ask for a tool that isn&apos;t real. Claude Code
-            won&apos;t tell you about either, but testbud will.
+            Your agent setup breaks silently: a missing import, a skill that
+            can&apos;t trigger, a tool name with a typo. testbud finds them in
+            one command.
           </p>
           <div className="flex items-center gap-3 font-mono text-[15px]">
             <span>
