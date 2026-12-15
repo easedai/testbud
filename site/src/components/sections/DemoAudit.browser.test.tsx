@@ -69,7 +69,9 @@ afterEach(cleanup);
 
 async function typeRepo(slug: string): Promise<void> {
   const user = userEvent.setup();
-  const open = screen.queryByRole("button", { name: /grade your own repo/i });
+  const open = screen.queryByRole("button", {
+    name: /grade another public repo/i,
+  });
   if (open) await user.click(open);
   const input = screen.getByLabelText(/GitHub repo to grade/i);
   await user.click(input);
@@ -140,7 +142,7 @@ describe("DemoAudit — the repo input is opt-in", () => {
     // Guards: the input (and its GitHub lookups) showing before any click.
     expect(screen.queryByLabelText(/GitHub repo to grade/i)).toBeNull();
     await user.click(
-      screen.getByRole("button", { name: /grade your own repo/i }),
+      screen.getByRole("button", { name: /grade another public repo/i }),
     );
     const input = screen.getByLabelText(/GitHub repo to grade/i);
     expect(document.activeElement).toBe(input);
@@ -171,7 +173,7 @@ describe("DemoAudit — chips stay instant", () => {
     // Baked report renders instantly: the chip is selected, the frame header
     // marks it an "example" (source tag), and fetch is never called.
     await waitFor(() => expect(chip.getAttribute("aria-pressed")).toBe("true"));
-    await screen.findByText(/· example$/);
+    await screen.findByText(/^example · /);
     expect(mockFetch).not.toHaveBeenCalled();
     // Guards: an example opens its baked report (?example=), the one shown here.
     const full = screen.getByRole("link", { name: /full report/i });
