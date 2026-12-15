@@ -57,6 +57,7 @@ import {
   hookProblem,
   isMeasurement,
   MEASUREMENT,
+  EXTRA_DEFINE_ARGUMENT,
   NOT_A_MEASUREMENT,
   type Measurement,
   type MeasurementHooks,
@@ -398,7 +399,10 @@ export function defineEval<K extends EvalKind>(
 export function defineEval(
   def: AnyEvalDefinitionInput | Measurement<EvalKind>,
   hooks?: MeasurementHooks<EvalKind>,
+  ...extra: readonly unknown[]
 ): object {
+  // A JavaScript caller can pass more: a dropped third argument is a dropped `assert`.
+  if (extra.length > 0) throw new TypeError(EXTRA_DEFINE_ARGUMENT);
   if (!isMeasurement(def)) {
     if (hooks !== undefined) throw new TypeError(NOT_A_MEASUREMENT);
     return branded(def);

@@ -164,6 +164,8 @@ function measurementOf<K extends EvalKind>(
 ): Measurement<K> {
   const stray = strayOption(kind, rest);
   if (stray !== undefined) throw new TypeError(strayOptionMessage(kind, stray));
+  const inSpec = specHookProblem(kind, spec);
+  if (inSpec !== undefined) throw new TypeError(inSpec);
   // Past `strayOption`, `rest[0]` is absent or an object holding only `evalDriver`.
   const driver: unknown =
     rest[0] === undefined
@@ -217,6 +219,26 @@ export function hookProblem(
   const what =
     key === "" ? "hooks is not an object" : `\`${key}\` is not a hook`;
   return `defineEval(${measureCall(kind)}, hooks): ${what}; the second argument takes \`assert\` and \`skipIf\`.`;
+}
+
+/**
+ * The words for a `defineEval` call with more than two arguments: the extra
+ * one would be dropped, and with it any `assert` it held. Pure.
+ */
+export const EXTRA_DEFINE_ARGUMENT =
+  "defineEval takes the measurement and one hooks object: defineEval(measure.<kind>(spec), { assert, skipIf }). A third argument would be dropped, and an `assert` in it never called.";
+
+/**
+ * Why a spec holds a hook, or `undefined`: `assert` and `skipIf` belong to
+ * defineEval, and a runner that checks no spec keys (the selection matrix)
+ * would ignore them, leaving an eval that cannot fail. Pure.
+ */
+function specHookProblem(kind: EvalKind, spec: unknown): string | undefined {
+  if (typeof spec !== "object" || spec === null) return undefined;
+  const hook = ["assert", "skipIf"].find((k) => Object.hasOwn(spec, k));
+  return hook === undefined
+    ? undefined
+    : `\`${hook}\` is a hook, not a field of the spec: it goes in defineEval's second argument — defineEval(${measureCall(kind, "spec")}, { ${hook} }).`;
 }
 
 /** The words for two arguments whose first is not a measurement. Pure. */

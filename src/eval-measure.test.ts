@@ -6,7 +6,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { defineEval, type EvalKind } from "./eval-define.js";
+import { defineEval, EVAL_KINDS, type EvalKind } from "./eval-define.js";
 import {
   hookProblem,
   isMeasurement,
@@ -113,4 +113,36 @@ test("a hook defineEval would drop beside a measurement throws, naming where it 
   // A hand-built mark naming no kind is not a measurement.
   assert.equal(isMeasurement({ [MEASUREMENT]: "measure" }), false);
   assert.equal(isMeasurement(null), false);
+});
+
+test("a third argument to defineEval throws, never dropped", () => {
+  const m = callMeasure("measureTriggerRate", SPECS.measureTriggerRate);
+  const define = (...args: unknown[]): unknown =>
+    Reflect.apply(defineEval, undefined, args);
+  // Guards: hooks split across two arguments lost the `assert` in the third, exit 0.
+  assert.throws(
+    () => define(m, { skipIf: () => false }, { assert: () => undefined }),
+    /defineEval takes the measurement and one hooks object/,
+  );
+  assert.throws(
+    () => define({ runEval: SPECS.runEval }, undefined, {}),
+    /defineEval takes/,
+  );
+});
+
+test("a hook written inside the spec throws, for every kind, naming where it goes", () => {
+  for (const kind of EVAL_KINDS) {
+    for (const hook of ["assert", "skipIf"]) {
+      // Guards: `measure.selectionMatrix({ pluginDir, assert })` — that runner
+      // checks no spec keys, so the gate was ignored and the eval exited 0.
+      assert.throws(
+        () => callMeasure(kind, { ...SPECS[kind], [hook]: () => undefined }),
+        new RegExp(
+          `\`${hook}\` is a hook, not a field of the spec: .*defineEval's second argument`,
+        ),
+      );
+    }
+    // The quiet half: the bare spec builds.
+    assert.ok(isMeasurement(callMeasure(kind, SPECS[kind])));
+  }
 });
