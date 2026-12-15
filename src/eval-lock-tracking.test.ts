@@ -1,10 +1,14 @@
 /**
  * The eval lock against a real `testbud eval` run: a lock recorded with
- * `--update` goes STALE when the eval file, a module it imports, a package it
- * imports, a file its scoring reads or an environment variable it declares
- * changes; and it still REPLAYS when nothing it reads changed — the project
- * moved to another path, only `assert` was edited, or an env var it never
- * declared changed. Model-free: the eval drives a fake `evalDriver`.
+ * `--update` goes STALE when the eval file, a module or package it imports,
+ * what an import resolves to (a hoisting change, an `imports` or `main` edit,
+ * a nearer `node_modules`), a file its scoring reads (one that appeared
+ * included, and one outside the nearest `package.json` in the same repo) or an
+ * environment variable it declares changes; and it still REPLAYS when nothing
+ * it reads changed — the project moved to another path, only `assert` was
+ * edited, or an env var it never declared changed. Enumerating `process.env`
+ * never writes the machine's variable names into the lock. Model-free: the
+ * eval drives a fake `evalDriver`.
  *
  * One `--update` records the lock; each case copies that project, plants one
  * change, and runs `--check` on the copy, so every check also runs at a path
@@ -12,16 +16,19 @@
  */
 import { afterAll, beforeAll, describe, it } from "vitest";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import * as Schema from "effect/Schema";
 
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 
@@ -35,22 +42,37 @@ function run(
   return runCliInProcess(args.split(" "), { cwd, env });
 }
 
-/** The fired check: reads a module, a package, a data file and two env vars. */
+/** The fired check: imports, a package through another, a data file, an optional file, env. */
 const FIRED =
   `(trace) => {\n` +
-  `    const data = JSON.parse(readFileSync(new URL("./data.json", import.meta.url), "utf8"));\n` +
+  `    const data = JSON.parse(readFileSync(new URL(DATA, import.meta.url), "utf8"));\n` +
+  `    let local = {};\n` +
+  `    try { local = JSON.parse(readFileSync(new URL("./override.json", import.meta.url), "utf8")); } catch {}\n` +
+  `    execFileSync(process.execPath, ["-e", ""], { env: { ...process.env, X: "1" } });\n` +
   `    const loose = process.env.THRESHOLD !== "strict";\n` +
   `    const other = process.env.OTHER_KNOB ?? "";\n` +
-  `    return data.fire && label === "A" && depValue === 1 && loose && other.length >= 0 && trace !== undefined;\n` +
+  `    return data.fire && !local.off && cfg.fire && label === "A" && depValue === 1 && viaOther === 1 && loose && other.length >= 0 && trace !== undefined;\n` +
   `  }`;
 
-function evalFile(assertBody: string): string {
+const DEFAULT_ASSERT = `if (r.n < 1) throw new Error("no runs");`;
+
+interface EvalShape {
+  readonly assertBody?: string;
+  readonly data?: string;
+  readonly lockExtra?: string;
+}
+
+function evalFile(shape: EvalShape = {}): string {
   return (
     `import { readFileSync } from "node:fs";\n` +
+    `import { execFileSync } from "node:child_process";\n` +
     `import { defineEval } from ${JSON.stringify(join(DIST, "entries/index.js"))};\n` +
     `import { parseClaudeRun } from ${JSON.stringify(join(DIST, "eval.js"))};\n` +
     `import { label } from "./lib/helper.mjs";\n` +
     `import { depValue } from "dep";\n` +
+    `import { viaOther } from "other";\n` +
+    `import cfg from "#cfg";\n` +
+    `const DATA = ${JSON.stringify(shape.data ?? "./data.json")};\n` +
     `const fake = () => Promise.resolve({ code: 0, stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }) });\n` +
     `export default defineEval({\n` +
     `  measureTriggerRate: {\n` +
@@ -63,62 +85,97 @@ function evalFile(assertBody: string): string {
     `    model: "claude-sonnet-4-6-20260101",\n` +
     `    spacingSec: 0,\n` +
     `    sandbox: { dangerouslyUnsandboxed: "a fake evalDriver" },\n` +
-    `    lock: { env: ["THRESHOLD"] },\n` +
+    `    lock: { env: ["THRESHOLD"]${shape.lockExtra ?? ""} },\n` +
     `  },\n` +
     `  evalDriver: { runner: fake, parse: parseClaudeRun },\n` +
-    `  assert: (r) => { ${assertBody} },\n` +
+    `  assert: (r) => { ${shape.assertBody ?? DEFAULT_ASSERT} },\n` +
     `});\n`
   );
 }
 
-function writeProject(dir: string): void {
-  writeFileSync(
+function write(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+/** A package with one module `i.js`. */
+function pkg(dir: string, version: string, source: string): void {
+  write(
     join(dir, "package.json"),
-    JSON.stringify({ name: "fixture", private: true }),
-  );
-  mkdirSync(join(dir, "skills", "greet"), { recursive: true });
-  writeFileSync(
-    join(dir, "skills", "greet", "SKILL.md"),
-    "---\nname: greet\ndescription: greets the user\n---\nhi\n",
-  );
-  mkdirSync(join(dir, "lib"));
-  writeFileSync(join(dir, "lib", "helper.mjs"), `export const label = "A";\n`);
-  const dep = join(dir, "node_modules", "dep");
-  mkdirSync(dep, { recursive: true });
-  writeFileSync(
-    join(dep, "package.json"),
     JSON.stringify({
-      name: "dep",
-      version: "1.0.0",
+      name: dir.split("/").pop(),
+      version,
       type: "module",
       main: "i.js",
     }),
   );
-  writeFileSync(join(dep, "i.js"), `export const depValue = 1;\n`);
-  writeFileSync(join(dir, "data.json"), `{ "fire": true }\n`);
-  writeFileSync(
-    join(dir, "x.eval.mjs"),
-    evalFile(`if (r.n < 1) throw new Error("no runs");`),
+  write(join(dir, "i.js"), source);
+}
+
+/** The eval's project at `dir`: `dep` hoisted at 1.0.0, `other` importing it, `#cfg` mapped. */
+function writeProject(dir: string, shape: EvalShape = {}): void {
+  write(
+    join(dir, "package.json"),
+    JSON.stringify({
+      name: "fixture",
+      private: true,
+      imports: { "#cfg": "./cfg-a.mjs" },
+    }),
   );
+  write(
+    join(dir, "skills", "greet", "SKILL.md"),
+    "---\nname: greet\ndescription: greets the user\n---\nhi\n",
+  );
+  write(join(dir, "lib", "helper.mjs"), `export const label = "A";\n`);
+  write(join(dir, "cfg-a.mjs"), `export default { fire: true };\n`);
+  write(join(dir, "cfg-b.mjs"), `export default { fire: false };\n`);
+  pkg(
+    join(dir, "node_modules", "dep"),
+    "1.0.0",
+    `export const depValue = 1;\n`,
+  );
+  pkg(
+    join(dir, "node_modules", "other"),
+    "1.0.0",
+    `export { depValue as viaOther } from "dep";\n`,
+  );
+  write(join(dir, "data.json"), `{ "fire": true }\n`);
+  write(join(dir, "x.eval.mjs"), evalFile(shape));
 }
 
 /** The env every run starts from: the declared var set, the undeclared one unset. */
-const ENV = { THRESHOLD: "loose", OTHER_KNOB: undefined };
+const ENV = {
+  THRESHOLD: "loose",
+  OTHER_KNOB: undefined,
+  TESTBUD_EVAL_LOCK: undefined,
+};
+
+const LOCK = join(".testbud", "eval-locks", "tracked.lock.json");
 
 let root = "";
 let recorded = "";
 let copies = 0;
 
-/** A copy of the recorded project at a new path, with `plant` applied, then `--check`. */
+/** A copy of `from` at a new path, with `plant` applied. */
+function copyOf(from: string, plant: (dir: string) => void): string {
+  copies += 1;
+  const dir = join(root, `copy-${String(copies)}`);
+  cpSync(from, dir, { recursive: true, verbatimSymlinks: true });
+  plant(dir);
+  return dir;
+}
+
+interface Ran {
+  readonly exitCode: number;
+  readonly out: string;
+}
+
+/** A copy of the recorded project with `plant` applied, then `--check`. */
 async function checkAfter(
   plant: (dir: string) => void,
   env: Record<string, string | undefined> = ENV,
-): Promise<{ readonly exitCode: number; readonly out: string }> {
-  copies += 1;
-  const dir = join(root, `copy-${String(copies)}`);
-  cpSync(recorded, dir, { recursive: true, verbatimSymlinks: true });
-  plant(dir);
-  const r = await run("eval --check x.eval.mjs", dir, env);
+): Promise<Ran> {
+  const r = await run("eval --check x.eval.mjs", copyOf(recorded, plant), env);
   return { exitCode: r.exitCode, out: r.stdout + r.stderr };
 }
 
@@ -128,7 +185,7 @@ function edit(path: string, from: string, to: string): void {
   writeFileSync(path, text.replace(from, to));
 }
 
-/** One planted change per input kind, and the lock key a stale message must name. */
+/** One planted change per input kind, and what a stale message must name. */
 const STALE: readonly {
   readonly what: string;
   readonly names: string;
@@ -157,10 +214,54 @@ const STALE: readonly {
     },
   },
   {
+    what: "what a package import resolves to: 2.0.0 hoisted, 1.0.0 nested",
+    names: "dep",
+    plant: (dir) => {
+      const nm = join(dir, "node_modules");
+      mkdirSync(join(nm, "other", "node_modules"));
+      renameSync(join(nm, "dep"), join(nm, "other", "node_modules", "dep"));
+      pkg(join(nm, "dep"), "2.0.0", `export const depValue = 2;\n`);
+    },
+  },
+  {
+    what: "a package's `main`, with no file edited",
+    names: "other",
+    plant: (dir) => {
+      const other = join(dir, "node_modules", "other");
+      edit(join(other, "package.json"), `"i.js"`, `"j.js"`);
+      write(join(other, "j.js"), readFileSync(join(other, "i.js"), "utf8"));
+    },
+  },
+  {
+    what: "a nearer node_modules for an import",
+    names: "dep",
+    plant: (dir) => {
+      pkg(
+        join(dir, "node_modules", "other", "node_modules", "dep"),
+        "1.0.1",
+        `export const depValue = 1;\n`,
+      );
+    },
+  },
+  {
+    what: "the project's `imports` map, with no file edited",
+    names: "#cfg",
+    plant: (dir) => {
+      edit(join(dir, "package.json"), "./cfg-a.mjs", "./cfg-b.mjs");
+    },
+  },
+  {
     what: "a file its scoring reads",
     names: "data.json",
     plant: (dir) => {
       edit(join(dir, "data.json"), "true", "false");
+    },
+  },
+  {
+    what: "a file it tried to read that now exists",
+    names: "override.json",
+    plant: (dir) => {
+      write(join(dir, "override.json"), `{ "off": true }\n`);
     },
   },
   {
@@ -174,7 +275,6 @@ const STALE: readonly {
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "testbud-lock-tracking-"));
   recorded = join(root, "recorded");
-  mkdirSync(recorded);
   writeProject(recorded);
   const up = await run("eval --update x.eval.mjs", recorded, ENV);
   assert.equal(up.exitCode, 0, up.stdout + up.stderr);
@@ -195,7 +295,7 @@ describe("eval lock: replays when nothing it reads changed", () => {
     const r = await checkAfter((dir) => {
       writeFileSync(
         join(dir, "x.eval.mjs"),
-        evalFile(`if (r.n < 2) throw new Error("want two");`),
+        evalFile({ assertBody: `if (r.n < 2) throw new Error("want two");` }),
       );
     });
     // Guards: assert re-runs on the replayed report, so its edit is not an input.
@@ -226,4 +326,80 @@ describe("eval lock: goes stale when what it reads changed", () => {
       assert.ok(r.out.includes(c.names), r.out);
     });
   }
+});
+
+interface LockFile {
+  readonly tracked?: { readonly envUnlocked: readonly string[] };
+}
+
+const LockFileSchema = Schema.Struct({
+  tracked: Schema.optional(
+    Schema.Struct({ envUnlocked: Schema.Array(Schema.String) }),
+  ),
+});
+
+function lockAt(dir: string): LockFile {
+  const raw: unknown = JSON.parse(readFileSync(join(dir, LOCK), "utf8"));
+  return Schema.decodeUnknownSync(LockFileSchema)(raw);
+}
+
+describe("eval lock: what lands in the committed file", () => {
+  it("names only the env vars the eval's code reads by name, never an inventory", () => {
+    // Guards: a spread of process.env into a child's env reads every name,
+    // and the machine's variable names must not reach a public lock.
+    assert.deepEqual(lockAt(recorded).tracked?.envUnlocked, ["OTHER_KNOB"]);
+  });
+
+  it("is recorded by a spec's own `lock.mode: update` under plain `testbud eval`", async () => {
+    const dir = copyOf(recorded, (d) => {
+      rmSync(join(d, ".testbud"), { recursive: true });
+      writeFileSync(
+        join(d, "x.eval.mjs"),
+        evalFile({ lockExtra: `, mode: "update"` }),
+      );
+    });
+    const r = await run("eval x.eval.mjs", dir, ENV);
+    // Guards: the public `mode` option records a tracked lock, not a refusal.
+    assert.equal(r.exitCode, 0, r.stdout + r.stderr);
+    assert.ok(lockAt(dir).tracked !== undefined);
+  });
+});
+
+/** A repository whose eval sits in `packages/app` and reads `shared/fixture.json`. */
+function writeMonorepo(dir: string, git: boolean): string {
+  const app = join(dir, "packages", "app");
+  writeProject(app, { data: "../../shared/fixture.json" });
+  write(join(dir, "shared", "fixture.json"), `{ "fire": true }\n`);
+  if (git) spawnSync("git", ["init", "-q"], { cwd: dir });
+  return app;
+}
+
+describe("eval lock: a read outside the eval's package", () => {
+  it("in the same repository is tracked", async () => {
+    const mono = join(root, "mono-git");
+    const app = writeMonorepo(mono, true);
+    const up = await run("eval --update x.eval.mjs", app, ENV);
+    assert.equal(up.exitCode, 0, up.stdout + up.stderr);
+    const copy = copyOf(mono, (d) => {
+      edit(join(d, "shared", "fixture.json"), "true", "false");
+    });
+    const r = await run(
+      "eval --check x.eval.mjs",
+      join(copy, "packages", "app"),
+      ENV,
+    );
+    // Guards: a monorepo fixture beside the eval's package is an input.
+    assert.equal(r.exitCode, 1, r.stdout + r.stderr);
+    assert.ok((r.stdout + r.stderr).includes("shared/fixture.json"));
+  });
+
+  it("outside any repository is named, never dropped silently", async () => {
+    const app = writeMonorepo(join(root, "mono-plain"), false);
+    const up = await run("eval --update x.eval.mjs", app, ENV);
+    assert.equal(up.exitCode, 0, up.stdout + up.stderr);
+    assert.ok(
+      (up.stdout + up.stderr).includes("fixture.json"),
+      up.stdout + up.stderr,
+    );
+  });
 });
