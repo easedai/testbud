@@ -155,7 +155,7 @@ describe("exclude e2e — `vendored` (bare name) excluded", () => {
     assert.doesNotMatch(r.out, /vendored\/plugin|skills\/demo/, "rows 3+7");
     assert.doesNotMatch(r.out, /does-not-exist/, "row 4");
     assert.doesNotMatch(r.out, /lonely\.md/, "row 5");
-    assert.match(r.out, /0 finding\(s\): 0 error, 0 warning/);
+    assert.match(r.out, /0 findings: 0 errors, 0 warnings \(exit 0\)/);
   });
 
   it("row 9: `audit --json` does not read the excluded instruction file", () => {

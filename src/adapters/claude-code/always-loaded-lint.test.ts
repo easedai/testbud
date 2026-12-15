@@ -186,7 +186,7 @@ describe("the skill listing over Claude Code's listing budget (6,000 chars)", ()
   it("--summary carries the one-line instruction for the session-start hook", async () => {
     const r = await lint(["--summary"]);
     expect(r.out).toContain(
-      `testbud: note — always-loaded context is over the harness's limit and no baseline is recorded — run \`${UPDATE_BASELINE_COMMAND}\``,
+      `testbud: note — always-loaded context is over the harness's limit and no baseline is recorded. Run \`${UPDATE_BASELINE_COMMAND}\``,
     );
   });
 
