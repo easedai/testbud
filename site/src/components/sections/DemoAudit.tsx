@@ -452,7 +452,7 @@ export function DemoAudit() {
             }}
             className="mt-5 inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-4 py-2 font-medium transition-colors hover:border-foreground"
           >
-            Grade your own repo ›
+            Grade your own repo →
           </button>
         </>
       )}
@@ -534,9 +534,9 @@ export function DemoAudit() {
         {report && (
           <a
             href={reportHref(frameView)}
-            className="text-[15px] font-medium text-accent no-underline hover:underline"
+            className="text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
           >
-            Open the full report ›
+            Open the full report →
           </a>
         )}
         {cachedAtOf(frameView) !== undefined && (

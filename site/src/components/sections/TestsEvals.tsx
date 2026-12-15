@@ -283,9 +283,9 @@ function MoreEvals({ items }: { items: readonly MoreEval[] }) {
               href={`${REPO}/examples/harness/${m.example}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 inline-block font-mono text-[13px] text-accent no-underline hover:underline"
+              className="mt-3 inline-block font-mono text-[13px] text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
             >
-              {m.example} ›
+              {m.example} →
             </a>
           </div>
         ))}
@@ -350,9 +350,9 @@ export function TestsEvals({ initialTab = 0 }: { initialTab?: number }) {
                 href={`${REPO}/${s.guide.doc}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-8 inline-block text-[15px] font-medium text-accent no-underline hover:underline"
+                className="mt-8 inline-block text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
               >
-                {s.guide.text} ›
+                {s.guide.text} →
               </a>
             </>
           );
@@ -362,9 +362,9 @@ export function TestsEvals({ initialTab = 0 }: { initialTab?: number }) {
         href={COVERAGE}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-3 block text-[15px] font-medium text-accent no-underline hover:underline"
+        className="mt-3 block text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
       >
-        What you can test, feature by feature ›
+        What you can test, feature by feature →
       </a>
     </section>
   );

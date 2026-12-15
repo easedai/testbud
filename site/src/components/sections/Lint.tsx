@@ -35,7 +35,7 @@ function DocLink({ href, children }: { href: string; children: string }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="mt-4 inline-block text-[15px] font-medium text-accent no-underline hover:underline"
+      className="mt-4 inline-block text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
     >
       {children}
     </a>
@@ -82,7 +82,7 @@ export function Lint() {
             No TypeScript? The same rule works as a comment in your CLAUDE.md.
           </p>
           <DocLink href={`${DOCS}/verifying-instruction-files.md`}>
-            How lint works ›
+            How lint works →
           </DocLink>
         </div>
         <div className="min-w-0">
@@ -112,7 +112,7 @@ export function Lint() {
             ))}
           </Term>
           <DocLink href={`${DOCS}/rules/context-creep.md`}>
-            How the context check works ›
+            How the context check works →
           </DocLink>
         </div>
       </div>

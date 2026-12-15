@@ -166,19 +166,25 @@
     box-shadow: 0 0 0 100vmax var(--band, hsl(var(--muted)));
     clip-path: inset(0 -100vmax);
   }
-  /* One pale colour per section, so a reader scrolling knows where one part
-     ends and the next begins: tests blue, lint amber, try green, start violet. */
-  .band-tests {
-    --band: #eff6ff;
-  }
-  .band-lint {
-    --band: #fffbeb;
-  }
+  /* Sections alternate white and zinc-50 with a hairline between them, so a
+     reader scrolling sees where one part ends: no hue, which reads dated. */
+  .band-tests,
   .band-try {
-    --band: #f0fdf4;
+    --band: #fafafa;
   }
+  .band-lint,
   .band-start {
-    --band: #f5f3ff;
+    --band: #ffffff;
+  }
+  .band-tests,
+  .band-lint,
+  .band-try,
+  .band-start {
+    /* A full-bleed hairline: border-image-outset paints past the column like
+       the box-shadow does, and neither adds scroll width. */
+    border-top: 1px solid transparent;
+    border-image: linear-gradient(#e4e4e7, #e4e4e7) 1 0 0 0 / 1px 0 0 0 / 0
+      100vmax;
   }
   .sheet {
     background: hsl(var(--card));

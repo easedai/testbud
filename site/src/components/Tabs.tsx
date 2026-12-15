@@ -31,7 +31,7 @@ export function Tabs({
     <div>
       <div
         role="tablist"
-        className="mb-6 flex flex-wrap gap-1 border-b border-border/60"
+        className="mb-8 inline-flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1"
       >
         {tabs.map((tab, i) => (
           <button
@@ -42,10 +42,10 @@ export function Tabs({
             aria-selected={i === active}
             aria-controls={`${id}-panel`}
             onClick={() => setActive(i)}
-            className={`-mb-px rounded-t-md border border-b-0 px-3 py-2 font-mono text-[13px] transition-colors ${
+            className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
               i === active
-                ? "border-border/60 bg-card text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
+                ? "bg-white text-foreground shadow-sm ring-1 ring-black/5"
+                : "text-zinc-500 hover:text-foreground"
             }`}
           >
             {tab.label}
