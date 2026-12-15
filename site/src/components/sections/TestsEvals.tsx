@@ -46,6 +46,24 @@ const EVAL: Pane = {
   output: skillEvalOutput(skillLock.report),
 };
 
+// What each tier can check today: the shipped (✅) cells of the coverage table
+// in docs/harness-testing.md#whats-covered-today. The eval rows are the
+// runnable examples under examples/harness/.
+const TEST_CHECKS = [
+  "A hook blocks or allows a command",
+  "A skill loads, resolves and has a usable description",
+  "CLAUDE.md and an output style reach the model",
+  "settings.json is applied",
+] as const;
+
+const EVAL_CHECKS = [
+  "A skill fires on the prompts it should",
+  "The model follows a rule in CLAUDE.md",
+  "A skill's output is right, and what it costs",
+  "A skill takes prompts meant for another one",
+  "Which commands the model tries to run",
+] as const;
+
 /** Every way to check each feature lives in its guide, not on this page. */
 const GUIDES: readonly { readonly text: string; readonly doc: string }[] = [
   { text: "CLAUDE.md", doc: "docs/checking/instruction-files.md" },
@@ -114,10 +132,14 @@ function PaneView({ pane }: { pane: Pane }) {
 function Column({
   title,
   line,
+  checks,
+  example,
   pane,
 }: {
   title: string;
   line: string;
+  checks: readonly string[];
+  example: string;
   pane: Pane;
 }) {
   return (
@@ -126,6 +148,17 @@ function Column({
         {title}
       </h3>
       <p className="mb-5 mt-1.5 text-muted-foreground">{line}</p>
+      <ul className="mb-6 space-y-1.5 text-[15px]">
+        {checks.map((c) => (
+          <li key={c} className="flex gap-2.5">
+            <span className="text-muted-foreground" aria-hidden>
+              ·
+            </span>
+            {c}
+          </li>
+        ))}
+      </ul>
+      <p className="mb-3 text-sm text-muted-foreground">{example}</p>
       <PaneView pane={pane} />
     </div>
   );
@@ -141,12 +174,16 @@ export function TestsEvals() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
         <Column
           title="Tests"
-          line="Does your guard still block? A test sends your hook the event Claude Code would, with no model and no key, and fails CI the day it lets a force-push through."
+          line="Deterministic: the same answer every run, with no model and no API key, so it is free to run in CI."
+          checks={TEST_CHECKS}
+          example="Example: a force-push guard that stopped blocking."
           pane={TEST}
         />
         <Column
           title="Evals"
-          line="Does your skill fire? A real model gets ten phrasings of one request, three times each, and you see the ones it missed."
+          line="A real model runs your task with and without your setup, and you see what changed."
+          checks={EVAL_CHECKS}
+          example="Example: does the superpowers TDD skill fire?"
           pane={EVAL}
         />
       </div>
