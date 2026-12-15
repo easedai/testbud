@@ -111,7 +111,7 @@ function headLines(
   paint: Paint,
 ): readonly string[] {
   const s = report.score;
-  const title = `testbud audit · ${name}`;
+  const title = name;
   const inv = inventoryLine(report.inventory);
   const right =
     s.grade === null ? "not scored" : `${s.grade}  ${String(s.overall)}/100`;

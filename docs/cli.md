@@ -736,7 +736,7 @@ and a self-contained **HTML report**. It's a local report, not a CI step (CI use
 [`lint`](#lint-files)).
 
 ```
-testbud audit · notes                                  A  90/100
+notes                                                  A  90/100
   2 skills
 ────────────────────────────────────────────────────────────────
 

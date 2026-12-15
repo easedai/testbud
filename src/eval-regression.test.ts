@@ -114,7 +114,7 @@ test("a regression names the statistic that decided it", () => {
     },
     (e: unknown) =>
       e instanceof Error &&
-      /e\/on\/pass WORSE \(2\/20 \[[\d.]+, [\d.]+\] vs 20\/20 \[[\d.]+, [\d.]+\], Wilson\)/.test(
+      /e\/on\/pass WORSE \(2\/20 vs 20\/20; likely ranges [\d.]+-[\d.]+ vs [\d.]+-[\d.]+, Wilson\)/.test(
         e.message,
       ) &&
       !/p=/.test(e.message),

@@ -159,8 +159,8 @@ export function flipVerdict(v: Verdict): Verdict {
 }
 
 const pct = (x: number): string => x.toFixed(2);
-const tally = (i: Interval): string =>
-  `${String(i.k)}/${String(i.n)} [${pct(i.lo)}, ${pct(i.hi)}]`;
+const tally = (i: Interval): string => `${String(i.k)}/${String(i.n)}`;
+const range = (i: Interval): string => `${pct(i.lo)}-${pct(i.hi)}`;
 const LABEL = {
   better: "BETTER",
   worse: "WORSE",
@@ -172,8 +172,8 @@ export function describeVerdict(v: Verdict): string {
   if (v.kind === "unmeasured") return `UNMEASURED (${v.why})`;
   const why =
     v.test === "wilson"
-      ? `${tally(v.arm)} vs ${tally(v.baseline)}, Wilson`
-      : `Δ=${v.delta.toFixed(3)}, p=${v.pValue.toFixed(3)}, Welch`;
-  const hint = v.kind === "no-signal" ? " — raise trials" : "";
+      ? `${tally(v.arm)} vs ${tally(v.baseline)}; likely ranges ${range(v.arm)} vs ${range(v.baseline)}, Wilson`
+      : `difference ${v.delta.toFixed(3)}, p=${v.pValue.toFixed(3)}, Welch`;
+  const hint = v.kind === "no-signal" ? "; run more trials" : "";
   return `${LABEL[v.kind]} (${why})${hint}`;
 }

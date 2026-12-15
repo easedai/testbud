@@ -1,4 +1,4 @@
-testbud audit · lint-mixed-findings                    D  67/100
+my-app                                                 D  67/100
   2 skills · 1 hook
 ────────────────────────────────────────────────────────────────
 

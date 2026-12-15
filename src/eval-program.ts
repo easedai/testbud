@@ -16,6 +16,7 @@ import { trialsOverride } from "./eval-entry.js";
 import { main } from "./eval-run.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { diskView } from "./host/disk-view.io.js";
+import { terminalPaint } from "./term-colour.js";
 
 const file = process.argv.at(2);
 if (file === undefined) {
@@ -29,5 +30,6 @@ process.exit(
     trials: trialsOverride(process.env["TESTBUD_TRIALS"]),
     host: evalHost,
     viewOf: diskView,
+    paint: terminalPaint(process.stdout.isTTY, process.env),
   }),
 );

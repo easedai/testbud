@@ -6,6 +6,7 @@
  */
 import type { AnyReport } from "./eval-entry.js";
 import { formatEvalReport, formatTriggerRateReport } from "./eval-format.js";
+import { plain, type Paint } from "./term-render.js";
 import { formatSelectionReport } from "./scan-behavioral.js";
 
 /** A `runEval` spec's `baseline` arm; the run already refused one naming no arm. */
@@ -18,10 +19,14 @@ function baselineOf(spec: unknown): string | undefined {
  * A report as `testbud eval` prints it, with the formatter that matches its
  * shape. A `runEval` spec's `baseline` adds the verdict lines (#923).
  */
-export function reportText(report: AnyReport, spec: unknown): string {
+export function reportText(
+  report: AnyReport,
+  spec: unknown,
+  paint: Paint = plain,
+): string {
   if ("perPrompt" in report) return formatTriggerRateReport(report);
   if ("arms" in report)
-    return formatEvalReport(report, { baseline: baselineOf(spec) });
+    return formatEvalReport(report, { baseline: baselineOf(spec), paint });
   return formatSelectionReport(report);
 }
 

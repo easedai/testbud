@@ -390,7 +390,7 @@ import { optimize, formatRecommendations } from "./optimize.js";
 import { shareLinkForRemote } from "./share-link.js";
 import { formatAuditScore } from "./audit-score.js";
 import { formatFirstScreen } from "./audit-first-screen.js";
-import { installedSkillsLine } from "./score-core.js";
+import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
 import {
   autoTriggerPrompts,
   AUTO_RECALL_COUNT,
@@ -611,6 +611,10 @@ import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { outsideBundles } from "./reference-sources.js";
 import { cleanupTmpDir } from "./core/tmp-root.js";
+
+/** "1 error", "3 errors". */
+const errorCount = (n: number): string =>
+  `${String(n)} ${pluralizeLabel(n, "error(s)")}`;
 
 /**
  * THE RULE SET, WIRED IN — the composition root's one job for rules. Core
@@ -1291,7 +1295,7 @@ function compileGeneratorSkillToFile(
     );
     return true;
   }
-  console.log(`\n✗ ${specPath} — ${String(errors.length)} error(s)`);
+  console.log(`\n✗ ${specPath}: ${errorCount(errors.length)}`);
   for (const e of errors) console.log(`  ${e.type}: ${e.message}`);
   return false;
 }
@@ -1330,7 +1334,7 @@ async function compileInstructionFileToFile(
     for (const w of warnings) console.log(`  ${w.message}`);
   }
   if (errors.length > 0) {
-    console.log(`\n✗ ${specPath} — ${String(errors.length)} error(s)`);
+    console.log(`\n✗ ${specPath}: ${errorCount(errors.length)}`);
     printErrors(specPath, errors);
     // 🔴 NOTHING IS WRITTEN ON A FAILED COMPILE (#173).
     //
@@ -1346,7 +1350,7 @@ async function compileInstructionFileToFile(
     // better than replacing it with a broken one: the error is on screen, the
     // exit code is 1, and no green hash is minted over a known-bad file.
     console.log(
-      `  → ${primaryOutput} was NOT written; the previous version is left in place.`,
+      `  → ${primaryOutput} was not written; the previous version is left in place.`,
     );
     return false;
   }
@@ -1538,7 +1542,7 @@ function reportSkillCompile(
     printWarnings(specPath, warnings);
     return true;
   }
-  console.log(`\n✗ ${specPath} — ${String(errors.length)} error(s)`);
+  console.log(`\n✗ ${specPath}: ${errorCount(errors.length)}`);
   printErrors(specPath, errors);
   printWarnings(specPath, warnings);
   return false;
@@ -1574,7 +1578,7 @@ async function compileAgentToFile(
     printWarnings(specPath, warnings);
     return true;
   }
-  console.log(`\n✗ ${specPath} — ${String(errors.length)} error(s)`);
+  console.log(`\n✗ ${specPath}: ${errorCount(errors.length)}`);
   printErrors(specPath, errors);
   printWarnings(specPath, warnings);
   return false;
@@ -1604,7 +1608,7 @@ function compileRailwayToFile(
     );
     return true;
   }
-  console.log(`\n✗ ${specPath} — ${String(errors.length)} error(s)`);
+  console.log(`\n✗ ${specPath}: ${errorCount(errors.length)}`);
   printErrors(specPath, errors);
   return false;
 }

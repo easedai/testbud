@@ -59,6 +59,7 @@ import {
   type TriggerRateSpec,
 } from "./eval.js";
 import { reportText, ungatedLine } from "./eval-print.js";
+import type { Paint } from "./term-render.js";
 import { recordUngated } from "./check-count.js";
 import { measureSelectionMatrix } from "./scan-behavioral.js";
 
@@ -160,6 +161,8 @@ export interface RunDefinitionOptions {
   readonly viewOf: ViewOf;
   /** The message for a value that is not a description. */
   readonly notADescription?: (why: string) => string;
+  /** How the report's verdicts and marks are coloured; plain when absent. */
+  readonly paint?: Paint;
 }
 
 /**
@@ -204,7 +207,7 @@ async function runReady(
     host: o.host,
     viewOf: o.viewOf,
   });
-  console.log(reportText(report, spec));
+  console.log(reportText(report, spec, o.paint));
   const failure = runFailure(o.label, kind, report, spec);
   if (failure !== undefined)
     return failed(failure.code, failure.message, report);

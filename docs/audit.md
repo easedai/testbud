@@ -21,7 +21,7 @@ opens it in your browser.
 A plain `audit` prints a short first screen:
 
 ```
-testbud audit · my-repo                                D  64/100
+my-repo                                                D  64/100
   2 skills · 1 agent
 ────────────────────────────────────────────────────────────────
 
