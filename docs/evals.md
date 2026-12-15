@@ -50,11 +50,11 @@ This is `runEval`, arms × trials → mean ± se, and a delta only counts if it 
 
 **One headline number is how vendors mislead.** Always measure three:
 
-| Metric               | What it is                                                                                            | Why                                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Bill** (`costUsd`) | `total_cost_usd` for the run, already weights cache reads ~0.1× and output 1×.                        | The honest cost. A "saved tokens" claim can't hide behind cheap cache. **This is the number you decide on.** |
-| **Target**           | Whatever the thing claims to move, output tokens, latency, tool calls.                                | Verify the claim **on its own terms**.                                                                       |
-| **Blast radius**     | Correctness, a deterministic 1/0 a `check(ctx)` returns over the written artifact (not an LLM judge). | A win on the bill or target that **regresses correctness is not a win.** The column a headline never shows.  |
+| Metric               | What it is                                                                                                                 | Why                                                                                                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Bill** (`costUsd`) | `total_cost_usd` for the run, already weights cache reads ~0.1× and output 1×.                                             | The honest cost. A "saved tokens" claim can't hide behind cheap cache. **This is the number you decide on.** |
+| **Target**           | Whatever the thing claims to move, output tokens, latency, tool calls.                                                     | Verify the claim **on its own terms**.                                                                       |
+| **Blast radius**     | Correctness, a deterministic 1/0 a check or a `measure(ctx)` metric computes from the written artifact (not an LLM judge). | A win on the bill or target that **regresses correctness is not a win.** The column a headline never shows.  |
 
 ⚠️ On real agentic coding, **output tokens are a one-digit % of the session**. The rest is input and cache from file reads and tool results. So an output-only "% saved" headline overstates the real bill impact by ~10 to 50×. Measuring the bill separately is mandatory.
 
@@ -188,9 +188,10 @@ measurement is the shape of the experiment, built by one of three functions on
 a skill fire on the right prompts) and `measure.selectionMatrix(spec)` (which
 sibling skill wins a prompt). What you check in each run, its output, process,
 side effects or cost, is a separate choice made inside the measurement.
-**[What an eval can measure](eval-measurements.md)** covers both: each
-built-in's report and lock, the checks and `measure(ctx)` recipes for
-everything else, and a table of what is possible today and what is not.
+**[What an eval can measure](eval-measurements.md)** covers both: a
+[table of what is possible today and what is not](eval-measurements.md#what-is-possible-and-what-is-not),
+[how to build your own](eval-measurements.md#build-your-own-with-todays-api)
+with the checks and `measure(ctx)`, and each built-in's report and lock.
 
 The hooks, `assert` and `skipIf`, go in the second argument, and `report` in
 `assert` is typed by the measurement, with no annotation. Only a trigger rate
@@ -623,7 +624,7 @@ To A/B a skill against no-skill, replace the top-level `project` with `arms: { b
 | Baseline vs skill A/B                                   | ✅ First-class (a `runEval` eval with `arms` + significance).                                                                                                                                                                                                                                                      |
 | **Redteam suites**                                      | ⚠️ **Not covered.** testbud has a safety-hook battery (`runGuardrail`) and judged adversarial checks, but **no redteam _generator_**. Keep promptfoo (or your own adversarial prompts) for that.                                                                                                                   |
 | Skills with **real side effects** (write to a DB, etc.) | 🧪 testbud has an **experimental** tier that runs the skill against a disposable container and checks the real result, [R3](#experimental-real-side-effect-testing). promptfoo has **no equivalent** (it grades the model's text. It never runs a real side effect), so this is a capability you _gain_, not lose. |
-| `javascript`/`python` assertions                        | ✍️ Manual, port the logic into a custom `measure` callback (the spec field, not the runner).                                                                                                                                                                                                                       |
+| `javascript`/`python` assertions                        | ✍️ Manual, port the logic into a custom `measure` callback or `check(name, fn)` ([how](eval-measurements.md#build-your-own-with-todays-api)).                                                                                                                                                                      |
 
 ## See also
 

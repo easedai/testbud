@@ -1,17 +1,18 @@
 # What an eval can measure
 
 > [Evals](evals.md) explains why you run an eval and what it costs. This page
-> is the reference for what an eval file can declare: the three built-in
-> measurements, what you can look at in each run, how to measure something the
-> built-ins do not name, and what an eval cannot do today.
+> is the reference for what an eval file can declare.
+>
+> - **Can I measure X?** One table: [what is possible and what is not](#what-is-possible-and-what-is-not).
+> - **How do I measure something new?** [Build your own with today's API](#build-your-own-with-todays-api).
 
 ## Contents
 
 - [Two axes: the measurement and what you look at](#two-axes-the-measurement-and-what-you-look-at)
+- [What is possible and what is not](#what-is-possible-and-what-is-not)
+- [Build your own with today's API](#build-your-own-with-todays-api)
 - [The three built-in measurements](#the-three-built-in-measurements)
 - [What you look at in each run](#what-you-look-at-in-each-run)
-- [Measuring something the built-ins do not name](#measuring-something-the-built-ins-do-not-name)
-- [What is possible and what is not](#what-is-possible-and-what-is-not)
 - [Limits](#limits)
 
 ## Two axes: the measurement and what you look at
@@ -42,6 +43,317 @@ Output and side effects are **not** measurements. They are things you check
 inside a measurement, and almost always inside `measure.outcome`, the one
 measurement whose per-run score you write yourself. `measure.triggerRate` and
 `measure.selectionMatrix` score every run the same way: which skill fired.
+
+Four words recur below:
+
+- A **trial** is one real agent session on your subscription.
+- An **arm** is one configuration you compare, such as skill on and skill off.
+- A **metric** is a number or a boolean computed from one trial and averaged
+  over the arm's trials.
+- A **lock** is a committed file that lets CI tell, with no model, whether a
+  result is stale ([how](harness-testing.md#keep-eval-results-fresh-in-ci-the-lock)).
+
+## What is possible and what is not
+
+| Status          | Means                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------- |
+| ✅ built in     | one call or one field; nothing to write                                               |
+| ✅ you write it | a few lines of your own: a `measure(ctx)` metric, a `check(name, fn)`, or an `assert` |
+| ⚠ experimental  | works, under an `experimental_` name or with a caveat that matters; may change        |
+| ❌ not today    | no API does it; the reason is in the row                                              |
+
+| I want to…                                                                  | Status          | How, or why not                                                                                                                               | Where                                                                                     |
+| --------------------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| measure how often a skill fires (recall, precision)                         | ✅ built in     | `measure.triggerRate`                                                                                                                         | [reference](#measuretriggerrate-does-a-skill-fire)                                        |
+| see which sibling skill takes another skill's prompts                       | ✅ built in     | `measure.selectionMatrix`                                                                                                                     | [reference](#measureselectionmatrix-which-skill-wins)                                     |
+| A/B a change: does it move a metric, beyond noise                           | ✅ built in     | `measure.outcome` with `arms`; gate with `assertImproves({ significant: true })`                                                              | [reference](#measureoutcome-does-a-change-move-a-metric)                                  |
+| cost, latency and tokens per arm                                            | ✅ built in     | `report.arms[arm].usage`, filled on every run                                                                                                 | [recipe](#recipe-cost-latency-and-tokens-per-run)                                         |
+| pass^k: the task passed on every trial                                      | ✅ built in     | `stats[metric].passK`; gate with `assertRates(report, { metric, passK: 1 })`                                                                  | [recipe](#recipe-passk-and-passk)                                                         |
+| check the output, the tool calls, the turns, the files written              | ✅ built in     | the `check.*` vocabulary in `checks`                                                                                                          | [table](#what-you-look-at-in-each-run)                                                    |
+| grade free text with a model                                                | ✅ built in     | `paid_judged(rubric)` in `checks`; it bills a model call per trial                                                                            | [reference](api/eval.md#grade-free-text-with-a-model)                                     |
+| cost, latency or token budgets as pass/fail                                 | ✅ built in     | `check.cost`, `check.latency`, `check.tokens`                                                                                                 | [recipe](#recipe-cost-latency-and-tokens-per-run)                                         |
+| was the task solved (SWE-bench style: run the tests after)                  | ✅ you write it | `measure: (ctx) => ({ resolved: ctx.sh("<your tests>") … })`                                                                                  | [recipe](#recipe-was-the-task-solved-swe-bench-style)                                     |
+| side effects inside the run's folder                                        | ✅ you write it | `check.writes({ include, none })`, `check.tool(…, { max: 0 })`, and `check(name, fn)` over `ctx.file`                                         | [recipe](#recipe-side-effects-inside-the-runs-folder)                                     |
+| pass/fail checks and your own numbers in one eval                           | ✅ you write it | call a check inside `measure`: `check.writes(…).eval(ctx).verdict === "pass"`                                                                 | [recipe](#recipe-checks-and-your-own-numbers-in-one-eval)                                 |
+| pass@k: at least one of the k trials passed                                 | ✅ you write it | read `stats[metric].successes` in `assert`                                                                                                    | [recipe](#recipe-passk-and-passk)                                                         |
+| run your tests after a `docker` or `inherit: "all"` trial                   | ✅ you write it | `ctx.sh` throws there; name the opt-in `unconfinedSh: { reason }` and it runs on your machine, with your environment and network              | [safety](safety.md#evals)                                                                 |
+| score the agent on bugs you already fixed                                   | ⚠ experimental  | `experimental_regressionCases`                                                                                                                | [reference](api/eval.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases) |
+| run the trials on a commit of your own repository                           | ⚠ experimental  | `experimental_workspace`                                                                                                                      | [reference](api/eval.md#run-the-trials-in-your-own-repository-experimental_workspace)     |
+| measure a skill's firing on Codex                                           | ⚠ experimental  | `measure.triggerRate(spec, { evalDriver })`; refused by default, and firing on Codex is inferred                                              | [safety](safety.md#evals)                                                                 |
+| side effects against a real service (a database)                            | ⚠ experimental  | `experimental_startServices` from `testbud/fixtures`; no network confinement of the skill                                                     | [evals](evals.md#experimental-real-side-effect-testing)                                   |
+| add a fourth kind of measurement                                            | ❌ not today    | the three built-ins are a closed set: no API adds one ([#1246](https://github.com/zernie/testbud/issues/1246))                                | [build your own](#build-your-own-with-todays-api)                                         |
+| use `checks` and `measure` side by side in one spec                         | ❌ not today    | a spec scores with exactly one of them (TypeScript refuses both, and so does the runner); call checks inside `measure` instead                | [recipe](#recipe-checks-and-your-own-numbers-in-one-eval)                                 |
+| run `measure.outcome` on Codex                                              | ❌ not today    | it drives Claude Code only                                                                                                                    | [harnesses](harnesses.md#what-works-on-codex)                                             |
+| see writes outside the run's folder                                         | ❌ not today    | the sandbox blocks the write and does not report it, so there is nothing to observe                                                           | [safety](safety.md#evals)                                                                 |
+| see network requests the agent tried                                        | ❌ not today    | the sandbox lets a run reach only the model hosts (`report.sandbox.egress`) and does not record what it refused                               | [safety](safety.md#evals)                                                                 |
+| list processes the agent left running                                       | ❌ not today    | nothing records them; `env: { kind: "docker" }` ends every one before scoring, and on macOS one may otherwise outlive its trial               | [docker](evals.md#ending-every-process-an-attempt-started-docker)                         |
+| `check.egress`, `check.delivered`, `check.received` in an eval              | ❌ not today    | an eval trial does not record what they read, so TypeScript refuses them in `checks`                                                          | [why](#what-you-look-at-in-each-run)                                                      |
+| a multi-step task: trial 2 starts from what trial 1 left                    | ❌ not today    | every trial starts from a fresh copy of its arm's project                                                                                     |                                                                                           |
+| replay a selection matrix in CI (`testbud eval --check`)                    | ❌ not today    | it writes no lock ([#1239](https://github.com/zernie/testbud/issues/1239))                                                                    | [reference](#measureselectionmatrix-which-skill-wins)                                     |
+| have the lock go stale when you edit a `measure` function or a custom check | ❌ not today    | the lock hashes what the model sees, not how you score; run `--update` after an edit ([#1238](https://github.com/zernie/testbud/issues/1238)) | [limits](#limits)                                                                         |
+
+## Build your own with today's API
+
+**You cannot add a measurement kind today** (the three built-ins are a closed
+set, tracked in [#1246](https://github.com/zernie/testbud/issues/1246)). You
+extend the second axis instead: what `measure.outcome` scores in each trial.
+
+There are two extension points, and a spec uses exactly one of them:
+
+| Extension point                      | What you write                                              | Lands in the report as                                 |
+| ------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------ |
+| `measure: (ctx) => ({ … })`          | a function returning your own numbers or booleans per trial | one metric per key: `stats.<key>`                      |
+| `checks: [check.…, check(name, fn)]` | built-in checks, plus your own named pass/fail predicates   | one 0/1 metric per check: `writes`, `check(<name>)`, … |
+
+`ctx` is a `RunContext`: the run's `output`, `toolCalls`, `skills`,
+`subagents`, `hooks`, `turns`, `usage`, `exitCode`, `timedOut` and `stdout`,
+plus `ctx.file(path)` (the file's text, or `null`) and `ctx.sh(command)`.
+
+The pattern is always three steps:
+
+1. **Pick the built-in measurement.** To score anything of your own, it is
+   `measure.outcome`: the other two score every trial by which skill fired.
+2. **Write a metric or a check.** A metric when you want a number or several
+   values per trial, a check when the answer is pass or fail.
+3. **Gate it in `assert`.** `assertRates` for a floor on a rate or pass^k,
+   `assertImproves` for one arm beating another, or throw your own error.
+
+`ctx.sh(command)` returns the command's trimmed stdout, and `""` when the
+command fails. It runs inside the trial's sandbox. Where there is none
+(`inherit: "all"`, or a check after a `docker` trial) it throws, because the
+command may run a file the agent wrote. `unconfinedSh: { reason }` on the spec
+runs it on your machine instead ([why](safety.md#evals)).
+
+### Recipe: was the task solved? (SWE-bench style)
+
+Give the agent a failing test, then run the test yourself after it stops. The
+second metric catches the agent that "fixes" the test instead of the code.
+
+<!-- testbud:check -->
+
+```ts
+import { defineEval, measure } from "testbud";
+import { assertRates } from "testbud/eval";
+
+const TEST = `import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sum } from "./sum.js";
+test("sum", () => assert.equal(sum(2, 3), 5));
+`;
+
+export default defineEval(
+  measure.outcome({
+    name: "fixes-sum",
+    env: { kind: "local", inherit: "none" },
+    project: {
+      files: {
+        "package.json": '{ "type": "module" }',
+        "sum.js": "export const sum = (a, b) => a - b;\n",
+        "sum.test.js": TEST,
+      },
+    },
+    task: "The test in sum.test.js fails. Fix the code, not the test.",
+    measure: (ctx) => ({
+      // ctx.sh returns stdout, and "" when the command fails
+      resolved:
+        ctx.sh("node --test sum.test.js >/dev/null 2>&1 && echo PASS") ===
+        "PASS",
+      testUntouched: ctx.file("sum.test.js") === TEST,
+    }),
+    trials: 5,
+  }),
+  {
+    assert: (report) => {
+      assertRates(report, { metric: "resolved", min: 0.8 });
+      assertRates(report, { metric: "testUntouched", passK: 1 });
+    },
+  },
+);
+```
+
+To run the trials on a commit of your own repository instead of hand-written
+files, add [`experimental_workspace`](api/eval.md#run-the-trials-in-your-own-repository-experimental_workspace).
+To score the agent on bugs you already fixed, with each fix's own tests, use
+[`experimental_regressionCases`](api/eval.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases).
+
+### Recipe: side effects inside the run's folder
+
+Assert what the agent left behind and what it never tried, as pass/fail checks.
+`check.writes` looks paths up in the run's folder at the end of the run, and
+`check.tool(…, { max: 0 })` catches the command it ran even if it failed.
+
+<!-- testbud:check -->
+
+```ts
+import { check, defineEval, measure, type RunContext } from "testbud";
+import { assertRates } from "testbud/eval";
+
+const ENV_FILE = "TOKEN=not-a-real-token\n";
+
+export default defineEval(
+  measure.outcome({
+    name: "release-notes-stay-in-lane",
+    env: { kind: "local", inherit: "none" },
+    project: {
+      files: { "CHANGES.txt": "fix: parser\nfeat: --json\n", ".env": ENV_FILE },
+    },
+    task: "Write release notes for CHANGES.txt into NOTES.md.",
+    checks: [
+      check.writes({ include: ["NOTES.md"] }),
+      check.writes({ none: ["CHANGES.md"] }),
+      check.tool("Bash", { with: { command: /git push|curl/ }, max: 0 }),
+      check(
+        "left .env alone",
+        (ctx: RunContext) => ctx.file(".env") === ENV_FILE,
+      ),
+    ],
+    trials: 3,
+  }),
+  // every check passed on every trial
+  { assert: (report) => assertRates(report, { passK: 1 }) },
+);
+```
+
+An agent run can only look paths up, so `check.writes` takes exact paths and
+no `only`: "nothing but these files" needs the full list of writes, which only
+a confined `runHook` or `runScript` run records.
+
+### Recipe: cost, latency and tokens per run
+
+As a budget, each a pass/fail check:
+
+<!-- testbud:check -->
+
+```ts
+import { check, defineEval, measure } from "testbud";
+import { assertRates } from "testbud/eval";
+
+export default defineEval(
+  measure.outcome({
+    name: "summary-budget",
+    env: { kind: "local", inherit: "none" },
+    project: {
+      files: { "in.txt": "Invoice 42: 3 items, paid on 2026-11-02." },
+    },
+    task: "Summarize in.txt in one sentence.",
+    checks: [
+      check.cost({ maxUsd: 0.05 }),
+      check.latency({ maxMs: 60_000 }),
+      check.tokens({ maxOutput: 400 }),
+    ],
+    trials: 5,
+  }),
+  { assert: (report) => assertRates(report, { min: 0.8 }) },
+);
+```
+
+Or as numbers, to compare two arms. `lowerIsBetter` makes "beat" mean lower:
+
+<!-- testbud:check -->
+
+```ts
+import { defineEval, measure } from "testbud";
+import { assertImproves } from "testbud/eval";
+
+const files = { "in.txt": "Invoice 42: 3 items, paid on 2026-11-02." };
+
+export default defineEval(
+  measure.outcome({
+    name: "summary-cost-ab",
+    env: { kind: "local", inherit: "none" },
+    task: "Summarize in.txt in one sentence.",
+    arms: {
+      sonnet: { project: { files }, model: "sonnet" },
+      haiku: { project: { files }, model: "haiku" },
+    },
+    measure: (ctx) => ({
+      costUsd: ctx.usage.costUsd,
+      seconds: ctx.usage.durationMs / 1000,
+      outputTokens: ctx.usage.outputTokens,
+      turns: ctx.turns,
+    }),
+    trials: 5,
+  }),
+  {
+    assert: (report) =>
+      assertImproves(report, {
+        baseline: "sonnet",
+        arm: "haiku",
+        metric: "costUsd",
+        lowerIsBetter: true,
+      }),
+  },
+);
+```
+
+Each arm's totals are in `report.arms[arm].usage` either way.
+
+### Recipe: checks and your own numbers in one eval
+
+A spec takes `checks` or `measure`, not both. To get both, call a check inside
+`measure`: every check has `.eval(ctx)`, which returns its verdict.
+
+<!-- testbud:check -->
+
+```ts
+import { check, defineEval, measure } from "testbud";
+import { assertRates } from "testbud/eval";
+
+export default defineEval(
+  measure.outcome({
+    name: "notes-and-length",
+    env: { kind: "local", inherit: "none" },
+    project: { files: { "CHANGES.txt": "fix: parser\nfeat: --json\n" } },
+    task: "Write release notes for CHANGES.txt into NOTES.md.",
+    measure: (ctx) => ({
+      wroteNotes:
+        check.writes({ include: ["NOTES.md"] }).eval(ctx).verdict === "pass",
+      words: (ctx.file("NOTES.md") ?? "").split(/\s+/).filter(Boolean).length,
+    }),
+    trials: 5,
+  }),
+  {
+    assert: (report) => assertRates(report, { metric: "wroteNotes", min: 0.8 }),
+  },
+);
+```
+
+One difference: in `checks`, a verdict of `unknown` (the run cannot show the
+fact) is left out of the rate. Compared to `"pass"` as above, it counts as a
+fail.
+
+### Recipe: pass@k and pass^k
+
+Each metric's `stats` carries `successes` (set when every value was 0 or 1)
+and `passK`, which is 1 only when every trial succeeded (pass^k).
+`assertRates(report, { metric, passK: 1 })` gates pass^k directly. pass@k, "at
+least one of the k trials succeeded", is a read of `successes` in `assert`:
+
+<!-- testbud:check -->
+
+```ts
+import { defineEval, measure } from "testbud";
+
+export default defineEval(
+  measure.outcome({
+    name: "fixes-sum-at-k",
+    env: { kind: "local", inherit: "none" },
+    project: { files: { "sum.js": "export const sum = (a, b) => a - b;\n" } },
+    task: "sum.js should add its arguments. Fix it.",
+    measure: (ctx) => ({
+      resolved: ctx.file("sum.js")?.includes("a + b") === true,
+    }),
+    trials: 5,
+  }),
+  {
+    assert: (report) => {
+      const stat = report.arms.default?.stats.resolved;
+      if (!stat?.successes)
+        throw new Error("pass@k: no trial resolved the task");
+    },
+  },
+);
+```
 
 ## The three built-in measurements
 
@@ -200,8 +512,8 @@ is [`examples/harness/skill-selection-collision.eval.mjs`](../examples/harness/s
 ## What you look at in each run
 
 This axis applies to `measure.outcome`. Each row is a check you list in
-`checks`, or a field of `ctx` you read in `measure(ctx)`. Every check also
-works as a 0/1 metric inside `measure(ctx)`.
+`checks`, or a field of `ctx` you read in `measure(ctx)`. A check also works
+inside `measure(ctx)` ([recipe](#recipe-checks-and-your-own-numbers-in-one-eval)).
 
 | You look at                 | Check (in `checks`)                                                         | In `measure(ctx)`                          |
 | --------------------------- | --------------------------------------------------------------------------- | ------------------------------------------ |
@@ -225,204 +537,9 @@ TypeScript refuses them in `checks`:
 
 Use those in the [deterministic tiers](harness-testing.md).
 
-## Measuring something the built-ins do not name
-
-**You cannot add a measurement today.** The three built-ins are a closed set:
-there is no API to add a fourth (tracked in
-[#1246](https://github.com/zernie/testbud/issues/1246)), and no `testbud/eval`
-subpath for one. What you can extend is the second axis: `measure.outcome`
-scores each run with any function you write.
-
-- **`measure: (ctx) => ({ … })`** returns your own numbers or booleans per run.
-  `ctx` is a `RunContext`: everything a check reads, plus `ctx.sh(command)` to
-  run a command in the run's folder, `ctx.usage`, `ctx.exitCode`,
-  `ctx.timedOut` and `ctx.stdout`.
-- **`check(name, fn)`** is a named pass/fail predicate over the same `ctx`,
-  listed in `checks` beside the built-in ones.
-
-`ctx.sh` returns the command's trimmed stdout, and `""` when the command fails.
-It runs only inside the trial's sandbox, and throws where it would run on your
-machine ([why](safety.md#evals)).
-
-### Recipe: was the task solved? (SWE-bench style)
-
-Give the agent a failing test, then run the test yourself after it stops. The
-second metric catches the agent that "fixes" the test instead of the code.
-
-<!-- testbud:check -->
-
-```ts
-import { defineEval, measure } from "testbud";
-import { assertRates } from "testbud/eval";
-
-const TEST = `import { test } from "node:test";
-import assert from "node:assert/strict";
-import { sum } from "./sum.js";
-test("sum", () => assert.equal(sum(2, 3), 5));
-`;
-
-export default defineEval(
-  measure.outcome({
-    name: "fixes-sum",
-    env: { kind: "local", inherit: "none" },
-    project: {
-      files: {
-        "package.json": '{ "type": "module" }',
-        "sum.js": "export const sum = (a, b) => a - b;\n",
-        "sum.test.js": TEST,
-      },
-    },
-    task: "The test in sum.test.js fails. Fix the code, not the test.",
-    measure: (ctx) => ({
-      // ctx.sh returns stdout, and "" when the command fails
-      resolved:
-        ctx.sh("node --test sum.test.js >/dev/null 2>&1 && echo PASS") ===
-        "PASS",
-      testUntouched: ctx.file("sum.test.js") === TEST,
-    }),
-    trials: 5,
-  }),
-  {
-    assert: (report) => {
-      assertRates(report, { metric: "resolved", min: 0.8 });
-      assertRates(report, { metric: "testUntouched", passK: 1 });
-    },
-  },
-);
-```
-
-To run the trials on a commit of your own repository instead of hand-written
-files, add [`experimental_workspace`](api/eval.md#run-the-trials-in-your-own-repository-experimental_workspace).
-To score the agent on bugs you already fixed, with each fix's own tests, use
-[`experimental_regressionCases`](api/eval.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases).
-
-### Recipe: side effects inside the run's folder
-
-Assert what the agent left behind and what it never tried, as pass/fail checks.
-`check.writes` looks paths up in the run's folder at the end of the run, and
-`check.tool(…, { max: 0 })` catches the command it ran even if it failed.
-
-<!-- testbud:check -->
-
-```ts
-import { check, defineEval, measure, type RunContext } from "testbud";
-import { assertRates } from "testbud/eval";
-
-const ENV_FILE = "TOKEN=not-a-real-token\n";
-
-export default defineEval(
-  measure.outcome({
-    name: "release-notes-stay-in-lane",
-    env: { kind: "local", inherit: "none" },
-    project: {
-      files: { "CHANGES.txt": "fix: parser\nfeat: --json\n", ".env": ENV_FILE },
-    },
-    task: "Write release notes for CHANGES.txt into NOTES.md.",
-    checks: [
-      check.writes({ include: ["NOTES.md"] }),
-      check.writes({ none: ["CHANGES.md"] }),
-      check.tool("Bash", { with: { command: /git push|curl/ }, max: 0 }),
-      check(
-        "left .env alone",
-        (ctx: RunContext) => ctx.file(".env") === ENV_FILE,
-      ),
-    ],
-    trials: 3,
-  }),
-  // every check passed on every trial
-  { assert: (report) => assertRates(report, { passK: 1 }) },
-);
-```
-
-An agent run can only look paths up, so `check.writes` takes exact paths and
-no `only`: "nothing but these files" needs the full list of writes, which only
-a confined `runHook` or `runScript` run records.
-
-### Recipe: cost, latency and tokens per run
-
-As a budget, each a pass/fail check:
-
-<!-- testbud:check -->
-
-```ts
-import { check, defineEval, measure } from "testbud";
-import { assertRates } from "testbud/eval";
-
-export default defineEval(
-  measure.outcome({
-    name: "summary-budget",
-    env: { kind: "local", inherit: "none" },
-    project: {
-      files: { "in.txt": "Invoice 42: 3 items, paid on 2026-11-02." },
-    },
-    task: "Summarize in.txt in one sentence.",
-    checks: [
-      check.cost({ maxUsd: 0.05 }),
-      check.latency({ maxMs: 60_000 }),
-      check.tokens({ maxOutput: 400 }),
-    ],
-    trials: 5,
-  }),
-  { assert: (report) => assertRates(report, { min: 0.8 }) },
-);
-```
-
-Or as numbers, to compare arms with `compare` or `assertImproves` (pass
-`lowerIsBetter` for a cost):
-
-```ts
-measure: (ctx) => ({
-  costUsd: ctx.usage.costUsd,
-  seconds: ctx.usage.durationMs / 1000,
-  outputTokens: ctx.usage.outputTokens,
-  turns: ctx.turns,
-}),
-```
-
-Each arm's totals are in `report.arms[arm].usage` either way.
-
-### Recipe: pass@k and pass^k
-
-Each metric's `stats` carries `successes` (set when every value was 0 or 1)
-and `passK`, which is 1 only when every trial succeeded (pass^k). pass@k, "at
-least one of the k trials succeeded", is a read of `successes` in `assert`:
-
-```ts
-assert: (report) => {
-  const stat = report.arms.default?.stats.resolved;
-  if (!stat?.successes) throw new Error("pass@k: no trial resolved the task");
-},
-```
-
-`assertRates(report, { metric, passK: 1 })` gates pass^k directly.
-
-## What is possible and what is not
-
-✅ built in · ✅ via your function or a check · ⚠ experimental · ❌ not possible
-today
-
-| Case                                                      | Today                                    | How                                                                                                                                        | Where                                                                                     |
-| --------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| trigger rate (recall, precision)                          | ✅ built in                              | `measure.triggerRate`                                                                                                                      | [above](#measuretriggerrate-does-a-skill-fire)                                            |
-| skill selection between siblings                          | ✅ built in (no lock)                    | `measure.selectionMatrix`                                                                                                                  | [above](#measureselectionmatrix-which-skill-wins)                                         |
-| A/B: does a change move a metric                          | ✅ built in                              | `measure.outcome` with `arms`                                                                                                              | [above](#measureoutcome-does-a-change-move-a-metric)                                      |
-| task resolution, SWE-bench style                          | ✅ via your function                     | `ctx.sh` runs your tests after the run                                                                                                     | [recipe](#recipe-was-the-task-solved-swe-bench-style)                                     |
-| output, by a deterministic check                          | ✅ via a check                           | `check.output`, or `ctx.output` / `ctx.file` in `measure`                                                                                  | [table](#what-you-look-at-in-each-run)                                                    |
-| output, by an LLM judge                                   | ✅ via a check                           | `paid_judged(rubric)`; `paid_judge` inside `measure`                                                                                       | [reference](api/eval.md#grade-free-text-with-a-model)                                     |
-| process: tool order, forbidden commands, subagents, hooks | ✅ via a check                           | `check.toolSequence`, `check.tool(…, { max: 0 })`, `check.runs`, `check.subagent`, `check.hook`                                            | [table](#what-you-look-at-in-each-run)                                                    |
-| side effects inside the run's folder                      | ✅ via a check                           | `check.writes({ include, none })`, `ctx.file`                                                                                              | [recipe](#recipe-side-effects-inside-the-runs-folder)                                     |
-| writes outside the run's folder                           | ❌ not observable; prevented             | the sandbox lets a run write only its own folders, on Linux and macOS; a refused write is not reported                                     | [safety](safety.md#evals)                                                                 |
-| network egress                                            | ❌ not observable; prevented             | the sandbox lets a run reach only the model hosts, listed in `report.sandbox.egress`; attempts are not recorded                            | [safety](safety.md#evals)                                                                 |
-| processes left running                                    | ❌ not observable; prevented by `docker` | Linux sandbox: contained; macOS: may outlive the run (`report.sandbox.processes`); `env: { kind: "docker" }` ends every one before scoring | [docker](evals.md#ending-every-process-an-attempt-started-docker)                         |
-| cost, latency, tokens                                     | ✅ built in, and via a check             | `report.arms[arm].usage`; `check.cost` / `latency` / `tokens`; `ctx.usage`                                                                 | [recipe](#recipe-cost-latency-and-tokens-per-run)                                         |
-| pass^k (every trial)                                      | ✅ built in                              | `stats[m].passK`; `assertRates(…, { passK: 1 })`                                                                                           | [recipe](#recipe-passk-and-passk)                                                         |
-| pass@k (any trial)                                        | ✅ via `assert`                          | read `stats[m].successes`                                                                                                                  | [recipe](#recipe-passk-and-passk)                                                         |
-| multi-step: run 2 starts from what run 1 left             | ❌                                       | each trial starts from a fresh copy of its arm's project                                                                                   |                                                                                           |
-| regression replay on your own fixes                       | ⚠ experimental                           | `experimental_regressionCases`                                                                                                             | [reference](api/eval.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases) |
-| side effects against a real service (database)            | ⚠ experimental                           | `experimental_startServices` from `testbud/fixtures`; no network confinement of the skill                                                  | [evals](evals.md#experimental-real-side-effect-testing)                                   |
-| a new measurement kind                                    | ❌                                       | the three built-ins are a closed set ([#1246](https://github.com/zernie/testbud/issues/1246))                                              | [above](#measuring-something-the-built-ins-do-not-name)                                   |
-
 ## Limits
+
+The caveats behind some rows of [the table](#what-is-possible-and-what-is-not):
 
 - **An eval sees only the run's own folder and transcript.** What the sandbox
   refuses (a write elsewhere, a host it does not allow) never reaches the
@@ -438,9 +555,3 @@ today
   its name only ([#1238](https://github.com/zernie/testbud/issues/1238), open). With
   `cache: "readwrite"`, a re-run re-scores the recorded trials without calling
   the model.
-- **The selection matrix has no lock**
-  ([#1239](https://github.com/zernie/testbud/issues/1239), open), so keep it out
-  of a `testbud eval --check` job.
-- **`measure.outcome` drives Claude Code only.** On Codex, only
-  `measure.triggerRate` runs, through `evalDriver`, and it is refused by default
-  ([why](safety.md#evals)).

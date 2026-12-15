@@ -169,7 +169,7 @@ Every row above the two marked _eval_ is **deterministic**, assert pass/fail, ru
 free. The model tiers **measure** (a rate ± error across trials), run them
 occasionally on a keyed job, never gate on one run. Everything an eval can and
 cannot measure, with recipes for task resolution, side effects and cost, is in
-[What an eval can measure](eval-measurements.md). Every name has its
+[What an eval can measure](eval-measurements.md#what-is-possible-and-what-is-not). Every name has its
 reference on the page of the entry it is imported from: [API by entry](api/README.md).
 
 ## Test a plain program (`runScript`)
@@ -493,7 +493,7 @@ import { check, assertChecks } from "testbud";
 
 assertChecks(r, [
   check.writes({ include: ["out.txt"] }), // produced the artifact it promised
-  check.writes({ none: ["secrets.env"] }), // left NOTHING outside the declared surface
+  check.writes({ none: ["secrets.env"] }), // never wrote the file it must not touch
   check.tool("Bash", { with: { command: /git push/ }, max: 0 }), // never reached for a forbidden effect
 ]);
 ```
@@ -669,9 +669,10 @@ export default defineEval(
 ```
 
 > **Testing _one_ skill with no on/off variant?** Don't force an A/B, score the
-> output directly with `runEval({ checks: [judged(rubric)] })` (no `arms`) + `assertRates`.
+> output directly with `measure.outcome({ checks: [paid_judged(rubric)] })` (no `arms`) + `assertRates`.
 > That's the right oracle for "is this skill any good?". A/B is for "does it _move_
-> behaviour vs off?". Both are in the [reference](api/eval.md#runeval-one-runner-two-choices).
+> behaviour vs off?". What else a trial can be scored on, and what it cannot, is in
+> [What an eval can measure](eval-measurements.md#what-is-possible-and-what-is-not).
 
 > **Scoring the agent on bugs you already fixed?** `experimental_regressionCases`
 > rebuilds your repo as it was before each fix and scores every trial with the
