@@ -29,6 +29,7 @@ Grade first, set up when you like what you see.
 ## Eval
 
 - [`evals.md`](evals.md): A/B a skill, plugin, model, or rule change on real coding tasks: what it measures (cost, task passed, code still works), a worked example, and why it's affordable on your subscription.
+- [`eval-measurements.md`](eval-measurements.md): what an eval can measure: the three built-in measurements and their reports, what to check in each run (output, process, side effects, cost, task solved), recipes for what no built-in names, and what is not possible today.
 
 ## Check one part of your harness
 

@@ -182,14 +182,15 @@ An arm is a **project** plus **extensions**. Each arm runs in a copy of its proj
 ## Declaring the measurement: `measure`
 
 An eval file's default export is `defineEval(measurement, hooks)`. The
-measurement is a value built by one of three functions on `measure`, exported by
-`testbud` beside `defineEval`:
-
-| Measurement                                  | What it asks                                           | Lock                                                              |
-| -------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------- |
-| `measure.outcome(spec)`                      | does a change move what the agent does (arms × trials) | yes                                                               |
-| `measure.triggerRate(spec, { evalDriver }?)` | does a skill fire on the right prompts                 | yes                                                               |
-| `measure.selectionMatrix(spec)`              | does a skill take a sibling's prompts                  | none yet ([#1239](https://github.com/zernie/testbud/issues/1239)) |
+measurement is the shape of the experiment, built by one of three functions on
+`measure`, exported by `testbud` beside `defineEval`: `measure.outcome(spec)`
+(does a change move a metric, arms × trials), `measure.triggerRate(spec)` (does
+a skill fire on the right prompts) and `measure.selectionMatrix(spec)` (which
+sibling skill wins a prompt). What you check in each run, its output, process,
+side effects or cost, is a separate choice made inside the measurement.
+**[What an eval can measure](eval-measurements.md)** covers both: each
+built-in's report and lock, the checks and `measure(ctx)` recipes for
+everything else, and a table of what is possible today and what is not.
 
 The hooks, `assert` and `skipIf`, go in the second argument, and `report` in
 `assert` is typed by the measurement, with no annotation. Only a trigger rate

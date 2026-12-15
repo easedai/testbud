@@ -167,7 +167,9 @@ Start here. Pick the row that matches your question, each links to its section.
 
 Every row above the two marked _eval_ is **deterministic**, assert pass/fail, run on every commit,
 free. The model tiers **measure** (a rate ± error across trials), run them
-occasionally on a keyed job, never gate on one run. Every name has its
+occasionally on a keyed job, never gate on one run. Everything an eval can and
+cannot measure, with recipes for task resolution, side effects and cost, is in
+[What an eval can measure](eval-measurements.md). Every name has its
 reference on the page of the entry it is imported from: [API by entry](api/README.md).
 
 ## Test a plain program (`runScript`)
@@ -972,6 +974,7 @@ sandbox) is per-harness. Pick yours:
 - [Testing API overview](api/README.md#picking-a-runner), picking a runner, the `Trace` model, imports. [migration tables](api/migrating.md).
 - Checking one surface, cheapest first: [hooks](checking/hooks.md) · [skills](checking/skills.md) · [subagents](checking/subagents.md) · [instruction files](checking/instruction-files.md) · [output styles](checking/output-styles.md) (the three tiers for a style, `replies`, and the per-harness table).
 - [API reference (generated)](https://zernie.github.io/testbud/api/), the exhaustive symbol-level reference for every entry point, incl. the `testbud` root and `testbud/eval`.
+- [What an eval can measure](eval-measurements.md), the three built-in measurements, what to check in each run, and what is not possible today.
 - [Compiled hooks](compiled-hooks.md), author a hook that can't be wrong (a pure typed function testbud compiles). The gate instrument beside these test tiers.
 - [Verifying your instruction files](verifying-instruction-files.md), the linting layer.
 - [`docs/harnesses.md`](harnesses.md), how you pick a harness (by import) + the capability matrix.

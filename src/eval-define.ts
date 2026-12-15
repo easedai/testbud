@@ -231,6 +231,7 @@ export type DeclarationRefusal =
       readonly kind: RemovedEvalKind;
     };
 
+// TODO(#1246): a closed set; a user cannot add a measurement kind without editing core.
 /** The measurement keys, in a fixed order — the one list, read by everything. */
 export const EVAL_KINDS: readonly EvalKind[] = [
   "runEval",
