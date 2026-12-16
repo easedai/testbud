@@ -114,12 +114,12 @@ function Output({ text }: { text: string }) {
   );
 }
 
-function PaneView({ pane }: { pane: Pane }) {
+function PaneView({ pane, dark }: { pane: Pane; dark: boolean }) {
   return (
     <Term
       title={pane.cmd.split(" ").at(-1)}
       copyText={pane.code}
-      className="self-start"
+      className={dark ? "self-start ring-1 ring-white/15" : "self-start"}
     >
       <CodeBlock
         code={pane.code.trim()}
@@ -144,7 +144,10 @@ function Half({
   example,
   pane,
   className,
+  dark = false,
 }: {
+  /** The Evals half is dark so the two tiers read apart at a glance. */
+  dark?: boolean;
   kicker: string;
   title: string;
   lede: string;
@@ -158,35 +161,43 @@ function Half({
       className={`min-w-0 px-6 py-20 sm:py-28 min-[1000px]:row-span-5 min-[1000px]:grid min-[1000px]:grid-rows-subgrid ${className}`}
     >
       <div>
-        <p className="mb-4 font-mono text-[12px] uppercase tracking-[0.16em] text-muted-foreground">
+        <p
+          className={`mb-4 font-mono text-[12px] uppercase tracking-[0.16em] ${dark ? "text-zinc-400" : "text-muted-foreground"}`}
+        >
           {kicker}
         </p>
         <h2 className="text-[clamp(34px,4.4vw,48px)] font-semibold leading-[1.05] tracking-[-0.035em]">
           {title}
         </h2>
       </div>
-      <p className="mt-5 max-w-[34rem] text-[18px] leading-[1.55] text-foreground/85 sm:text-[19px]">
+      <p
+        className={`mt-5 max-w-[34rem] text-[18px] leading-[1.55] sm:text-[19px] ${dark ? "text-zinc-300" : "text-foreground/85"}`}
+      >
         {lede}
       </p>
       <div className="mt-10">
-        <p className="mb-3 text-sm text-muted-foreground">
+        <p
+          className={`mb-3 text-sm ${dark ? "text-zinc-400" : "text-muted-foreground"}`}
+        >
           Some of what it checks
         </p>
         <ul className="max-w-[34rem] text-[15px]">
           {checks.map((c) => (
             <li
               key={c}
-              className="border-t border-black/10 py-2.5 last:border-b"
+              className={`border-t py-2.5 last:border-b ${dark ? "border-white/15" : "border-black/10"}`}
             >
               {c}
             </li>
           ))}
         </ul>
       </div>
-      <p className="mb-3 mt-12 self-end text-sm text-muted-foreground">
+      <p
+        className={`mb-3 mt-12 self-end text-sm ${dark ? "text-zinc-400" : "text-muted-foreground"}`}
+      >
         {example}
       </p>
-      <PaneView pane={pane} />
+      <PaneView pane={pane} dark={dark} />
     </div>
   );
 }
@@ -214,7 +225,8 @@ export function TestsEvals() {
           checks={EVAL_CHECKS}
           example="Example: does the superpowers TDD skill fire?"
           pane={EVAL}
-          className="bg-zinc-200 [&_.text-muted-foreground]:text-zinc-600 min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
+          dark
+          className="bg-zinc-950 text-zinc-50 min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
         />
       </div>
       <div className="border-t border-zinc-200 bg-white">
