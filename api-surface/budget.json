@@ -79,11 +79,11 @@
     "./harness/kit": {
       "ceiling": 8,
       "grandfathered": [],
-      "unnameable": 18,
+      "unnameable": 19,
       "unnameableRaise": {
         "from": 17,
-        "to": 18,
-        "reason": "ParsedModelRun names Reported, which the root entry owns beside RunUsage; a name may be exported from one entry only"
+        "to": 19,
+        "reason": "ParsedModelRun accepts both spellings of a run's spend so an earlier parser keeps compiling: it names EvalUsage as before, and Reported and RunUsage beside it, all three owned by the root entry; a name may be exported from one entry only"
       }
     },
     "./vitest": {

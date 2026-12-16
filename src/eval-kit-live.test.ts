@@ -11,7 +11,11 @@ import { dirname, join } from "node:path";
 import * as Result from "effect/Result";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import type { AgentRunArgs, RunOut } from "./core/eval-driver.js";
+import type {
+  AgentRunArgs,
+  ModelOutputParser,
+  RunOut,
+} from "./core/eval-driver.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import {
@@ -89,6 +93,68 @@ const reportCases = (adapter: HarnessAdapter): void => {
       tools: ["Read"],
       timeoutMs: 1234,
     });
+  });
+};
+
+/**
+ * A parser in the port's earlier spelling: `turns` a number, `usage` the
+ * plain-number `EvalUsage`, and `costObserved` saying whether the cost was
+ * written. The rest of its result is the adapter's own.
+ */
+const earlierShape =
+  (honest: ModelOutputParser, costObserved?: boolean): ModelOutputParser =>
+  (out) => ({
+    ...honest(out),
+    turns: 3,
+    usage: {
+      costUsd: 0.05,
+      durationMs: 999_999,
+      inputTokens: 10,
+      outputTokens: 20,
+      cacheCreationTokens: 1,
+      cacheReadTokens: 2,
+    },
+    ...(costObserved === undefined ? {} : { costObserved }),
+  });
+
+const earlierShapeCases = (adapter: HarnessAdapter): void => {
+  /** What the scorer sees when the adapter's parser is in the earlier spelling. */
+  const scored = async (costObserved?: boolean): Promise<Run> => {
+    if (!adapter.harnessTesting) throw new Error("not a live adapter");
+    const live = await adapter.liveDriver();
+    const parse = earlierShape(live.evalDriver.parse, costObserved);
+    const port = await portOf(adapter, silent, {
+      live: {
+        ...live,
+        evalDriver: { ...live.evalDriver, runner: silent, parse },
+      },
+    });
+    return seen(port, { prompt: "hi" }, (r) => r);
+  };
+
+  it("a parser in the earlier spelling reports its numbers as reported facts", async () => {
+    const run = await scored();
+    // Guards: an earlier parser's turn count and spend reach the scorer as reported, as they meant.
+    expect(run.turns).toEqual({ state: "reported", value: 3 });
+    expect(run.usage.costUsd).toEqual({ state: "reported", value: 0.05 });
+    expect(run.usage.tokens).toEqual({
+      state: "reported",
+      value: { input: 10, output: 20 },
+    });
+    expect(run.usage.cacheTokens).toEqual({
+      state: "reported",
+      value: { creation: 1, read: 2 },
+    });
+    // Guards: the duration is the engine's clock, never the parser's.
+    expect(run.usage.durationMs).not.toBe(999_999);
+  });
+
+  it("an earlier parser's `costObserved: false` is an unreported cost, never a free run", async () => {
+    const run = await scored(false);
+    // Guards (P0): the 0-or-whatever cost of an unobserved run is never read as spent.
+    expect(run.usage.costUsd.state).toBe("unreported");
+    expect(run.usage.tokens.state).toBe("reported");
+    expect((await scored(true)).usage.costUsd.state).toBe("reported");
   });
 };
 
@@ -284,6 +350,7 @@ const inputCases = (adapter: HarnessAdapter): void => {
 
 sharedSuite("the six-concept eval's live run port", (adapter) => {
   reportCases(adapter);
+  earlierShapeCases(adapter);
   treeCases(adapter);
   copyCases(adapter);
   placeCases(adapter);

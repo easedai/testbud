@@ -469,6 +469,57 @@ test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trac
   assert.ok(Math.abs(report.rate - 2 / 3) < 1e-9); // 2 of 3 fired, via the custom parser
 });
 
+test("measureTriggerRateWith reads a parser in the earlier spelling as it meant", async () => {
+  // A parser written before `turns` and `usage` could say "not reported":
+  // plain numbers, and `costObserved: false` for a run whose cost was not
+  // written. Every "fire" run reports 4 turns and $0.1; every other run
+  // reports no cost.
+  const runner = (a: AgentRunArgs): Promise<RunOut> =>
+    Promise.resolve({ code: 0, stdout: a.task });
+  const earlier = (out: RunOut): ParsedModelRun => {
+    const fire = out.stdout.includes("fire");
+    return {
+      turns: fire ? 4 : 1,
+      output: out.stdout,
+      replies: { observable: true, items: [] },
+      toolCalls: [],
+      hooks: { observable: true, declared: [], fired: [] },
+      subagents: [],
+      usage: {
+        costUsd: fire ? 0.1 : 0,
+        durationMs: 0,
+        inputTokens: 5,
+        outputTokens: 7,
+        cacheCreationTokens: 0,
+        cacheReadTokens: 0,
+      },
+      ...(fire ? {} : { costObserved: false }),
+    };
+  };
+  const report = await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["fire one", "ignore this", "fire two"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: (t) => t.turns === 4,
+      trials: 1,
+      spacingSec: 0,
+    },
+    runner,
+    earlier,
+  );
+  // Guards: a plain-number turn count is a reported one, read by the check.
+  assert.ok(Math.abs(report.rate - 2 / 3) < 1e-9);
+  // Guards (P0): `costObserved: false` is an unreported cost, never a $0 run;
+  // an absent `costObserved` is a reported cost, as it always was.
+  assert.ok(Math.abs(report.usage.totalCostUsd - 0.2) < 1e-9);
+  assert.equal(report.usage.costUnreportedRuns, 1);
+  assert.equal(report.usage.totalInputTokens, 15);
+  assert.equal(report.usage.tokensUnreportedRuns, 0);
+});
+
 test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", async () => {
   // A "boom" prompt errors; runError flags it. It must be dropped from n, not
   // scored as a recall-0 miss — the Codex usage-limit class of bug.

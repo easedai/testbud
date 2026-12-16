@@ -40,7 +40,7 @@ import { dirname, join } from "node:path";
 import type { HarnessLiveDriver } from "../../core/live-driver.js";
 
 import type {
-  ParsedModelRun,
+  ReportedModelRun,
   AgentRunArgs,
   RunOut,
   EvalDriver,
@@ -99,7 +99,7 @@ function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
   };
 }
 
-type HarnessUsage = ParsedModelRun["usage"];
+type HarnessUsage = ReportedModelRun["usage"];
 
 const NO_USD =
   "`codex exec --json` reports tokens, never a USD cost for the run";
@@ -131,7 +131,7 @@ const SILENT_USAGE: HarnessUsage = {
 };
 
 /** Parse `codex exec --json` stdout into the common trace fields (confirmed schema). */
-export function parseCodexEvalRun(out: { stdout: string }): ParsedModelRun {
+export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
   const texts: string[] = [];
   const toolCalls: ToolCall[] = [];
   const events = parseLines(out.stdout);

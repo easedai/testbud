@@ -770,6 +770,7 @@ export interface OutputStyleRules {
 
 // @public
 export interface ParsedModelRun {
+    readonly costObserved?: boolean;
     // (undocumented)
     readonly hooks: HookFacts;
     // (undocumented)
@@ -785,9 +786,10 @@ export interface ParsedModelRun {
     // (undocumented)
     readonly toolCalls: ToolCall[];
     // Warning: (ae-forgotten-export) The symbol "Reported" needs to be exported by the entry point kit.d.ts
-    readonly turns: Reported<number>;
+    readonly turns: number | Reported<number>;
+    // Warning: (ae-forgotten-export) The symbol "EvalUsage" needs to be exported by the entry point kit.d.ts
     // Warning: (ae-forgotten-export) The symbol "RunUsage" needs to be exported by the entry point kit.d.ts
-    readonly usage: Omit<RunUsage, "durationMs">;
+    readonly usage: EvalUsage | Omit<RunUsage, "durationMs">;
 }
 
 // @public

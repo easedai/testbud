@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 
 import type { HarnessTestDriver } from "./core/harness-driver.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
+import { reportedModelRun } from "./core/parsed-model-run.js";
 import { runDriverConformance } from "./driver-conformance.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
@@ -95,14 +96,14 @@ const plantedUsage = (base: TestableAdapter): void => {
   it("a usage or turn count invented from a silent run is a finding", async () => {
     // Guards (P0): an empty stream is not a free, zero-turn run.
     const live = await base.liveDriver();
-    const parse: typeof live.evalDriver.parse = (out) => ({
-      ...live.evalDriver.parse(out),
-      turns: { state: "reported", value: 0 },
-      usage: {
-        ...live.evalDriver.parse(out).usage,
-        costUsd: { state: "reported", value: 0 },
-      },
-    });
+    const parse: typeof live.evalDriver.parse = (out) => {
+      const honest = reportedModelRun(live.evalDriver.parse(out), base.name);
+      return {
+        ...honest,
+        turns: { state: "reported", value: 0 },
+        usage: { ...honest.usage, costUsd: { state: "reported", value: 0 } },
+      };
+    };
     const adapter: TestableAdapter = {
       ...base,
       liveDriver: () =>

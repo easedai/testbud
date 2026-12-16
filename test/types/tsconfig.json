@@ -22,6 +22,7 @@
     "eval-kit-definition.ts",
     "run-env.ts",
     "sandbox-option.ts",
+    "model-output-parser.ts",
     "../../examples/**/*.spec.ts"
   ]
 }

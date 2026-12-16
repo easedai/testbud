@@ -262,11 +262,20 @@ export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
  * the eval tier (`measureTriggerRate`/`runEval`) isn't bound to Claude's format.
  * The non-harness fields (cwd/exitCode/stdout/file/sh) stay in `makeContext`.
  *
+ * TWO SHAPES ARE ACCEPTED for the run's turn count and spend, so a parser
+ * written before they could say "not reported" keeps compiling and keeps its
+ * meaning: `turns` as a plain number (reported) and `usage` as
+ * {@link EvalUsage} plus `costObserved`, or each as a {@link Reported} fact.
+ * testbud normalises the result once, where it reads a parser's output.
+ *
  * @public
  */
 export interface ParsedModelRun {
-  /** The model turns the harness reported for the run, or why it reported none. */
-  readonly turns: Reported<number>;
+  /**
+   * The model turns the harness reported for the run, or why it reported
+   * none. A plain number is read as reported.
+   */
+  readonly turns: number | Reported<number>;
   readonly output: string;
   readonly toolCalls: ToolCall[];
   readonly hooks: HookFacts;
@@ -276,11 +285,34 @@ export interface ParsedModelRun {
   /** Which skills fired, as this harness can tell (see `SkillFacts`). */
   readonly skills?: SkillFacts;
   /**
-   * What the harness reported the run spent. The duration is not here: the
-   * engine times the run itself and adds it (see {@link RunUsage}).
+   * What the harness reported the run spent. The duration is not read: the
+   * engine times the run itself (see {@link RunUsage}). The {@link EvalUsage}
+   * form reads every count as reported, its cost too unless `costObserved` is
+   * false.
    */
-  readonly usage: Omit<RunUsage, "durationMs">;
+  readonly usage: EvalUsage | Omit<RunUsage, "durationMs">;
+  /**
+   * For the {@link EvalUsage} form: whether the run reported what it cost.
+   * False when the harness wrote no cost (a run killed before its final
+   * `result`, or a harness that reports no USD): `usage.costUsd` is then read
+   * as unreported, not as 0 spent. Absent means true.
+   */
+  readonly costObserved?: boolean;
 }
+
+/**
+ * A parser's result after the one normalisation testbud applies where it
+ * reads it: the turn count and the spend each a {@link Reported} fact. What
+ * every internal reader takes; the built-in parsers return it directly.
+ */
+export type ReportedModelRun = Omit<
+  ParsedModelRun,
+  "turns" | "usage" | "costObserved"
+> & {
+  readonly turns: Reported<number>;
+  readonly usage: Omit<RunUsage, "durationMs">;
+};
+
 /**
  * A harness's parser from a real model run's raw output to the common run
  * fields. Supply one when adding a harness to the eval tier; the built-in

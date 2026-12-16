@@ -27,6 +27,7 @@ import {
 import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
+import { reportedModelRun } from "./core/parsed-model-run.js";
 import {
   fileIn,
   KIT_CALLER,
@@ -129,7 +130,7 @@ function runOf(
   timed: TimedOut,
   at: Slot & { readonly timeoutMs: number },
 ): Run {
-  const p = parsedRun(timed.out, o.live.evalDriver.parse);
+  const p = parsedRun(timed.out, o.live.evalDriver.parse, o.harness);
   const silent = "the harness's parser reports no skill fires";
   return {
     toolCalls: p.toolCalls,
@@ -165,7 +166,7 @@ async function runIn(
   const why = o.live.evalDriver.runError?.(timed.out) ?? null;
   if (why !== null)
     throw new LostRun(`the ${o.harness} run errored: ${why}`, {
-      ...o.live.evalDriver.parse(timed.out).usage,
+      ...reportedModelRun(o.live.evalDriver.parse(timed.out), o.harness).usage,
       durationMs: timed.wallMs,
     });
   const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;

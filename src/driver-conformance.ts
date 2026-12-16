@@ -26,6 +26,7 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import type { DeclaredHook, HarnessTestDriver } from "./core/harness-driver.js";
 import type { ConformanceResult } from "./adapter-conformance.js";
 import type { EvalDriver } from "./core/eval-driver.js";
+import { reportedModelRun } from "./core/parsed-model-run.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import type { Run } from "./core/eval-kit/run.js";
 import { liveRunPort } from "./eval-kit-live.js";
@@ -123,7 +124,10 @@ function extensionProblems(driver: HarnessTestDriver): readonly string[] {
  */
 /** A silent run (exit 0, no output) reports no usage and no turn count. */
 function evalProblems(evalDriver: EvalDriver): readonly string[] {
-  const run = evalDriver.parse({ code: 0, stdout: "" });
+  const run = reportedModelRun(
+    evalDriver.parse({ code: 0, stdout: "" }),
+    evalDriver.harness ?? "the eval driver",
+  );
   const facts = {
     "usage.costUsd": run.usage.costUsd,
     "usage.tokens": run.usage.tokens,

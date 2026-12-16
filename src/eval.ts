@@ -123,10 +123,11 @@ import type {
   EvalDriver,
   EvalUsage,
   ModelOutputParser,
-  ParsedModelRun,
+  ReportedModelRun,
   RunOut,
   RunUsage,
 } from "./core/eval-driver.js";
+import { reportedModelRun } from "./core/parsed-model-run.js";
 import {
   reported,
   reportedNumber,
@@ -144,6 +145,7 @@ export type {
   EvalUsage,
   ModelOutputParser,
   ParsedModelRun,
+  ReportedModelRun,
   RunOut,
   RunUsage,
 } from "./core/eval-driver.js";
@@ -1298,7 +1300,7 @@ export function legacyUsage(
  *
  * @public
  */
-export function parseClaudeRun(out: RunOut): ParsedModelRun {
+export function parseClaudeRun(out: RunOut): ReportedModelRun {
   const result = parseResultEvent(out.stdout);
   const toolCalls = parseToolCalls(out.stdout);
   return {
@@ -1333,8 +1335,12 @@ export async function timedRun(
   return { out, wallMs: Math.round(performance.now() - start) };
 }
 
+/** The harness an `unreported` fact names when the caller did not say which. */
+const PARSER_HARNESS = "the eval driver's parser";
+
 /**
- * A real-model run's output, parsed by its harness's parser. The one place
+ * A real-model run's output, parsed by its harness's parser and normalised
+ * once (`reportedModelRun`): every reader past here takes `ReportedModelRun`. The one place
  * every real-model trial's trace is read — `runEval`, `measureTriggerRate`,
  * the selection runs and the six-concept eval's run port all pass through
  * here — so the attribution is derived once, from what FIRED. A trigger-rate
@@ -1344,8 +1350,9 @@ export async function timedRun(
 export function parsedRun(
   out: Readonly<RunOut>,
   parse: ModelOutputParser,
-): ParsedModelRun {
-  const p = parse(out);
+  harness: string = PARSER_HARNESS,
+): ReportedModelRun {
+  const p = reportedModelRun(parse(out), harness);
   probeTrace({
     toolCalls: p.toolCalls,
     hooks: p.hooks.observable ? p.hooks.fired : [],
