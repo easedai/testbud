@@ -214,7 +214,7 @@ export function TestsEvals() {
           checks={EVAL_CHECKS}
           example="Example: does the superpowers TDD skill fire?"
           pane={EVAL}
-          className="bg-zinc-100 min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
+          className="bg-zinc-200 [&_.text-muted-foreground]:text-zinc-600 min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
         />
       </div>
       <div className="border-t border-zinc-200 bg-white">
