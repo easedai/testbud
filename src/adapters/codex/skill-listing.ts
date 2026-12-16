@@ -138,6 +138,14 @@ export const codexListingBudget: SkillListingBudget = {
     "openai/codex rust-v0.153.0 codex-rs/ext/skills/src/render.rs skill_metadata_budget + extension.rs:234 (thread start passes no window → 8_000 chars; max_context_tokens capped at 10_000)",
 };
 
+/**
+ * The id a skill fires under: its directory name, which the `SKILL.md` read
+ * that marks a Codex activation names; Codex has no plugin namespace. A skill
+ * Codex fails to parse (the listing's `null`) never loads, so it has no id.
+ */
+export const codexSkillId = (skill: ListedSkill): string | null =>
+  entry(skill) === null ? null : skill.dirName;
+
 export const codexSkillListing: SkillListingRules = {
   entry,
   budget: codexListingBudget,

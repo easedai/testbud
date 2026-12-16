@@ -220,6 +220,7 @@ export interface HarnessDialect {
     readonly experimental_agentFiles?: AgentFileRules;
     readonly experimental_frontmatterLoad?: FrontmatterLoadRules;
     readonly experimental_hookMatcherSubjects?: HookMatcherSubjects;
+    readonly experimental_skillId?: (skill: ListedSkill, plugin: string | null) => string | null;
     readonly hookEvents: readonly string[];
     readonly hookEventVocabulary?: HarnessVocabulary;
     readonly instructionBudget?: InstructionBudget;

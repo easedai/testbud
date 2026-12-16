@@ -13,7 +13,9 @@ import { diskView } from "../../host/disk-view.io.js";
 import { projectSkillIds } from "../../skill-ids.js";
 
 const roots: string[] = [];
-afterAll(() => roots.forEach(cleanupTmpDir));
+afterAll(() => {
+  roots.forEach(cleanupTmpDir);
+});
 
 const repo = (files: Readonly<Record<string, string>>): string => {
   const root = makeTmpDir("skill-ids-codex");

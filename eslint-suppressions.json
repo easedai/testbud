@@ -1530,10 +1530,10 @@
       "count": 74
     },
     "no-console": {
-      "count": 336
+      "count": 335
     },
     "no-restricted-globals": {
-      "count": 144
+      "count": 143
     },
     "sonarjs/cognitive-complexity": {
       "count": 64
@@ -6591,7 +6591,7 @@
   },
   "src/scan-behavioral.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 2
     },
     "boundaries/dependencies": {
       "count": 2

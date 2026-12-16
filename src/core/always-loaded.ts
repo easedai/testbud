@@ -205,7 +205,7 @@ export function outputStylePart(
  * reads ({@link skillDiscoveryOf}), read once.
  */
 export function sessionSkills(
-  layout: AlwaysLoadedLayout,
+  layout: Pick<PluginLayout, "surfaces" | "userSurfaceRoot" | "skillDiscovery">,
   files: Readonly<Record<string, string>>,
 ): readonly ListedSkill[] {
   const home = skillsHome(layout);

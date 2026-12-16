@@ -7,6 +7,9 @@
  * Generated types:
  *   - EslintRule / StylelintRule / RuffRule / ... — enabled rules per linter
  *   - NpmScript — scripts from package.json
+ *   - Register["skills"] — the skill ids the project's skills fire under,
+ *     augmenting `testbud/eval` (the ids are read by the caller, through the
+ *     harness adapter: see `./skill-ids.ts`)
  *
  * No project-file list: `compile` checks every `file()` path on disk, so a
  * committed snapshot of the tree could only go stale (#784).
@@ -16,6 +19,7 @@ import { LINTERS } from "./linters.js";
 import { readNpmProject } from "./compile.js";
 import { malformedReason, scriptNames } from "./package-scripts.js";
 import type { DiscoveredRules } from "./linter-adapter.js";
+import type { SkillIdList } from "./skill-ids.js";
 
 // ---------------------------------------------------------------------------
 // Type generation
@@ -38,6 +42,12 @@ function formatUnion(items: string[], indent: string = "  "): string {
 export interface GenerateTypesOptions {
   /** The repo root. Required: no cwd fallback. */
   readonly basePath: string;
+  /**
+   * The skill ids to list; absent lists none, as an unlisted read does. A
+   * caller that WRITES the generated file passes them, or its file disagrees
+   * with `generate types --check`.
+   */
+  readonly skills?: SkillIdList;
 }
 
 export interface GenerateTypesResult {
@@ -66,6 +76,31 @@ function discoverLinters(
       d.kind === "unreadable" ? [{ linter: d.linter, reason: d.reason }] : [],
     ),
   };
+}
+
+/**
+ * The `testbud/eval` augmentation listing the skill ids, nested in the
+ * `testbud/generated` declaration — or nothing when there is no list, so the
+ * id type keeps its `string` fallback rather than narrowing to a guess.
+ *
+ * 🔴 NESTED ON PURPOSE. This file has no top-level import or export, so a
+ * top-level `declare module "testbud/eval"` here would DECLARE that module, not
+ * augment it, and every real export of it would vanish for any project that
+ * includes the file. Inside an ambient module declaration the same block is an
+ * augmentation: it merges with the real module, adds `Register` even before
+ * the package declares it, and type-checks with no package installed.
+ */
+function registerBlock(skills: SkillIdList | undefined): readonly string[] {
+  if (skills === undefined || skills.kind === "unlisted") return [];
+  return [
+    ``,
+    `  /** ${String(skills.ids.length)} skill ids, spelled as they fire. */`,
+    `  module "testbud/eval" {`,
+    `    interface Register {`,
+    `      readonly skills: ${formatUnion([...skills.ids], "        ")};`,
+    `    }`,
+    `  }`,
+  ];
 }
 
 /**
@@ -141,7 +176,7 @@ export function generateTypes(
     sections.push(`  export type NpmScript = ${formatUnion(scripts, "    ")};`);
   }
 
-  sections.push(`}`);
+  sections.push(...registerBlock(options.skills), `}`);
 
   // ---------------------------------------------------------------------------
   // testbud/spec augmentation — populates KnownLinterRules and

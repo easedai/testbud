@@ -22,7 +22,7 @@ import type { HarnessVocabulary } from "./vocabulary.js";
 import type { EventCapabilityTable } from "./event-capability.js";
 import type { InstructionBudget } from "./instruction-weight.js";
 import type { OnDemandFileLimit } from "./on-demand-limits.js";
-import type { SkillListingRules } from "./skill-listing.js";
+import type { ListedSkill, SkillListingRules } from "./skill-listing.js";
 import type { FrontmatterLoadRules } from "./frontmatter-read.js";
 import type { HookMatcherSubjects } from "./matcher-subjects.js";
 import type { AgentFileRules } from "./agent-files.js";
@@ -220,6 +220,21 @@ export interface HarnessDialect {
    * not modelled for this harness, never that it is empty.
    */
   readonly skillListing?: SkillListingRules;
+  /**
+   * The id a skill FIRES under in this harness: the id a run's skill
+   * activation reports and `check.skill` matches. `null` when the harness does
+   * not load the skill at all (its frontmatter fails to parse, say).
+   *
+   * `plugin` is the plugin manifest's name for a skill a plugin install
+   * ships, and `null` for a skill only the project scope reads or a plugin
+   * with no name. Absent ⇒ how this harness names a fired skill is not
+   * modelled, and `generate types` lists no skill ids for it rather than a
+   * guess.
+   */
+  readonly experimental_skillId?: (
+    skill: ListedSkill,
+    plugin: string | null,
+  ) => string | null;
   /**
    * What each hook event CARRIES and HONOURS — {@link EventCapabilityTable}.
    *

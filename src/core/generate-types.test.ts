@@ -18,7 +18,9 @@ import type { SkillIdList } from "./skill-ids.js";
 
 const dirs: string[] = [];
 afterAll(() => {
-  dirs.forEach((d) => rmSync(d, { recursive: true, force: true }));
+  dirs.forEach((d) => {
+    rmSync(d, { recursive: true, force: true });
+  });
 });
 
 const scratch = (): string => {

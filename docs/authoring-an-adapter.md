@@ -284,6 +284,16 @@ report says that part is not modelled for your harness, rather than counting
 it as zero or inventing a limit. See
 [the adapter API reference](api/harness-kit.md#the-always-loaded-context-dialectskilllisting-and-outputstylesselected).
 
+### Optional: skill ids
+
+`testbud generate types` lists the ids a project's skills fire under, so a
+literal skill id in an eval is checked as you type. Give the dialect an
+`experimental_skillId(skill, plugin)` that returns the id a run of your harness
+reports when that skill fires (`plugin` is the plugin manifest's name for a
+skill a plugin ships, `null` for a project skill), or `null` when your harness
+does not load the skill. Leave it out and the generated file lists no skill ids,
+so the id type stays a plain `string` rather than a guess.
+
 ### Optional: effect classes
 
 `purity` (on agents and skills) reads two lists off your dialect. Leave them

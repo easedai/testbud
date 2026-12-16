@@ -10,7 +10,7 @@
 import type { HarnessDialect } from "../../core/dialect.js";
 import type { ClaudeCodeAdapter } from "./adapter.js";
 import { claudeCodeEventCapabilities } from "./event-capability.js";
-import { claudeCodeSkillListing } from "./skill-listing.js";
+import { claudeCodeSkillId, claudeCodeSkillListing } from "./skill-listing.js";
 import {
   claudeCodeAvailableAgentTools,
   claudeCodeConditionalAgentToolNames,
@@ -131,6 +131,7 @@ export const claudeCodeDialect: HarnessDialect = {
   // The session-start skill listing — part of the always-loaded context; see
   // ./skill-listing.ts for each rule and its source.
   skillListing: claudeCodeSkillListing,
+  experimental_skillId: claudeCodeSkillId,
   // The capability table — what each event CARRIES and HONOURS. Nine of the 31
   // events, each with its basis; see ./event-capability.ts. The three flat lists
   // above are kept for now and are ASSERTED against this table in

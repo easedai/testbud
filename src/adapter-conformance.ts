@@ -354,6 +354,12 @@ export function runAdapterConformance(
   ).forEach((problem) => {
     need(false, `dialect.experimental_agentFiles: ${problem}`);
   });
+  // A spelled skill id is what a literal `check.skill` id is held to: an empty
+  // id, or two skills spelled alike, would let a run's real id be refused or a
+  // wrong one through at edit time.
+  skillIdProblems(adapter.dialect.experimental_skillId).forEach((problem) => {
+    need(false, `dialect.experimental_skillId: ${problem}`);
+  });
   need(
     adapter.layout.instructionFile.length > 0,
     "layout.instructionFile is empty",
@@ -1166,4 +1172,27 @@ export function experimental_runCapabilityProbe(
       ),
     );
   return CAPABILITY_PROBES[key].run(adapter, runner);
+}
+
+/** What is wrong with an adapter's skill-id spelling, if it declares one. */
+function skillIdProblems(
+  spell: HarnessAdapter["dialect"]["experimental_skillId"],
+): readonly string[] {
+  if (spell === undefined) return [];
+  // The path is the directory alone: an id is the directory's, never the file's.
+  const skill = (dirName: string) => ({
+    path: dirName,
+    dirName,
+    frontmatter: { name: dirName, description: `Use when ${dirName}.` },
+    body: "",
+  });
+  const ids = [null, "plugin"].flatMap((plugin) =>
+    ["a", "b"].map((d) => spell(skill(d), plugin)),
+  );
+  if (ids.some((id) => id === null || id === "")) {
+    return ["a well-formed skill has no id"];
+  }
+  return ids[0] === ids[1] || ids[2] === ids[3]
+    ? ["two skills are spelled alike"]
+    : [];
 }

@@ -173,6 +173,20 @@ export const claudeCodeListingBudget: SkillListingBudget = {
     "claude-code 2.1.187 binary (sha256 bb02fcb3…bf361): function E2e — floor((window ?? 200000) × oA(model) × (skillListingBudgetFraction ?? 0.01)), oA = 4 for an older-model set else 3; floor at 200000 × 3",
 };
 
+/**
+ * The id a skill fires under: the listing's label (the directory name), behind
+ * `<plugin>:` when a plugin ships it — the `Skill` activation a run reports.
+ * A block that is not valid YAML never registers, so it has no id. The bare
+ * form for a project skill is the listing's, not checked against a run.
+ */
+export const claudeCodeSkillId = (
+  skill: ListedSkill,
+  plugin: string | null,
+): string | null => {
+  if (skill.frontmatter === null) return null;
+  return plugin === null ? skill.dirName : `${plugin}:${skill.dirName}`;
+};
+
 export const claudeCodeSkillListing: SkillListingRules = {
   entry,
   budget: claudeCodeListingBudget,

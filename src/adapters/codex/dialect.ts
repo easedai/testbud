@@ -6,7 +6,7 @@
  * exists to be run through the conformance kit + real Codex-shaped fixtures.
  */
 import type { HarnessDialect } from "../../core/dialect.js";
-import { codexSkillListing } from "./skill-listing.js";
+import { codexSkillId, codexSkillListing } from "./skill-listing.js";
 
 export const codexDialect: HarnessDialect = {
   name: "codex",
@@ -62,6 +62,7 @@ export const codexDialect: HarnessDialect = {
   // The session-start skill listing — part of the always-loaded context, counted in
   // the same bytes as the instructions; see ./skill-listing.ts.
   skillListing: codexSkillListing,
+  experimental_skillId: codexSkillId,
   instructionTargets: ["AGENTS.md"],
   pluginRootToken: "${PLUGIN_ROOT}",
   // Codex SKILL.md frontmatter is name + description ONLY — the richer keys

@@ -20,12 +20,10 @@ const md = (name: string): string =>
   `---\nname: ${name}\ndescription: Use when testing ${name}.\n---\nbody\n`;
 
 /** A spelling that writes the scope out, so the test sees what was handed in. */
-const spell = (skill: ListedSkill, plugin: string | null): string | null =>
-  skill.frontmatter === null
-    ? null
-    : plugin === null
-      ? skill.dirName
-      : `${plugin}/${skill.dirName}`;
+const spell = (skill: ListedSkill, plugin: string | null): string | null => {
+  if (skill.frontmatter === null) return null;
+  return plugin === null ? skill.dirName : `${plugin}/${skill.dirName}`;
+};
 
 const read = (over: Partial<SkillIdRead>): SkillIdRead => ({
   harness: "fake",
@@ -67,6 +65,24 @@ describe("skillIdsOf", () => {
     expect(got).toEqual({ kind: "listed", ids: ["demo/greet", "local"] });
   });
 
+  it("reads a plugin's skills the loader left in the plugin's own folder", () => {
+    const got = skillIdsOf(
+      read({
+        files: {
+          "skills/greet/SKILL.md": md("greet"),
+          ".fake/skills/local/SKILL.md": md("local"),
+        },
+        projectOnly: [".fake/skills/local/SKILL.md"],
+        pluginName: "demo",
+      }),
+    );
+    // Guards: with project skills present the loader keeps plugin skills at
+    // their own path; reading only the session folder dropped them.
+    expect(got).toEqual({ kind: "listed", ids: ["demo/greet", "local"] });
+  });
+});
+
+describe("skillIdsOf: what is left out", () => {
   it("leaves out a skill the adapter says the harness does not load", () => {
     const got = skillIdsOf(
       read({

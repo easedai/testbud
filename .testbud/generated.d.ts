@@ -410,6 +410,34 @@ declare module "testbud/generated" {
     | "docs:prose"
     | "docs:prose:update"
     | "docs:links";
+
+  /** 21 skill ids, spelled as they fire. */
+  module "testbud/eval" {
+    interface Register {
+      readonly skills: 
+        | "add-a-linter"
+        | "audience-check"
+        | "audit-feedback-loop"
+        | "code-quality"
+        | "deep-research"
+        | "dogfood-cli"
+        | "enforce-rules-format"
+        | "generate-logo"
+        | "hexagonal-architecture"
+        | "landing-site"
+        | "pr-to-lint-rule"
+        | "review-docs"
+        | "screenshot"
+        | "ship-a-feature"
+        | "testbud:adopt-spec"
+        | "testbud:debug-my-harness"
+        | "testbud:edit-spec"
+        | "testbud:linter-docs"
+        | "testbud:strengthen"
+        | "testbud:test-harness"
+        | "verify-docs-findable";
+    }
+  }
 }
 
 declare module "testbud/spec" {

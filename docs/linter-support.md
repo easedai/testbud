@@ -194,8 +194,24 @@ declare module "testbud/generated" {
 
   /** 8 npm scripts from package.json. */
   export type NpmScript = "build" | "test" | "lint" | "fmt" | "fmt:check" | ...;
+
+  /** 3 skill ids, spelled as they fire. */
+  module "testbud/eval" {
+    interface Register {
+      readonly skills: "my-plugin:greet" | "my-plugin:wave" | "local-skill";
+    }
+  }
 }
 ```
+
+The `skills` list holds every skill your project's runs can load, spelled the
+way your harness reports it when it fires: on Claude Code a plugin's skill is
+`<plugin>:<skill>` and a project skill (`.claude/skills/`) is its bare name; on
+Codex every skill is its bare directory name. Skills in your home directory are
+left out: an eval run starts in a throwaway home, and a committed file must not
+change from machine to machine. A project with no skills gets an empty list;
+when testbud cannot tell which one harness runs, the list is left out and the line
+`skill ids: not listed (…)` says why.
 
 The TypeScript compiler then proves references are valid at authoring time. A typo like `enforce("eslint/no-consloe")` becomes a type error in your editor before you ever run `testbud compile`. This shifts rule-reference validation from runtime to authoring time.
 

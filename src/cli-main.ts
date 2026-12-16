@@ -80,6 +80,8 @@ import {
   generateTypes,
   type GenerateTypesResult,
 } from "./core/generate-types.js";
+import type { SkillIdList } from "./core/skill-ids.js";
+import { projectSkillIds } from "./skill-ids.js";
 import {
   loadHarnessModel,
   generateHarness,
@@ -6038,7 +6040,8 @@ async function setupPillar1(
 
   // Generate types + schema.
   console.log("\nScanning linters and package scripts...");
-  const typesResult = generateTypes({ basePath: cwd });
+  const skills = generatedSkillIds(cwd);
+  const typesResult = generateTypes({ basePath: cwd, skills });
   const outDir = resolve(cwd, ".testbud");
   if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
   writeFileSync(resolve(cwd, GENERATED_TYPES), typesResult.dts);
@@ -6047,10 +6050,12 @@ async function setupPillar1(
   }
   printUnreadableLinters(typesResult.unreadable);
   printUnreadablePackageJson(typesResult.scriptsUnreadable);
-  if (typesResult.scripts.length > 0) {
-    console.log(`  npm scripts: ${String(typesResult.scripts.length)}`);
-  }
-  console.log("✓ Generated .testbud/generated.d.ts");
+  console.log(
+    [
+      ...sourceLines(typesResult.scripts, skills),
+      "✓ Generated .testbud/generated.d.ts",
+    ].join("\n"),
+  );
   written.push(GENERATED_TYPES);
 
   const schemaResult = generateSchema({
@@ -9561,12 +9566,41 @@ function printUnreadableLinters(
   });
 }
 
+/**
+ * The skill ids the generated module lists: every declared harness's, or the
+ * detected one's. With no single harness there is no list, and the id type
+ * keeps its `string` fallback rather than being narrowed under a guess.
+ */
+function generatedSkillIds(cwd: string): SkillIdList {
+  const declared = resolveDeclaredHarnesses(cwd, loadConfig().harnesses);
+  if (declared.length > 0) return projectSkillIds(diskView(cwd), declared);
+  const sel = resolveHarnessSelection({ root: cwd });
+  return isNeedsChoice(sel)
+    ? { kind: "unlisted", why: "no single harness was detected" }
+    : projectSkillIds(diskView(cwd), [{ adapter: sel.adapter, roots: [] }]);
+}
+
+/** The npm-script count, when there are scripts, and which skill ids were listed or why none were. */
+function sourceLines(
+  scripts: readonly string[],
+  skills: SkillIdList,
+): readonly string[] {
+  return [
+    ...(scripts.length > 0 ? [`  npm scripts: ${String(scripts.length)}`] : []),
+    skills.kind === "listed"
+      ? `  skill ids: ${String(skills.ids.length)}`
+      : `  skill ids: not listed (${skills.why})`,
+  ];
+}
+
 function handleGenerateTypes(args: string[], restArgs: string[]): void {
   const checkOnly = args.includes("--check");
   const outPath = restArgs[0] ?? ".testbud/generated.d.ts";
 
   console.log("Scanning project...\n");
-  const result = generateTypes({ basePath: process.cwd() });
+  const cwd = process.cwd();
+  const skills = generatedSkillIds(cwd);
+  const result = generateTypes({ basePath: cwd, skills });
 
   for (const l of result.linters) {
     console.log(
@@ -9575,11 +9609,9 @@ function handleGenerateTypes(args: string[], restArgs: string[]): void {
   }
   printUnreadableLinters(result.unreadable);
   printUnreadablePackageJson(result.scriptsUnreadable);
-  if (result.scripts.length > 0) {
-    console.log(`  npm scripts: ${String(result.scripts.length)}`);
-  }
+  console.log(sourceLines(result.scripts, skills).join("\n"));
 
-  const fullOut = resolve(process.cwd(), outPath);
+  const fullOut = resolve(cwd, outPath);
 
   if (checkOnly) {
     // --check: compare against existing file, exit 1 if stale
