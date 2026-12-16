@@ -39,7 +39,9 @@ export const STAT_MINT = Symbol("stat");
  * @public
  */
 export interface Joint {
+  /** A claim that the selected reading of every statistic is at least `min`. */
   atLeast(min: number, select: unknown, opts?: ClaimOptions): Claim;
+  /** A claim that the selected reading of every statistic is at most `max`. */
   atMost(max: number, select: unknown, opts?: ClaimOptions): Claim;
 }
 

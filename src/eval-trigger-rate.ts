@@ -25,7 +25,7 @@
  *
  * Pure.
  */
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { skill as skillCheck } from "./check.js";
 import { aggregator, type Aggregator } from "./core/eval-kit/def.js";
 import { frozenCopy } from "./core/eval-kit/piece.js";

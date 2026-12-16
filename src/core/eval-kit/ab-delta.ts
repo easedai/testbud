@@ -9,7 +9,7 @@
  *
  * Pure.
  */
-import { Effect, Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { hasAtLeast } from "remeda";
 import type { Interval } from "../evidence.js";
 import type { Scored } from "./cannot-tell.js";
@@ -75,9 +75,7 @@ const AbOptions = Schema.Struct({
   baseline: Schema.String,
   treatment: Schema.String,
   better: Schema.Literals(["higher", "lower"]),
-  alpha: Schema.optionalKey(Alpha).pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_ALPHA)),
-  ),
+  alpha: Schema.optionalKey(Alpha),
 }).check(twoArms);
 const AbDeltaKey = Schema.toStandardSchemaV1(AbOptions);
 
@@ -180,7 +178,7 @@ function planOf<C>(
 ): Plan<C> {
   parsedMeta({ id: ID, key, schema: AbDeltaKey });
   const o = Schema.decodeUnknownSync(AbOptions)(key);
-  // The decoder fills the default; its type does not say so.
+  // abDelta puts the default into the key; a direct caller may still omit it.
   return { ...o, alpha: o.alpha ?? DEFAULT_ALPHA, arm };
 }
 
@@ -205,9 +203,10 @@ export function abDelta<C, const A extends string>(
   arm: (c: C) => A,
   given: AbDeltaOptions<NoInfer<A>>,
 ): Aggregator<Score, Stat<AbDeltaValue>, C> {
-  // `alpha: undefined` type-checks (exactOptionalPropertyTypes is off), so it means "not given".
+  // `alpha: undefined` type-checks (exactOptionalPropertyTypes is off), so it means "not given";
+  // the default goes into the key, so the lock records the level the test ran at.
   const { alpha, ...rest } = given;
-  const key = alpha === undefined ? rest : { ...rest, alpha };
+  const key = { ...rest, alpha: alpha ?? DEFAULT_ALPHA };
   const o = planOf(arm, key);
   const meta = { id: ID, key, schema: AbDeltaKey };
   const delta = stat<Score, AbDeltaValue, C>(

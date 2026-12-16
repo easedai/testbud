@@ -7,7 +7,7 @@
  * scorer that answered "cannot tell" is `cannot-tell`. None of them is a
  * value, and each keeps its usage, so the bill counts what it spent.
  */
-import * as Effect from "effect/Effect";
+import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { EvalUsage } from "../eval-driver.js";
 import { unreported } from "../reported.js";
@@ -165,7 +165,7 @@ export async function execute<C, V, R>(
       })),
   );
   const env = { port, ledger: {} };
-  return Effect.runPromise(
+  return runEffect(({ Effect }) =>
     Effect.forEach(slots, (at) => Effect.promise(() => runOne(def, env, at)), {
       concurrency: def.concurrency ?? 1,
     }),

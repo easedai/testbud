@@ -40,7 +40,9 @@ import type { Samples, InputReader } from "./samples.js";
  * @public
  */
 export interface EvalParts<C, V, R> {
+  /** The cases the battery runs, read from the inputs. */
   readonly cases: (io: InputReader) => readonly C[];
+  /** The run one case asks the harness for. */
   readonly task: (c: C, io: InputReader) => RunRequest;
   readonly score: Scorer<V, C>;
   readonly report: Aggregator<V, R, C>;

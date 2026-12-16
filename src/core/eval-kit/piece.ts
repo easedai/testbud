@@ -41,6 +41,7 @@ export interface KeySchema {
   readonly "~standard": {
     readonly version: 1;
     readonly vendor: string;
+    /** Check a piece's key; a sync result is required when the piece is built. */
     readonly validate: (value: unknown) => KeyResult | Promise<KeyResult>;
   };
 }

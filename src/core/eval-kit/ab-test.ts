@@ -18,7 +18,7 @@
  *
  * Pure.
  */
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { fromKeys, omit } from "remeda";
 import { abDelta, type AbDeltaValue, type Better } from "./ab-delta.js";
 import { aggregator, type Aggregator, type Scorer } from "./def.js";
