@@ -29,6 +29,7 @@ const NO_INPUTS: InputReader = {
   skillNames: () => [],
   pluginName: () => "",
   read: () => "",
+  skillIds: () => [],
 };
 
 const reportedOf = <T>(

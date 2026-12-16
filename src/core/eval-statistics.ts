@@ -60,7 +60,7 @@ export const typed = <V, R, C>(
 /**
  * A fraction with its Wilson interval.
  *
- * @beta
+ * @public
  */
 export interface RateValue {
   readonly rate: number;
@@ -95,7 +95,7 @@ export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
  * `se` are ABSENT over one run (a spread needs two values), never 0;
  * `successes` exists only when every score is boolean.
  *
- * @beta
+ * @public
  */
 export interface MetricValue {
   readonly mean: number;
@@ -128,7 +128,7 @@ export const metric = <C, V extends number | boolean>(
 /**
  * A mean over the runs that reported the quantity.
  *
- * @beta
+ * @public
  */
 export interface MeanValue {
   readonly mean: number;
@@ -138,7 +138,7 @@ export interface MeanValue {
  * The run means as STATISTICS over the scored runs, one per quantity: a run
  * whose harness reported no cost is a cannot-tell run of `cost` only.
  *
- * @beta
+ * @public
  */
 export interface UsageValue {
   readonly cost: Stat<MeanValue>;

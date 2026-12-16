@@ -17,11 +17,10 @@
  * happened.
  */
 export { abDelta } from "../../core/eval-ab-delta.js";
-export type {
-  AbDeltaOptions,
-  AbDeltaValue,
-  Better,
-} from "../../core/eval-ab-delta.js";
+// The value types a statistic returns (`AbDeltaValue`, `RateValue`, …) are
+// exported from `testbud/eval`, beside `Stat`, `Scorer` and `Aggregator`: a
+// name has one home, and the kit's types live there.
+export type { AbDeltaOptions } from "../../core/eval-ab-delta.js";
 export {
   cross,
   groupBy,
@@ -32,10 +31,4 @@ export {
 } from "../../core/eval-pieces.js";
 export { cost, whichSkill } from "../../core/eval-scorers.js";
 export { rate, usage } from "../../core/eval-statistics.js";
-export type {
-  MeanValue,
-  MetricValue,
-  RateValue,
-  UsageValue,
-} from "../../core/eval-statistics.js";
 export { welch, wilson } from "../../core/eval-stats.js";

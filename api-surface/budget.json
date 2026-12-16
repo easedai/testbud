@@ -12,14 +12,24 @@
       "unnameable": 1
     },
     "./eval": {
-      "ceiling": 8,
+      "ceiling": 14,
       "grandfathered": [],
-      "unnameable": 10
+      "unnameable": 21,
+      "unnameableRaise": {
+        "from": 10,
+        "to": 21,
+        "reason": "the eval kit's run types (EvalUsage, Facts, SkillFacts, ToolCall, TrialWorkspaceView, Reported, Check) share their names with types the root entry owns until the kit reuses the root's declarations, defineEval names the root-owned AnyEvalDefinitionInput, LiteralSkill names a private helper, Samples names the engine's EngineSamples class, and the Stat class names its private Reading and stat() its StatFn, which a type-only export would still put on the paid_ prefix gate as a runtime name"
+      },
+      "raise": {
+        "from": 8,
+        "to": 14,
+        "reason": "the eval kit (defineEval, scorer, aggregator, stat, abTest, triggerRate) ships beside the old names, which are @deprecated and deleted at the next major"
+      }
     },
     "./eval/score": {
       "ceiling": 13,
       "grandfathered": [],
-      "unnameable": 13
+      "unnameable": 17
     },
     "./eval/testing": {
       "ceiling": 1,

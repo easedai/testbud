@@ -29,13 +29,13 @@ import type {
 /**
  * Which way is an improvement. Required: a cost that falls is "better" only because the eval says so.
  *
- * @beta
+ * @public
  */
 export type Better = "higher" | "lower";
 /**
  * Where `treatment` stands against `baseline`, when the test found a signal.
  *
- * @beta
+ * @public
  */
 export interface AbDeltaValue {
   readonly baseline: MetricValue;

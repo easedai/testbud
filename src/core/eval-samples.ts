@@ -60,7 +60,11 @@ const errored = <C>(x: Sample<C, unknown>): readonly Dropped<C>[] => {
     : [lostAs(x, "errored", `${bad}: not evidence`)];
 };
 
-/** The runs of one aggregate, owned by the engine. */
+/**
+ * The runs of one aggregate, owned by the engine.
+ *
+ * @public
+ */
 class EngineSamples<C, V> {
   readonly #engine = true;
   readonly scored: readonly Sample<C, V>[];

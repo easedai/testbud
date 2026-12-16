@@ -67,7 +67,11 @@ const roundedUp = (share: number): string =>
 const where = (label: string): string =>
   label === "" ? "" : ` in stratum "${label}"`;
 
-/** A statistic with its coverage; its value is read with `need()`. */
+/**
+ * A statistic with its coverage; its value is read with `need()`.
+ *
+ * @public
+ */
 class Stat<T> {
   readonly #reading: Reading<T>;
   readonly of: string;
@@ -230,6 +234,8 @@ type StatFn<V, T, C> = (
  * array), counts the coverage, and calls `fn` only when a run was scored. A
  * result holding NaN, ±Infinity, `undefined` or "cannot tell" is unmeasured.
  * `strata` (an A/B arm) counts the coverage per stratum too.
+ *
+ * @public
  */
 export function stat<V, T, C = unknown>(
   meta: PieceMeta,

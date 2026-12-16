@@ -54,6 +54,8 @@ describe("gate 2: one name, one entry", () => {
     experimental_agent:
       "generic builder in testbud/spec; testbud/harness/claude-code re-exports it typed against Claude Code's tool catalog. Goes away with #517 (tools typed from the declared harnesses, not from the import path).",
     experimental_skill: "same pair as experimental_agent; goes away with #517.",
+    defineEval:
+      "the free root declares an eval; testbud/eval re-exports the same function beside the eval kit's pieces, so a file built from them imports from one door. Goes away when the root's eval kind keys are deleted at the next major.",
   };
 
   function homes(): Map<string, string[]> {

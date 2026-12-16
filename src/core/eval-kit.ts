@@ -206,6 +206,8 @@ export function parsedMeta(meta: PieceMeta): PieceMeta {
 /**
  * Attach data to a scorer; its options are parsed now. The result is a NEW
  * function: `fn` itself is never written to.
+ *
+ * @public
  */
 export function scorer<V, In = unknown, C = unknown>(
   meta: PieceMeta,
@@ -216,7 +218,11 @@ export function scorer<V, In = unknown, C = unknown>(
   });
 }
 
-/** Attach data to an aggregator; its options are parsed now. */
+/**
+ * Attach data to an aggregator; its options are parsed now.
+ *
+ * @public
+ */
 export function aggregator<V, R, C = unknown>(
   meta: PieceMeta,
   fn: (samples: Samples<C, V>, info: ReduceInput) => R,

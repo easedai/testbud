@@ -7,6 +7,7 @@
 // Warning: (ae-forgotten-export) The symbol "Aggregator" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "Score" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "Stat" needs to be exported by the entry point score.d.ts
+// Warning: (ae-forgotten-export) The symbol "AbDeltaValue" needs to be exported by the entry point score.d.ts
 //
 // @beta
 export function abDelta<C, const A extends string>(arm: (c: C) => A, given: AbDeltaOptions<NoInfer<A>>): Aggregator<Score, Stat<AbDeltaValue>, C>;
@@ -15,26 +16,10 @@ export function abDelta<C, const A extends string>(arm: (c: C) => A, given: AbDe
 export interface AbDeltaOptions<A extends string> {
     readonly alpha?: number;
     readonly baseline: A;
+    // Warning: (ae-forgotten-export) The symbol "Better" needs to be exported by the entry point score.d.ts
     readonly better: Better;
     readonly treatment: A;
 }
-
-// @beta
-export interface AbDeltaValue {
-    // (undocumented)
-    readonly baseline: MetricValue;
-    // (undocumented)
-    readonly better: Better;
-    // (undocumented)
-    readonly delta: number;
-    // (undocumented)
-    readonly treatment: MetricValue;
-    // (undocumented)
-    readonly verdict: "better" | "worse";
-}
-
-// @beta
-export type Better = "higher" | "lower";
 
 // Warning: (ae-forgotten-export) The symbol "Scorer" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "Run" needs to be exported by the entry point score.d.ts
@@ -54,30 +39,6 @@ export function cross<C, const A extends string>(cases: (io: InputReader) => rea
 export function groupBy<V, R, C, const K extends string>(key: (c: C) => K, groups: readonly K[], agg: Aggregator<V, R, C>): Aggregator<V, Readonly<Partial<Record<K, R>>>, C>;
 
 // @beta
-export interface MeanValue {
-    // (undocumented)
-    readonly mean: number;
-    // (undocumented)
-    readonly n: number;
-}
-
-// @beta
-export interface MetricValue {
-    // (undocumented)
-    readonly mean: number;
-    // (undocumented)
-    readonly n: number;
-    // (undocumented)
-    readonly passK: number;
-    // (undocumented)
-    readonly se?: number;
-    // (undocumented)
-    readonly std?: number;
-    // (undocumented)
-    readonly successes?: number;
-}
-
-// @beta
 export function onCase<V, In, C, D>(s: Scorer<V, In, C>, f: (d: D) => C): Scorer<V, In, D>;
 
 // Warning: (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point score.d.ts
@@ -85,22 +46,10 @@ export function onCase<V, In, C, D>(s: Scorer<V, In, C>, f: (d: D) => C): Scorer
 // @beta
 export function passes<T, C = unknown>(c: Check<T>): Scorer<boolean, T, C>;
 
+// Warning: (ae-forgotten-export) The symbol "RateValue" needs to be exported by the entry point score.d.ts
+//
 // @beta
 export const rate: <C = unknown>() => Aggregator<boolean, Stat<RateValue>, C>;
-
-// @beta
-export interface RateValue {
-    // Warning: (ae-forgotten-export) The symbol "Interval" needs to be exported by the entry point score.d.ts
-    //
-    // (undocumented)
-    readonly interval: Interval;
-    // (undocumented)
-    readonly k: number;
-    // (undocumented)
-    readonly n: number;
-    // (undocumented)
-    readonly rate: number;
-}
 
 // Warning: (ae-forgotten-export) The symbol "MembersValue" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "ReportOf" needs to be exported by the entry point score.d.ts
@@ -113,16 +62,10 @@ export function summary<const F extends {
     readonly [K in keyof F]: ReportOf<F[K]>;
 }, MembersSampleCase<F>>;
 
+// Warning: (ae-forgotten-export) The symbol "UsageValue" needs to be exported by the entry point score.d.ts
+//
 // @beta
 export const usage: <C = unknown>() => Aggregator<unknown, UsageValue, C>;
-
-// @beta
-export interface UsageValue {
-    // (undocumented)
-    readonly cost: Stat<MeanValue>;
-    // (undocumented)
-    readonly duration: Stat<MeanValue>;
-}
 
 // @beta
 export function welch(a: readonly number[], b: readonly number[]): {
@@ -138,6 +81,8 @@ export function where<V, R, C>(keep: (c: C) => boolean, agg: Aggregator<V, R, C>
 // @beta
 export const whichSkill: <C = unknown>() => Scorer<ObservedSkill | null, Pick<Run, "skills">, C>;
 
+// Warning: (ae-forgotten-export) The symbol "Interval" needs to be exported by the entry point score.d.ts
+//
 // @beta
 export function wilson(k: number, n: number, alpha?: number): Interval;
 

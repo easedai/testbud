@@ -33,7 +33,12 @@ const sample = <C, V>(c: C, index: number, value: V): Sample<C, V> => ({
   usage: U,
 });
 const state = (s: Stat<unknown>): unknown => s.toJSON()["state"];
-const io = { skillNames: () => [], pluginName: () => "", read: () => "" };
+const io = {
+  skillNames: () => [],
+  pluginName: () => "",
+  read: () => "",
+  skillIds: () => [],
+};
 
 const check = (verdict: "pass" | "fail" | "unknown"): Check<unknown> => ({
   kind: "t",
