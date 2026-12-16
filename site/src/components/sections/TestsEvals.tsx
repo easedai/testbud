@@ -114,12 +114,12 @@ function Output({ text }: { text: string }) {
   );
 }
 
-function PaneView({ pane, dark }: { pane: Pane; dark: boolean }) {
+function PaneView({ pane, ring }: { pane: Pane; ring: string }) {
   return (
     <Term
       title={pane.cmd.split(" ").at(-1)}
       copyText={pane.code}
-      className={dark ? "self-start ring-1 ring-white/15" : "self-start"}
+      className={`self-start ${ring}`}
     >
       <CodeBlock
         code={pane.code.trim()}
@@ -134,6 +134,29 @@ function PaneView({ pane, dark }: { pane: Pane; dark: boolean }) {
   );
 }
 
+interface Tone {
+  readonly muted: string;
+  readonly lede: string;
+  readonly rule: string;
+  /** A hairline around the terminal where the fill is too close to it. */
+  readonly ring: string;
+}
+
+const PAPER: Tone = {
+  muted: "text-muted-foreground",
+  lede: "text-foreground/85",
+  rule: "border-black/10",
+  ring: "",
+};
+
+/** Evals sits on the accent hue so the two tiers read apart at a glance. */
+const EVAL_TONE: Tone = {
+  muted: "text-blue-950/60",
+  lede: "text-blue-950/85",
+  rule: "border-blue-950/15",
+  ring: "",
+};
+
 /** One half of the split: edge to edge, its own fill, text held to the
  * page's 1180px column on the outer side. */
 function Half({
@@ -144,10 +167,10 @@ function Half({
   example,
   pane,
   className,
-  dark = false,
+  tone = PAPER,
 }: {
-  /** The Evals half is dark so the two tiers read apart at a glance. */
-  dark?: boolean;
+  /** Colours for this half: the two tiers sit side by side, so each has its own. */
+  tone?: Tone;
   kicker: string;
   title: string;
   lede: string;
@@ -162,7 +185,7 @@ function Half({
     >
       <div>
         <p
-          className={`mb-4 font-mono text-[12px] uppercase tracking-[0.16em] ${dark ? "text-zinc-400" : "text-muted-foreground"}`}
+          className={`mb-4 font-mono text-[12px] uppercase tracking-[0.16em] ${tone.muted}`}
         >
           {kicker}
         </p>
@@ -171,33 +194,25 @@ function Half({
         </h2>
       </div>
       <p
-        className={`mt-5 max-w-[34rem] text-[18px] leading-[1.55] sm:text-[19px] ${dark ? "text-zinc-300" : "text-foreground/85"}`}
+        className={`mt-5 max-w-[34rem] text-[18px] leading-[1.55] sm:text-[19px] ${tone.lede}`}
       >
         {lede}
       </p>
       <div className="mt-10">
-        <p
-          className={`mb-3 text-sm ${dark ? "text-zinc-400" : "text-muted-foreground"}`}
-        >
-          Some of what it checks
-        </p>
+        <p className={`mb-3 text-sm ${tone.muted}`}>Some of what it checks</p>
         <ul className="max-w-[34rem] text-[15px]">
           {checks.map((c) => (
             <li
               key={c}
-              className={`border-t py-2.5 last:border-b ${dark ? "border-white/15" : "border-black/10"}`}
+              className={`border-t py-2.5 last:border-b ${tone.rule}`}
             >
               {c}
             </li>
           ))}
         </ul>
       </div>
-      <p
-        className={`mb-3 mt-12 self-end text-sm ${dark ? "text-zinc-400" : "text-muted-foreground"}`}
-      >
-        {example}
-      </p>
-      <PaneView pane={pane} dark={dark} />
+      <p className={`mb-3 mt-12 self-end text-sm ${tone.muted}`}>{example}</p>
+      <PaneView pane={pane} ring={tone.ring} />
     </div>
   );
 }
@@ -225,8 +240,8 @@ export function TestsEvals() {
           checks={EVAL_CHECKS}
           example="Example: does the superpowers TDD skill fire?"
           pane={EVAL}
-          dark
-          className="bg-zinc-950 text-zinc-50 min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
+          tone={EVAL_TONE}
+          className="bg-blue-100 min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
         />
       </div>
       <div className="border-t border-zinc-200 bg-white">
