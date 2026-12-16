@@ -1,0 +1,258 @@
+/**
+ * The LIVE RUN PORT of the six-concept eval (`src/core/eval-kit/`): one
+ * engine request run on a real harness and handed to the scorer as a `Run`
+ * while its tree is still there.
+ *
+ * It adds no runner of its own. A run goes through the harness adapter's
+ * eval driver (`liveDriver().evalDriver`: the runner and parser
+ * `measureTriggerRate` uses), placed as a measurement is placed (`probePlan`
+ * → `readyProbe` → `placedRunner`: a throwaway HOME, a scrubbed env, the
+ * sandbox, refused where there is none unless the eval opts out by name),
+ * and its output is read by the one trace reader every real-model run goes
+ * through (`parsedRun`). So every fact on the `Run` is what that harness
+ * reported: a cost it did not print is `unreported`, never 0.
+ *
+ * The run's tree and `run.sh` are `./eval-kit-tree.ts`.
+ */
+import { join, resolve } from "node:path";
+
+import type { HarnessAdapter } from "./core/adapter.js";
+import type { EvalHost } from "./core/eval-host.js";
+import type { EvalDef } from "./core/eval-kit/def.js";
+import type { RunPort } from "./core/eval-kit/execute.js";
+import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
+import type { InputReader } from "./core/eval-kit/samples.js";
+import type { HarnessLiveDriver } from "./core/live-driver.js";
+import {
+  fileIn,
+  KIT_CALLER,
+  layProject,
+  shOf,
+  type KitRunMachine,
+} from "./eval-kit-tree.js";
+import {
+  parsedRun,
+  placedRunner,
+  pluginSkills,
+  probePlan,
+  readyProbe,
+  resolveSkillInstall,
+  timedRun,
+  type ProbePlace,
+  type ResolvedInstall,
+  type TimedOut,
+} from "./eval.js";
+
+export type { KitRunMachine } from "./eval-kit-tree.js";
+
+/** The model a request runs on when neither it nor the eval names one (runEval's). */
+const DEFAULT_MODEL = "haiku";
+/** The tools a request gets when it names none (a trigger run's). */
+const DEFAULT_TOOLS = ["Read", "Edit", "Write", "Bash", "Skill"] as const;
+/** How long a request may run when it says nothing (runEval's). */
+const DEFAULT_TIMEOUT_MS = 240_000;
+
+/** What {@link liveRunPort} needs: the harness, its driver, and where its runs go. */
+export interface LivePortOptions {
+  /** The harness name, for what it did not report. */
+  readonly harness: string;
+  readonly live: Pick<HarnessLiveDriver, "evalDriver" | "installsStubs">;
+  /** The eval's own `env` and `sandbox`, parsed as a measurement's are. */
+  readonly place: { readonly env?: unknown; readonly sandbox?: unknown };
+  /** The eval's `model` and `effort`, for a request that names neither. */
+  readonly defaults: {
+    readonly model?: string;
+    readonly effort?: string | number;
+  };
+  /** The eval's `unconfinedSh`: `run.sh` may run on the host where there is no sandbox. */
+  readonly unconfinedSh?: { readonly reason: string };
+  /** The machine's sandbox port. */
+  readonly host: EvalHost | undefined;
+  /** The machine each run's tree lives on. */
+  readonly machine: KitRunMachine;
+}
+
+/** The request's skills, installed as the harness installs them. */
+function installOf(o: LivePortOptions, request: RunRequest): ResolvedInstall {
+  const stub = request.stubSkillBodies ?? false;
+  if (stub && !o.live.installsStubs)
+    throw new Error(
+      `${KIT_CALLER}: stubSkillBodies: the ${o.harness} harness installs the real skill bodies, so a run with stubs cannot be made there`,
+    );
+  const src = {
+    ...(request.plugin === undefined ? {} : { pluginDir: request.plugin }),
+    ...(request.skillsDir === undefined
+      ? {}
+      : { skillsDir: request.skillsDir }),
+  };
+  return resolveSkillInstall(src, { caller: KIT_CALLER, stub });
+}
+
+/** Where one run happens. */
+interface Slot {
+  readonly place: ProbePlace;
+  readonly cwd: string;
+  readonly settingsFile: string | undefined;
+  readonly pluginDir: string | undefined;
+}
+
+/** Start the agent on `request` in `at`, through the driver's runner, placed. */
+function started(
+  o: LivePortOptions,
+  request: RunRequest,
+  at: Slot,
+): Promise<TimedOut> {
+  const effort = request.effort ?? o.defaults.effort;
+  return timedRun(placedRunner(at.place, o.live.evalDriver.runner), {
+    task: request.prompt,
+    cwd: at.cwd,
+    model: request.model ?? o.defaults.model ?? DEFAULT_MODEL,
+    ...(effort === undefined ? {} : { effort }),
+    tools: request.tools ?? DEFAULT_TOOLS,
+    ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
+    ...(at.pluginDir === undefined ? {} : { pluginDirs: [at.pluginDir] }),
+    timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+  });
+}
+
+/** The `Run` the scorer reads: what the harness reported, and the live tree. */
+function runOf(
+  o: LivePortOptions,
+  timed: TimedOut,
+  at: Slot & { readonly timeoutMs: number },
+): Run {
+  const p = parsedRun(timed.out, o.live.evalDriver.parse);
+  const silent = "the harness's parser reports no skill fires";
+  return {
+    toolCalls: p.toolCalls,
+    output: agentText(p.output),
+    replies: p.replies,
+    turns: p.turns,
+    skills: p.skills ?? { observable: false, harness: o.harness, why: silent },
+    cwd: at.cwd,
+    exitCode: timed.out.code,
+    timedOut: timed.out.timedOut === true,
+    usage: { ...p.usage, durationMs: timed.wallMs },
+    file: fileIn(o.machine, at.cwd),
+    sh: shOf(o.machine, at.place.execution, {
+      cwd: at.cwd,
+      timeoutMs: at.timeoutMs,
+      hostAllowed: o.unconfinedSh !== undefined,
+    }),
+  };
+}
+
+/** Run `request` in `at`; a turn the harness says errored is lost, never scored. */
+async function runIn(
+  o: LivePortOptions,
+  request: RunRequest,
+  at: Slot,
+): Promise<Run> {
+  const timed = await started(o, request, at);
+  const why = o.live.evalDriver.runError?.(timed.out) ?? null;
+  if (why !== null) throw new Error(`the ${o.harness} run errored: ${why}`);
+  const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  return runOf(o, timed, { ...at, timeoutMs });
+}
+
+/** Lay out `request`'s tree under `base`: its project and its settings file. */
+function laidOut(
+  o: LivePortOptions,
+  request: RunRequest,
+  base: string,
+): Pick<Slot, "cwd" | "settingsFile"> {
+  const cwd = join(base, "project");
+  layProject(o.machine, request.project, cwd);
+  if (request.settings === undefined) return { cwd, settingsFile: undefined };
+  const settingsFile = join(base, "settings.json");
+  o.machine.writeFile(settingsFile, JSON.stringify(request.settings, null, 2));
+  return { cwd, settingsFile };
+}
+
+/** One request, in a tree of its own that is gone when `use` returns. */
+async function runOnce<T>(
+  o: LivePortOptions,
+  at: { readonly place: ProbePlace; readonly request: RunRequest },
+  use: (run: Run) => Promise<T>,
+): Promise<T> {
+  const install = installOf(o, at.request);
+  const base = o.machine.tree();
+  try {
+    const tree = laidOut(o, at.request, base);
+    const slot = { ...tree, place: at.place, pluginDir: install.pluginDir };
+    return await use(await runIn(o, at.request, slot));
+  } finally {
+    o.machine.remove([base, install.packaged]);
+  }
+}
+
+/** Where every run of a port goes, readied once. */
+const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
+
+/**
+ * The run port over `o.live`'s eval driver. `begin` readies the place every
+ * run goes (a refusal rejects it); a port whose `begin` was not called
+ * readies it at its first run.
+ */
+export function liveRunPort(o: LivePortOptions): RunPort {
+  const ready = (runs: number): Promise<ProbePlace> =>
+    readyProbe(probePlan(o.place, KIT_CALLER), o.live.evalDriver.runner, {
+      host: o.host,
+      budgetMs: Math.max(1, runs) * DEFAULT_TIMEOUT_MS,
+    });
+  const port: RunPort = {
+    harness: o.harness,
+    async begin(runs) {
+      const place = ready(runs);
+      PLACES.set(port, place);
+      await place;
+    },
+    async run(request, use) {
+      const place = await (PLACES.get(port) ?? ready(1));
+      return runOnce(o, { place, request }, use);
+    },
+  };
+  return port;
+}
+
+/**
+ * The run port of `def` on `adapter`'s harness. A harness with no live eval
+ * driver is refused by name.
+ */
+export async function kitRunPort<C, V, R>(
+  adapter: HarnessAdapter,
+  def: EvalDef<C, V, R>,
+  wiring: Pick<LivePortOptions, "host" | "machine">,
+): Promise<RunPort> {
+  if (!adapter.harnessTesting)
+    throw new Error(
+      `${KIT_CALLER}: the ${adapter.name} harness cannot run an eval: its adapter has no live driver`,
+    );
+  return liveRunPort({
+    harness: adapter.name,
+    live: await adapter.liveDriver(),
+    place: { env: def.env, sandbox: def.sandbox },
+    defaults: {
+      ...(def.model === undefined ? {} : { model: def.model }),
+      ...(def.effort === undefined ? {} : { effort: def.effort }),
+    },
+    ...(def.unconfinedSh === undefined
+      ? {}
+      : { unconfinedSh: def.unconfinedSh }),
+    ...wiring,
+  });
+}
+
+/** The declared inputs, read off `machine`: a plugin's skills as an install reads them. */
+export function kitInputReader(machine: KitRunMachine): InputReader {
+  return {
+    skillNames: (pluginDir) => pluginSkills(resolve(pluginDir)).skills,
+    pluginName: (pluginDir) => pluginSkills(resolve(pluginDir)).namespace,
+    read: (path) => {
+      const text = machine.readFile(resolve(path));
+      if (text === null)
+        throw new Error(`${KIT_CALLER}: no file at ${JSON.stringify(path)}`);
+      return text;
+    },
+  };
+}

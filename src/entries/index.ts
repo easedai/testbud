@@ -307,6 +307,8 @@ export type {
   EvalKind,
   EvalMeasurements,
   EvalReports,
+  KitEvalDefinition,
+  KitEvalInput,
   SelectionMatrixSpec,
 } from "../eval-define.js";
 

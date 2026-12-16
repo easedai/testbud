@@ -4,7 +4,12 @@
     ".": {
       "ceiling": 29,
       "grandfathered": [],
-      "unnameable": 11
+      "unnameable": 12,
+      "unnameableRaise": {
+        "from": 11,
+        "to": 12,
+        "reason": "defineEval's six-concept overload names EvalDef, whose vocabulary (Run, RunRequest, the scorer, the report's claims) is not public yet: exporting it alone would leave six names unnameable instead of one"
+      }
     },
     "./spec": {
       "ceiling": 12,
@@ -14,7 +19,12 @@
     "./eval": {
       "ceiling": 8,
       "grandfathered": [],
-      "unnameable": 10
+      "unnameable": 11,
+      "unnameableRaise": {
+        "from": 10,
+        "to": 11,
+        "reason": "paid_runEval's six-concept overload names KitEvalDefinition, which the root entry owns; a name may be exported from one entry only"
+      }
     },
     "./rule-proof": {
       "ceiling": 0,

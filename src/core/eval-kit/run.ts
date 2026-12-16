@@ -51,8 +51,27 @@ export const RunRequestSchema = Schema.Struct({
   timeoutMs: Schema.optional(Schema.Finite),
 });
 
-/** The request for one agent run. */
-export type RunRequest = typeof RunRequestSchema.Type;
+/**
+ * The request for one agent run. Written out rather than derived from
+ * {@link RunRequestSchema}, so a public eval's types carry no schema library;
+ * `run.test.ts` fails tsc when the two drift.
+ */
+export interface RunRequest {
+  readonly prompt: string;
+  /** A plugin dir installed for the run. */
+  readonly plugin?: string;
+  readonly skillsDir?: string;
+  /** The project the agent starts in: a dir, or literal files. */
+  readonly project?:
+    | string
+    | { readonly files: { readonly [path: string]: string } };
+  readonly settings?: { readonly [key: string]: unknown };
+  readonly model?: string;
+  readonly effort?: string | number;
+  readonly tools?: readonly string[];
+  readonly stubSkillBodies?: boolean;
+  readonly timeoutMs?: number;
+}
 
 /**
  * What `run.sh` saw. Only a command that RAN has an exit code: "could not run"

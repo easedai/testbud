@@ -20,6 +20,12 @@ import type { Run, RunRequest } from "./run.js";
 export interface RunPort {
   /** The harness name, for what it did not report. */
   readonly harness: string;
+  /**
+   * Ready the place every run goes (its sandbox, its login) once, before the
+   * first run, given how many the plan holds. A rejection refuses the eval
+   * before anything spends. Absent: there is nothing to ready.
+   */
+  begin?(runs: number): Promise<void>;
   run<T>(request: RunRequest, use: (run: Run) => Promise<T>): Promise<T>;
 }
 

@@ -215,6 +215,19 @@ function prepare<C, V, R>(
     : planned;
 }
 
+/** Why the port could not ready the plan's runs, or undefined. */
+async function started<C>(
+  port: RunPort,
+  p: Plan<C>,
+): Promise<string | undefined> {
+  try {
+    await port.begin?.(p.cases.length * p.trials);
+    return undefined;
+  } catch (e) {
+    return message(e);
+  }
+}
+
 /** Run a six-concept eval end to end. `def` is parsed here if `defineEval` did not. */
 export async function runKitEval<C, V, R>(
   def: EvalDef<C, V, R>,
@@ -222,6 +235,8 @@ export async function runKitEval<C, V, R>(
 ): Promise<KitOutcome<R>> {
   const ready = prepare(def, env.io);
   if ("kind" in ready) return ready;
+  const start = await started(env.port, ready.plan);
+  if (start !== undefined) return { kind: "refused", why: start };
   const outcomes = await execute(def, env.port, ready.plan);
   const bill = billOf(outcomes.map((o) => o.usage));
   const missing = def.missing ?? 0;

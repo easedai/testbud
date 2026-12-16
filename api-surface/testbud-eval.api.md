@@ -67,17 +67,17 @@ export interface DiffOptions {
 }
 
 // @public
-export type EvalOutcome = {
+export type EvalOutcome<R = AnyReport> = {
     readonly kind: "passed";
-    readonly report: AnyReport;
+    readonly report: R;
 } | {
     readonly kind: "measured";
-    readonly report: AnyReport;
+    readonly report: R;
 } | {
     readonly kind: "failed";
     readonly code: number;
     readonly message: string;
-    readonly report: AnyReport | undefined;
+    readonly report: R | undefined;
 } | {
     readonly kind: "skipped";
     readonly reason: string;
@@ -160,6 +160,13 @@ export function paid_runEval(definition: {
 }[EvalKind], options?: {
     readonly trials?: number;
 }): Promise<EvalOutcome>;
+
+// Warning: (ae-forgotten-export) The symbol "KitEvalDefinition" needs to be exported by the entry point eval.d.ts
+//
+// @public
+export function paid_runEval<C, V, R>(definition: KitEvalDefinition<C, V, R>, options?: {
+    readonly trials?: number;
+}): Promise<EvalOutcome<R>>;
 
 // @public
 export interface PowerGate {

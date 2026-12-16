@@ -72,7 +72,11 @@
  * `testbud/harness/claude-code`, because those surfaces are chosen by harness.
  */
 import { withTestbudRunner } from "../core/eval-load-phase.js";
-import type { EvalDefinition, EvalKind } from "../eval-define.js";
+import type {
+  EvalDefinition,
+  EvalKind,
+  KitEvalDefinition,
+} from "../eval-define.js";
 import { trialsOverride } from "../eval-entry.js";
 import {
   publicExitCodeOf,
@@ -81,9 +85,11 @@ import {
 } from "../eval-run.js";
 import { evalHost } from "../host/workspace-host.io.js";
 import { diskView } from "../host/disk-view.io.js";
+import { evalKitMachine } from "../host/eval-kit-machine.io.js";
 
 // --- the runner: the programmatic door to what `testbud eval` runs ---
 
+/* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
  * Run one eval DESCRIPTION — the value `defineEval({ … })` returns, which an
  * eval file default-exports — exactly as `testbud eval` runs that file: the
@@ -108,8 +114,27 @@ import { diskView } from "../host/disk-view.io.js";
  */
 export function paid_runEval(
   definition: { [K in EvalKind]: EvalDefinition<K> }[EvalKind],
+  options?: { readonly trials?: number },
+): Promise<EvalOutcome>;
+/**
+ * Run a six-concept eval DESCRIPTION (`defineEval({ cases, task, score,
+ * report, … })`) as `testbud eval` runs it, on the default harness. Spends
+ * money. Missing evidence and a claim that is not TRUE both end `failed`,
+ * with `process.exitCode` set as above.
+ *
+ * @public
+ */
+export function paid_runEval<C, V, R>(
+  definition: KitEvalDefinition<C, V, R>,
+  options?: { readonly trials?: number },
+): Promise<EvalOutcome<R>>;
+export function paid_runEval(
+  definition:
+    | { [K in EvalKind]: EvalDefinition<K> }[EvalKind]
+    | KitEvalDefinition<unknown, unknown, unknown>,
   options: { readonly trials?: number } = {},
-): Promise<EvalOutcome> {
+): Promise<EvalOutcome<unknown>> {
+  /* eslint-enable no-redeclare */
   return withTestbudRunner("eval-programmatic", async () => {
     const outcome = await runDefinition(definition, {
       label: "paid_runEval",
@@ -119,6 +144,10 @@ export function paid_runEval(
       host: evalHost,
       viewOf: diskView,
       notADescription: notADescription,
+      // A cases/task/score/report eval runs on the default harness, its
+      // trees laid out on this machine.
+      adapter: defaultAdapter,
+      machine: evalKitMachine,
     });
     if (outcome.kind === "failed" || outcome.kind === "refused")
       // The door's contract, at the composition root: the caller's script fails

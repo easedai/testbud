@@ -1,0 +1,165 @@
+/**
+ * One six-concept eval run's TREE: the directory the agent starts in, laid
+ * out from the request, and what the scorer reads of it afterwards
+ * (`run.file`, `run.sh`). The machine is a port (`KitRunMachine`); the disk
+ * one is `src/host/eval-kit-machine.io.ts`.
+ *
+ * Every path a request or a scorer names resolves inside the run's tree, and
+ * `run.sh` runs where the agent ran: the run's sandbox, the host only with the
+ * eval's `unconfinedSh`, otherwise not at all (`not-started`, with the cure).
+ */
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import * as Result from "effect/Result";
+
+import {
+  agentText,
+  shResultOfConfined,
+  shResultOfSpawn,
+  type AgentText,
+  type RunRequest,
+  type ShResult,
+} from "./core/eval-kit/run.js";
+import { hostShRefusal } from "./core/sandbox-texts.js";
+import type { KitRunMachine } from "./core/eval-kit/machine.js";
+import { describeWorkspaceRefusal } from "./core/world-refusal.js";
+import type { TrialExecution } from "./eval-container.js";
+import { confinedShellRequest } from "./eval-confined-attempt.js";
+
+/** Names the eval in a refusal: the author wrote `defineEval`. */
+export const KIT_CALLER = "defineEval";
+
+export type { KitRunMachine } from "./core/eval-kit/machine.js";
+
+/** `path` inside `root`, or a throw: a run's tree is all a request may write or read. */
+export function inside(root: string, path: string, what: string): string {
+  const full = resolve(root, path);
+  const rel = relative(root, full);
+  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+    throw new Error(
+      `${KIT_CALLER}: ${what} ${JSON.stringify(path)} is outside the run's tree`,
+    );
+  return full;
+}
+
+/** Copy the project directory `dir` into `cwd`, or throw why it cannot be. */
+function copyDir(m: KitRunMachine, dir: string, cwd: string): void {
+  if (m.copyProject === undefined)
+    throw new Error(
+      `${KIT_CALLER}: the request names the project ${JSON.stringify(dir)}, and this runner has no way to copy one: run it with testbud eval`,
+    );
+  const copied = m.copyProject(
+    { kind: "repo", dir: resolve(dir), includeIgnored: [], overlay: [] },
+    cwd,
+  );
+  if (Result.isFailure(copied))
+    throw new Error(
+      `${KIT_CALLER}: the project ${JSON.stringify(dir)} could not be copied: ${describeWorkspaceRefusal(copied.failure)}`,
+    );
+}
+
+/** Lay the request's project out in `cwd`: nothing, literal files, or a copied dir. */
+export function layProject(
+  m: KitRunMachine,
+  project: RunRequest["project"],
+  cwd: string,
+): void {
+  m.makeDir(cwd);
+  if (project === undefined) return;
+  if (typeof project === "string") {
+    copyDir(m, project, cwd);
+    return;
+  }
+  Object.entries(project.files).forEach(([path, text]) => {
+    m.writeFile(inside(cwd, path, "the project file"), text);
+  });
+}
+
+/** What the scorer reads of a file in the run's tree. */
+export function fileIn(
+  m: KitRunMachine,
+  cwd: string,
+): (path: string) => AgentText | null {
+  return (path) => {
+    const text = m.readFile(inside(cwd, path, "run.file"));
+    return text === null ? null : agentText(text);
+  };
+}
+
+const notStarted = (why: string) => (): ShResult => ({
+  state: "not-started",
+  why,
+});
+
+/** Where `run.sh` runs: the run's tree, its time limit, and whether the host is allowed. */
+export interface ShPlace {
+  readonly cwd: string;
+  readonly timeoutMs: number;
+  readonly hostAllowed: boolean;
+}
+
+/** `run.sh` where the agent ran: its sandbox, the host when allowed, or nowhere. */
+export function shOf(
+  m: KitRunMachine,
+  ex: TrialExecution,
+  at: ShPlace,
+): (command: string) => ShResult {
+  switch (ex.kind) {
+    case "confined":
+      return (command) => {
+        const request = confinedShellRequest(command, {
+          ex,
+          mounts: [{ path: at.cwd, mode: "rw" }],
+          cwd: at.cwd,
+          env: undefined,
+          timeoutMs: at.timeoutMs,
+        });
+        return shResultOfConfined(ex.confiner.runSync(request), at.timeoutMs);
+      };
+    case "host":
+      return at.hostAllowed
+        ? (command) => shResultOfSpawn(m.hostSh(command, at), at.timeoutMs)
+        : notStarted(hostShRefusal("this trial ran without a sandbox"));
+    /* v8 ignore next 2 -- probePlan refuses every docker env, so no run is placed in a container */
+    case "container":
+      return notStarted("a container run's check would run outside it");
+  }
+}
+
+/** Remove every file under one of `roots` from `files`. */
+function removeUnder(
+  // eslint-disable-next-line functional/prefer-immutable-types -- the memory machine's own store, removed from in place.
+  files: Map<string, string>,
+  roots: readonly (string | undefined)[],
+): void {
+  const under = (f: string) =>
+    roots.some((r) => r !== undefined && (f === r || f.startsWith(`${r}/`)));
+  // eslint-disable-next-line functional/immutable-data -- the memory machine's store is its disk.
+  [...files.keys()].filter(under).forEach((f) => files.delete(f));
+}
+
+/**
+ * A machine whose one tree is files in memory: a run that writes nothing to
+ * disk and runs nothing on the host, for a conformance check and a test.
+ */
+export function memoryMachine(): KitRunMachine {
+  const files = new Map<string, string>();
+  return {
+    tree: () => "/memory/run",
+    makeDir: () => undefined,
+    writeFile: (path, text) => {
+      // eslint-disable-next-line functional/immutable-data -- the memory machine's store is its disk.
+      files.set(path, text);
+    },
+    readFile: (path) => files.get(path) ?? null,
+    remove: (paths) => {
+      removeUnder(files, paths);
+    },
+    hostSh: () => ({
+      status: null,
+      signal: null,
+      stdout: "",
+      error: { message: "a memory machine runs nothing" },
+    }),
+    copyProject: undefined,
+  };
+}
