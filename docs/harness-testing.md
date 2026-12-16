@@ -791,7 +791,7 @@ one of these reasons. A test fails when Node adds a function on neither list.
   `readlink`, and the source of `copyFile` and `cp` (each file under a copied
   folder), in their `Sync` and promise forms.
 - Writes, which are not inputs: `appendFile`, `appendFileSync`, `chmod`,
-  `chmodSync`, `chown`, `chownSync`, `createWriteStream`, `lchmod`, `lchown`,
+  `chmodSync`, `chown`, `chownSync`, `createWriteStream`, `lchmod`, `lchmodSync`, `lchown`,
   `lchownSync`, `link`, `linkSync`, `lutimes`, `lutimesSync`, `mkdir`,
   `mkdirSync`, `mkdtemp`, `mkdtempSync`, `rename`, `renameSync`, `rm`,
   `rmSync`, `rmdir`, `rmdirSync`, `symlink`, `symlinkSync`, `truncate`,

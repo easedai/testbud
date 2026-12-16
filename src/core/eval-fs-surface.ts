@@ -57,6 +57,7 @@ export const UNRECORDED_FS: Readonly<Record<string, readonly string[]>> = {
     "chownSync",
     "createWriteStream",
     "lchmod",
+    "lchmodSync",
     "lchown",
     "lchownSync",
     "link",
