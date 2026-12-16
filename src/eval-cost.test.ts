@@ -20,13 +20,18 @@ import {
 } from "./eval-cost.js";
 
 const run = {
-  costUsd: 0.42,
+  costUsd: { state: "reported", value: 0.42 },
   durationMs: 1000,
-  inputTokens: 2100,
-  outputTokens: 1800,
-  cacheCreationTokens: 500,
-  cacheReadTokens: 80000,
-};
+  tokens: { state: "reported", value: { input: 2100, output: 1800 } },
+  cacheTokens: { state: "reported", value: { creation: 500, read: 80000 } },
+} as const;
+
+const silentRun = {
+  costUsd: { state: "unreported", harness: "h", why: "killed" },
+  durationMs: 1000,
+  tokens: { state: "unreported", harness: "h", why: "killed" },
+  cacheTokens: { state: "unreported", harness: "h", why: "killed" },
+} as const;
 
 const arm = {
   totalCostUsd: 0.42,
@@ -36,6 +41,8 @@ const arm = {
   totalOutputTokens: 1800,
   totalCacheCreationTokens: 500,
   totalCacheReadTokens: 80000,
+  costUnreportedRuns: 0,
+  tokensUnreportedRuns: 0,
 };
 
 describe("cost snapshots", () => {
@@ -43,6 +50,18 @@ describe("cost snapshots", () => {
     const c = costFromRun(run);
     expect(c.costUsd).toBe(0.42);
     expect(totalTokens(c)).toBe(2100 + 1800 + 500 + 80000);
+    expect(c.unreportedRuns).toBe(0);
+  });
+
+  it("counts a run that reported nothing instead of adding a 0", () => {
+    // Guards (P0): a silent run makes the sums a floor, and says so.
+    const s = sumCosts([costFromRun(run), costFromRun(silentRun)]);
+    expect(s.costUsd).toBe(0.42);
+    expect(s.unreportedRuns).toBe(1);
+    const text = formatCostSummary(s, {
+      billing: { metered: false, keyVar: null },
+    });
+    expect(text).toMatch(/1 run\(s\) reported no cost or tokens/);
   });
 
   it("builds a snapshot from an aggregated arm usage", () => {
@@ -161,11 +180,22 @@ describe("emitCostSummary", () => {
         outputTokens: 0,
         cacheCreationTokens: 0,
         cacheReadTokens: 0,
+        unreportedRuns: 0,
       },
       { env: {}, out: (s) => lines.push(s) },
     );
     expect(text).toBe("");
     expect(lines).toEqual([]);
+  });
+
+  it("still speaks for a run that reported nothing", () => {
+    // Guards (P0): no reported usage is not a no-cost run.
+    const lines: string[] = [];
+    emitCostSummary(costFromRun(silentRun), {
+      env: {},
+      out: (s) => lines.push(s),
+    });
+    expect(lines.join("\n")).toMatch(/reported no cost or tokens/);
   });
 
   it("defaults the sink to console.error", () => {

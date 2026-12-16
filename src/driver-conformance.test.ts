@@ -91,6 +91,35 @@ const plantedObservations = (base: TestableAdapter): void => {
   });
 };
 
+const plantedUsage = (base: TestableAdapter): void => {
+  it("a usage or turn count invented from a silent run is a finding", async () => {
+    // Guards (P0): an empty stream is not a free, zero-turn run.
+    const live = await base.liveDriver();
+    const parse: typeof live.evalDriver.parse = (out) => ({
+      ...live.evalDriver.parse(out),
+      turns: { state: "reported", value: 0 },
+      usage: {
+        ...live.evalDriver.parse(out).usage,
+        costUsd: { state: "reported", value: 0 },
+      },
+    });
+    const adapter: TestableAdapter = {
+      ...base,
+      liveDriver: () =>
+        Promise.resolve({ ...live, evalDriver: { ...live.evalDriver, parse } }),
+    };
+    const r = await runDriverConformance(adapter);
+    assert.equal(r.ok, false);
+    assert.ok(r.failures.some((f) => f.includes("usage.costUsd")));
+    assert.ok(r.failures.some((f) => f.includes("turns")));
+  });
+};
+
+sharedSuite(
+  "driver conformance: a usage invented from a silent run is a finding",
+  plantedUsage,
+);
+
 sharedSuite(
   "driver conformance: silent on correct, fires on a planted write",
   plantedDefects,

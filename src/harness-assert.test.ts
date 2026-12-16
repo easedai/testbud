@@ -85,6 +85,8 @@ const NO_USAGE = {
   totalOutputTokens: 0,
   totalCacheCreationTokens: 0,
   totalCacheReadTokens: 0,
+  costUnreportedRuns: 0,
+  tokensUnreportedRuns: 0,
 } as const;
 
 /** An arm's usage and stub calls when neither is under test. */

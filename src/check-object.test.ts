@@ -9,6 +9,7 @@
  * `adapters/<harness>/trace-facts.test.ts`; here it runs over `ToolCall.shell`
  * directly, which is all it reads.
  */
+import { reported } from "./core/reported.js";
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
@@ -507,40 +508,33 @@ describe("check.egress / check.writes — a confined run's effects", () => {
 });
 
 describe("check.tokens — one budget check for every token class", () => {
-  const run = (u: Partial<Record<string, number>>) => ({
+  const run = ({ input = 0, output = 0, creation = 0, read = 0 }) => ({
     usage: {
-      costUsd: 0,
+      costUsd: reported(0),
       durationMs: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
-      ...u,
+      tokens: reported({ input, output }),
+      cacheTokens: reported({ creation, read }),
     },
   });
   test("max, maxInput, maxOutput and maxCache each bound their class", () => {
     assert.equal(
-      check.tokens({ max: 10 }).eval(run({ inputTokens: 4, outputTokens: 5 }))
-        .verdict,
+      check.tokens({ max: 10 }).eval(run({ input: 4, output: 5 })).verdict,
       "pass",
     );
     assert.match(
-      check.tokens({ max: 8 }).eval(run({ inputTokens: 4, outputTokens: 5 }))
-        .message,
+      check.tokens({ max: 8 }).eval(run({ input: 4, output: 5 })).message,
       /9/,
     );
     assert.match(
-      check.tokens({ maxInput: 3 }).eval(run({ inputTokens: 4 })).message,
+      check.tokens({ maxInput: 3 }).eval(run({ input: 4 })).message,
       /input/,
     );
     assert.match(
-      check.tokens({ maxOutput: 3 }).eval(run({ outputTokens: 4 })).message,
+      check.tokens({ maxOutput: 3 }).eval(run({ output: 4 })).message,
       /output/,
     );
     assert.match(
-      check
-        .tokens({ maxCache: 5 })
-        .eval(run({ cacheCreationTokens: 3, cacheReadTokens: 3 })).message,
+      check.tokens({ maxCache: 5 }).eval(run({ creation: 3, read: 3 })).message,
       /cache/,
     );
     assert.deepEqual(check.tokens({ maxInput: 3, maxCache: 5 }).toJSON(), {

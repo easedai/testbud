@@ -20,6 +20,8 @@ const NO_MISSES = {
     totalOutputTokens: 0,
     totalCacheCreationTokens: 0,
     totalCacheReadTokens: 0,
+    costUnreportedRuns: 0,
+    tokensUnreportedRuns: 0,
   },
 } as const;
 

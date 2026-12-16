@@ -40,10 +40,11 @@ const IMPORTS =
 
 /** A trigger-rate spec whose injected driver reports the skill firing every time. */
 const TRIGGER =
-  `const usage = { costUsd: 0, durationMs: 0, inputTokens: 0, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 };\n` +
+  `const none = { state: "unreported", harness: "fake", why: "a fake run" };\n` +
+  `const usage = { costUsd: none, tokens: none, cacheTokens: none };\n` +
   `const evalDriver = {\n` +
   `  runner: () => Promise.resolve({ code: 0, stdout: "OK" }),\n` +
-  `  parse: (out) => ({ turns: 1, output: out.stdout, toolCalls: [{ name: "Skill", input: {}, resultText: "", isError: false }], hooks: [], subagents: [], usage }),\n` +
+  `  parse: (out) => ({ turns: { state: "reported", value: 1 }, output: out.stdout, toolCalls: [{ name: "Skill", input: {}, resultText: "", isError: false }], hooks: [], subagents: [], usage }),\n` +
   `};\n` +
   `const spec = { pluginDir: "/p", stubSkillBodies: false, prompts: ["x one", "x two", "x three"], minPrompts: 1, minDistance: 0,\n` +
   `  fired: (t) => t.toolCalls.some((c) => c.name === "Skill"), trials: 1, spacingSec: 0,\n` +

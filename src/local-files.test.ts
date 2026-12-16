@@ -114,6 +114,7 @@ const WRITERS: Record<string, () => void> = {
   "eval-cache": () => {
     writeCache(join(testbudDir(), "eval-cache"), "a".repeat(16) as never, {
       out: {} as CacheRecord["out"],
+      wallMs: 0,
       files: {},
     });
   },

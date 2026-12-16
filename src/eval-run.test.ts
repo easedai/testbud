@@ -73,19 +73,16 @@ test("a malformed case list is refused before skipIf runs", async () => {
 
 test("a description with no `assert` ends `measured`, not `passed`, exit 0", async () => {
   const fired = {
-    turns: 1,
+    turns: { state: "reported", value: 1 },
     output: "",
     replies: { observable: true, items: [] },
     toolCalls: [],
     hooks: { observable: true, declared: [], fired: [] },
     subagents: [],
     usage: {
-      costUsd: 0,
-      durationMs: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
+      costUsd: { state: "unreported", harness: "fake", why: "a fake run" },
+      tokens: { state: "unreported", harness: "fake", why: "a fake run" },
+      cacheTokens: { state: "unreported", harness: "fake", why: "a fake run" },
     },
   } as const;
   const definition = (assert?: () => void) => ({

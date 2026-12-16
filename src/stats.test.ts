@@ -100,6 +100,8 @@ function makeReport(
         totalOutputTokens: 0,
         totalCacheCreationTokens: 0,
         totalCacheReadTokens: 0,
+        costUnreportedRuns: 0,
+        tokensUnreportedRuns: 0,
       },
     };
   }
@@ -152,6 +154,8 @@ const reportOf = (arms: Record<string, MetricStat>): EvalReport => ({
           totalOutputTokens: 0,
           totalCacheCreationTokens: 0,
           totalCacheReadTokens: 0,
+          costUnreportedRuns: 0,
+          tokensUnreportedRuns: 0,
         },
         unansweredStubCalls: [],
       },

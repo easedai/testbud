@@ -16,6 +16,8 @@ const NO_USAGE = {
   totalOutputTokens: 0,
   totalCacheCreationTokens: 0,
   totalCacheReadTokens: 0,
+  costUnreportedRuns: 0,
+  tokensUnreportedRuns: 0,
 };
 
 test("a runEval spec's `baseline` puts one verdict line per other arm and metric under the report", () => {
