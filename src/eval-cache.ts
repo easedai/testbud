@@ -107,6 +107,8 @@ export interface CacheKeyInput {
 /** A recorded trial: its raw output plus the post-run cwd snapshot. */
 export interface CacheRecord {
   readonly out: RunOut;
+  /** The engine's wall clock around the recorded run, in ms. */
+  readonly wallMs: number;
   /** Text files present in the cwd after the run (relative path → contents). */
   readonly files: Record<string, string>;
   /**
@@ -156,8 +158,11 @@ export function canonical(value: unknown): unknown {
  *
  * 5: the key names the trial's world by digest (`subject`) instead of the
  * files written into a fixture dir, since an arm's project is now a copy.
+ *
+ * 6: the record carries the run's wall clock (`wallMs`), the only source of a
+ * replayed run's duration.
  */
-export const CACHE_FORMAT_VERSION = 5;
+export const CACHE_FORMAT_VERSION = 6;
 
 /**
  * Per-run env keys that are PURE NOISE for the cache key — a fresh random path

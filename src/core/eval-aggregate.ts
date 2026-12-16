@@ -6,6 +6,7 @@
  */
 import type { ArmUsage, MetricStat } from "./eval-report.js";
 import type { EvalUsage } from "./eval-driver.js";
+import { totalReported } from "./reported.js";
 
 /**
  * What one eval trial measured: a named number or pass/fail flag per metric.
@@ -72,19 +73,30 @@ function statOf(values: readonly number[]): MetricStat {
   };
 }
 
-/** Aggregate per-run usage into an arm's cost / latency / token totals + means. */
+/**
+ * Aggregate per-run usage into an arm's totals and means. A total sums the runs
+ * that REPORTED the value and the matching `…UnreportedRuns` counts the rest,
+ * so a total is a floor whenever that count is above 0; a mean over no value
+ * is absent, never 0.
+ */
 export function aggregateUsage(usages: readonly EvalUsage[]): ArmUsage {
-  const n = usages.length;
-  const sum = (f: (u: EvalUsage) => number): number =>
-    usages.reduce((a, u) => a + f(u), 0);
-  const totalCostUsd = sum((u) => u.costUsd);
+  const cost = totalReported(
+    usages.map((u) => u.costUsd),
+    (v) => v,
+  );
+  const tokens = usages.map((u) => u.tokens);
+  const cache = usages.map((u) => u.cacheTokens);
+  const costRuns = usages.length - cost.unreported;
+  const duration = usages.reduce((a, u) => a + u.durationMs, 0);
   return {
-    totalCostUsd,
-    meanCostUsd: n > 0 ? totalCostUsd / n : 0,
-    meanDurationMs: n > 0 ? sum((u) => u.durationMs) / n : 0,
-    totalInputTokens: sum((u) => u.inputTokens),
-    totalOutputTokens: sum((u) => u.outputTokens),
-    totalCacheCreationTokens: sum((u) => u.cacheCreationTokens),
-    totalCacheReadTokens: sum((u) => u.cacheReadTokens),
+    totalCostUsd: cost.total,
+    ...(costRuns > 0 ? { meanCostUsd: cost.total / costRuns } : {}),
+    costUnreportedRuns: cost.unreported,
+    ...(usages.length > 0 ? { meanDurationMs: duration / usages.length } : {}),
+    totalInputTokens: totalReported(tokens, (t) => t.input).total,
+    totalOutputTokens: totalReported(tokens, (t) => t.output).total,
+    tokensUnreportedRuns: totalReported(tokens, (t) => t.input).unreported,
+    totalCacheCreationTokens: totalReported(cache, (c) => c.creation).total,
+    totalCacheReadTokens: totalReported(cache, (c) => c.read).total,
   };
 }

@@ -58,8 +58,13 @@ export default defineEval({
       },
     },
     measure: (ctx) => ({
-      cost: ctx.usage.costUsd, // the bill
-      outputTokens: ctx.usage.outputTokens, // the target
+      // the bill and the target, from a run that reported them (never a 0)
+      ...(ctx.usage.costUsd.state === "reported"
+        ? { cost: ctx.usage.costUsd.value }
+        : {}),
+      ...(ctx.usage.tokens.state === "reported"
+        ? { outputTokens: ctx.usage.tokens.value.output }
+        : {}),
       correct: check(ctx), // the blast radius (1/0)
     }),
     trials: 3,

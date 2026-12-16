@@ -11,11 +11,14 @@
  *   from the copy, so a write outside the run dir changes the user's world);
  * - `observeHooks` never invents a fire from a run that printed nothing, and
  *   carries the declared hooks through;
- * - `declaredExtensions` finds nothing undelivered in an empty project.
+ * - `declaredExtensions` finds nothing undelivered in an empty project;
+ * - the live driver's `evalDriver.parse` reports no cost, tokens or turns
+ *   from a run that printed nothing: an empty stream is `unreported`, never 0.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { DeclaredHook, HarnessTestDriver } from "./core/harness-driver.js";
 import type { ConformanceResult } from "./adapter-conformance.js";
+import type { EvalDriver } from "./core/eval-driver.js";
 
 type Testable = Extract<HarnessAdapter, { readonly harnessTesting: true }>;
 
@@ -107,17 +110,37 @@ function extensionProblems(driver: HarnessTestDriver): readonly string[] {
  *
  * @internal
  */
+/** A silent run (exit 0, no output) reports no usage and no turn count. */
+function evalProblems(evalDriver: EvalDriver): readonly string[] {
+  const run = evalDriver.parse({ code: 0, stdout: "" });
+  const facts = {
+    "usage.costUsd": run.usage.costUsd,
+    "usage.tokens": run.usage.tokens,
+    "usage.cacheTokens": run.usage.cacheTokens,
+    turns: run.turns,
+  };
+  return Object.entries(facts).flatMap(([name, fact]) =>
+    fact.state === "reported"
+      ? [
+          `evalDriver.parse reported ${name} from a run that printed nothing; a fact the harness did not report is "unreported", never a number`,
+        ]
+      : [],
+  );
+}
+
 export async function runDriverConformance(
   adapter: HarnessAdapter,
 ): Promise<ConformanceResult> {
   if (!adapter.harnessTesting) return { ok: true, failures: [] };
   const driver = await adapter.harnessTestDriver();
+  const live = await adapter.liveDriver();
   const failures = [
     ...versionProblems(adapter),
     ...capsProblems(adapter),
     ...worldProblems(driver),
     ...hookProblems(driver, "999.0.0"),
     ...extensionProblems(driver),
+    ...evalProblems(live.evalDriver),
   ];
   return { ok: failures.length === 0, failures };
 }

@@ -76,8 +76,14 @@ export default defineEval({
       const reply = ctx.file("REPLY.txt") ?? "";
       const answer = /ANSWER:\s*([A-Za-z .]+)/i.exec(reply)?.[1]?.trim() ?? "";
       return {
-        inputTokens: ctx.usage.inputTokens, // the injection cost: skill adds system-prompt tokens
-        outputTokens: ctx.usage.outputTokens, // the optimization target
+        // the injection cost (a skill adds system-prompt tokens) and the
+        // optimization target, from a run that reported them (never a 0)
+        ...(ctx.usage.tokens.state === "reported"
+          ? {
+              inputTokens: ctx.usage.tokens.value.input,
+              outputTokens: ctx.usage.tokens.value.output,
+            }
+          : {}),
         correct: /canberra/i.test(answer) ? 1 : 0, // the fact that must survive
       };
     },

@@ -21,7 +21,9 @@ export default defineEval({
     task: `Reply with exactly the word ${WORD} and nothing else. Do not use any tool.`,
     measure: (ctx) => ({
       // Guards: output tokens are billed only for a model reply; "Not logged in" ends with none.
-      replied: ctx.usage.outputTokens > 0,
+      replied:
+        ctx.usage.tokens.state === "reported" &&
+        ctx.usage.tokens.value.output > 0,
       // Guards: the reply carries the word, so the tokens came from this task's answer.
       answered: ctx.stdout.includes(WORD),
     }),

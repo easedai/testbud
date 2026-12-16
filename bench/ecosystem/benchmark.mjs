@@ -73,8 +73,25 @@ if (SKILLS.length === 0) {
   process.exit(1);
 }
 
-// usage fields are optional per harness/model; default missing to 0.
-const u = (ctx, k) => Number(ctx.usage?.[k] ?? 0);
+// A usage value the harness did not report (a killed run, a harness with no
+// USD) is left out of the run's metrics, never averaged in as 0.
+const reportedUsage = ({ usage }) => ({
+  ...(usage.costUsd.state === "reported"
+    ? { costUsd: usage.costUsd.value }
+    : {}),
+  ...(usage.tokens.state === "reported"
+    ? {
+        inputTokens: usage.tokens.value.input,
+        outputTokens: usage.tokens.value.output,
+      }
+    : {}),
+  ...(usage.cacheTokens.state === "reported"
+    ? {
+        cacheTokens:
+          usage.cacheTokens.value.creation + usage.cacheTokens.value.read,
+      }
+    : {}),
+});
 const pct = (from, to) => (from > 0 ? ((from - to) / from) * 100 : 0);
 const whole = (m) => m.inputTokens + m.outputTokens + m.cacheTokens;
 
@@ -148,11 +165,8 @@ for (const skill of SKILLS) {
             },
             task: t.task,
             measure: (ctx) => ({
-              inputTokens: u(ctx, "inputTokens"),
-              outputTokens: u(ctx, "outputTokens"),
-              cacheTokens:
-                u(ctx, "cacheReadTokens") + u(ctx, "cacheCreationTokens"),
-              costUsd: u(ctx, "costUsd"), // the honest bill (cache ~0.1×, output 1×)
+              // the honest bill (cache ~0.1×, output 1×) and each token class
+              ...reportedUsage(ctx),
               correct: t.check(ctx),
             }),
             trials,

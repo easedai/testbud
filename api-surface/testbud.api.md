@@ -56,15 +56,14 @@ export type ArmSettingsField<A extends HarnessAdapter, All extends HarnessAdapte
 
 // @public
 export interface ArmUsage {
-    // (undocumented)
-    readonly meanCostUsd: number;
-    // (undocumented)
-    readonly meanDurationMs: number;
+    readonly costUnreportedRuns: number;
+    readonly meanCostUsd?: number;
+    readonly meanDurationMs?: number;
+    readonly tokensUnreportedRuns: number;
     // (undocumented)
     readonly totalCacheCreationTokens: number;
     // (undocumented)
     readonly totalCacheReadTokens: number;
-    // (undocumented)
     readonly totalCostUsd: number;
     // (undocumented)
     readonly totalInputTokens: number;
@@ -563,13 +562,16 @@ export type EvalSpec<M extends Metrics = Metrics> = {
 
 // @public
 export interface EvalUsage {
-    readonly cacheCreationTokens: number;
-    readonly cacheReadTokens: number;
-    readonly costUsd: number;
+    readonly cacheTokens: Reported<{
+        readonly creation: number;
+        readonly read: number;
+    }>;
+    readonly costUsd: Reported<number>;
     readonly durationMs: number;
-    readonly inputTokens: number;
-    // (undocumented)
-    readonly outputTokens: number;
+    readonly tokens: Reported<{
+        readonly input: number;
+        readonly output: number;
+    }>;
 }
 
 // @beta
@@ -985,6 +987,16 @@ export interface RegressionCaseSpec {
         readonly data: readonly string[];
     };
 }
+
+// @public
+export type Reported<T> = {
+    readonly state: "reported";
+    readonly value: T;
+} | {
+    readonly state: "unreported";
+    readonly harness: string;
+    readonly why: string;
+};
 
 // @public
 export interface RepoWorkspace {
@@ -1465,7 +1477,7 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:391:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
+// src/eval.ts:397:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

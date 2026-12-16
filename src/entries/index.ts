@@ -334,6 +334,8 @@ export type {
   RunContext,
   TriggerRateSpec,
 } from "../eval.js";
+// Named in EvalUsage and ParsedModelRun: a fact the harness may not report.
+export type { Reported } from "../core/reported.js";
 // Named in EvalSpec.interceptTools, EvalSpec.cache and EvalSpec.lock.
 export type { ToolIntercept } from "../tool-intercept.js";
 export type { CacheMode } from "../eval-cache.js";

@@ -31,6 +31,7 @@ import { judge as runJudge } from "./judge.js";
 import { recordCheck } from "./check-count.js";
 import { delivered, egress, type EgressOptions } from "./effect-checks.js";
 import type { EvalUsage } from "./core/eval-driver.js";
+import { reported, type Reported } from "./core/reported.js";
 import {
   parseAgentResult,
   type ParsedAgentResult,
@@ -1498,24 +1499,35 @@ export function judged(
 
 interface UsageTrace {
   readonly usage: {
-    readonly costUsd: number;
+    readonly costUsd: Reported<number>;
     readonly durationMs: number;
-    /** Fresh (uncached) input tokens, billed at full input price. */
-    readonly inputTokens: number;
-    readonly outputTokens: number;
-    /** Tokens written to the prompt cache this run (~1.25× input price). */
-    readonly cacheCreationTokens: number;
-    /** Tokens served from the prompt cache this run (~0.1× input price). */
-    readonly cacheReadTokens: number;
+    /** Fresh (uncached) input tokens, billed at full input price, and output. */
+    readonly tokens: Reported<{
+      readonly input: number;
+      readonly output: number;
+    }>;
+    /** Tokens written to (~1.25× input price) and served from (~0.1×) the prompt cache. */
+    readonly cacheTokens: Reported<{
+      readonly creation: number;
+      readonly read: number;
+    }>;
   };
 }
+
+/** A usage fact the harness did not report: the check cannot tell. */
+const unreportedUsage = (
+  what: string,
+  r: { readonly harness: string; readonly why: string },
+): CheckResult => cannot(`cannot tell the run's ${what}: ${r.why}`, r);
 
 /** The run cost at most `maxUsd`. */
 export function cost(opts: { maxUsd: number }): Check<UsageTrace> {
   return {
     kind: "cost",
     eval: (t) => {
-      const v = t.usage.costUsd;
+      const c = t.usage.costUsd;
+      if (c.state === "unreported") return unreportedUsage("cost", c);
+      const v = c.value;
       return v <= opts.maxUsd
         ? ok(`cost $${v.toFixed(4)} ≤ $${String(opts.maxUsd)}`)
         : no(`expected cost ≤ $${String(opts.maxUsd)}, got $${v.toFixed(4)}`);
@@ -1581,17 +1593,29 @@ export type TokenBudget =
 interface TokenBound {
   readonly key: "max" | "maxInput" | "maxOutput" | "maxCache";
   readonly what: string;
-  readonly read: (u: UsageTrace["usage"]) => number;
+  readonly read: (u: UsageTrace["usage"]) => Reported<number>;
 }
 
+const fromTokens =
+  (f: (t: { readonly input: number; readonly output: number }) => number) =>
+  (u: UsageTrace["usage"]): Reported<number> =>
+    u.tokens.state === "reported" ? reported(f(u.tokens.value)) : u.tokens;
+
 const TOKEN_BOUNDS: readonly TokenBound[] = [
-  { key: "max", what: "tokens", read: (u) => u.inputTokens + u.outputTokens },
-  { key: "maxInput", what: "input tokens", read: (u) => u.inputTokens },
-  { key: "maxOutput", what: "output tokens", read: (u) => u.outputTokens },
+  { key: "max", what: "tokens", read: fromTokens((t) => t.input + t.output) },
+  { key: "maxInput", what: "input tokens", read: fromTokens((t) => t.input) },
+  {
+    key: "maxOutput",
+    what: "output tokens",
+    read: fromTokens((t) => t.output),
+  },
   {
     key: "maxCache",
     what: "cache tokens",
-    read: (u) => u.cacheCreationTokens + u.cacheReadTokens,
+    read: (u) =>
+      u.cacheTokens.state === "reported"
+        ? reported(u.cacheTokens.value.creation + u.cacheTokens.value.read)
+        : u.cacheTokens,
   },
 ];
 
@@ -1604,15 +1628,24 @@ export function tokens(budget: TokenBudget): Check<UsageTrace> {
   return {
     kind: "tokens",
     eval: (t) => {
-      const over = given.find((b) => b.read(t.usage) > b.cap);
+      const read = given.map((b) => ({ ...b, got: b.read(t.usage) }));
+      const seen = read.flatMap((b) =>
+        b.got.state === "reported" ? [{ ...b, value: b.got.value }] : [],
+      );
+      // A broken bound fails the check whatever the others say; a bound over
+      // an unreported count cannot hold or break, so it is never a pass.
+      const over = seen.find((b) => b.value > b.cap);
       if (over !== undefined) {
         return no(
-          `expected ≤ ${String(over.cap)} ${over.what}, got ${String(over.read(t.usage))}`,
+          `expected ≤ ${String(over.cap)} ${over.what}, got ${String(over.value)}`,
         );
       }
+      const blind = read.find((b) => b.got.state === "unreported");
+      if (blind?.got.state === "unreported")
+        return unreportedUsage(blind.what, blind.got);
       return ok(
-        given
-          .map((b) => `${String(b.read(t.usage))} ${b.what} ≤ ${String(b.cap)}`)
+        seen
+          .map((b) => `${String(b.value)} ${b.what} ≤ ${String(b.cap)}`)
           .join(", "),
       );
     },

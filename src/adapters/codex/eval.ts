@@ -99,34 +99,45 @@ function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
   };
 }
 
-/** Map a `turn.completed` usage block to the common EvalUsage. */
-function usageFrom(u: Record<string, unknown>): ParsedModelRun["usage"] {
+type HarnessUsage = ParsedModelRun["usage"];
+
+const NO_USD =
+  "`codex exec --json` reports tokens, never a USD cost for the run";
+const NO_CACHE_WRITES =
+  "`codex exec --json` reports cached input reads, never cache writes";
+const NO_TURN = "the run printed no `turn.completed` event";
+
+const unreportedHere = (why: string) =>
+  ({ state: "unreported", harness: "codex", why }) as const;
+
+/** Map a `turn.completed` usage block to what Codex reports of a run. */
+function usageFrom(u: Readonly<Record<string, unknown>>): HarnessUsage {
+  const [input, output] = [u.input_tokens, u.output_tokens];
   return {
-    costUsd: 0, // codex on the ChatGPT sub reports no per-run USD
-    durationMs: 0,
-    inputTokens: num(u.input_tokens),
-    outputTokens: num(u.output_tokens),
-    cacheCreationTokens: 0,
-    cacheReadTokens: num(u.cached_input_tokens),
+    costUsd: unreportedHere(NO_USD),
+    tokens:
+      typeof input === "number" && typeof output === "number"
+        ? { state: "reported", value: { input, output } }
+        : unreportedHere("the `turn.completed` event carries no token counts"),
+    cacheTokens: unreportedHere(NO_CACHE_WRITES),
   };
 }
 
-const ZERO_USAGE: ParsedModelRun["usage"] = {
-  costUsd: 0,
-  durationMs: 0,
-  inputTokens: 0,
-  outputTokens: 0,
-  cacheCreationTokens: 0,
-  cacheReadTokens: 0,
+/** A run with no `turn.completed` event reported nothing it spent. */
+const SILENT_USAGE: HarnessUsage = {
+  costUsd: unreportedHere(NO_USD),
+  tokens: unreportedHere(NO_TURN),
+  cacheTokens: unreportedHere(NO_CACHE_WRITES),
 };
 
 /** Parse `codex exec --json` stdout into the common trace fields (confirmed schema). */
 export function parseCodexEvalRun(out: { stdout: string }): ParsedModelRun {
   const texts: string[] = [];
   const toolCalls: ToolCall[] = [];
-  let usage = ZERO_USAGE;
-  for (const e of parseLines(out.stdout)) {
-    if (e.type === "turn.completed" && e.usage) usage = usageFrom(e.usage);
+  const events = parseLines(out.stdout);
+  const turns = events.filter((e) => e.type === "turn.completed");
+  const metered = turns.flatMap((e) => (e.usage ? [e.usage] : [])).at(-1);
+  for (const e of events) {
     // Count COMPLETED items only — item.started carries the same id mid-flight.
     if (e.type !== "item.completed" || !e.item) continue;
     const itemType = str(e.item.type);
@@ -140,7 +151,10 @@ export function parseCodexEvalRun(out: { stdout: string }): ParsedModelRun {
   return {
     // Fallback to trimmed stdout if no agent_message was seen (keeps output non-empty).
     output: texts.join("\n") || out.stdout.trim(),
-    turns: texts.length,
+    turns:
+      turns.length === 0
+        ? unreportedHere(NO_TURN)
+        : { state: "reported", value: turns.length },
     toolCalls,
     // Each `agent_message` item is one message the agent wrote; `--json` does
     // not say which of them ended a turn rather than narrating before a tool
@@ -160,9 +174,7 @@ export function parseCodexEvalRun(out: { stdout: string }): ParsedModelRun {
       why: "the eval tier runs `codex exec --json`, which prints no hook status lines; observe hooks on the harness tier",
     },
     subagents: [],
-    usage,
-    // `codex exec` reports tokens, never USD: the 0 above is "not reported".
-    costObserved: false,
+    usage: metered === undefined ? SILENT_USAGE : usageFrom(metered),
   };
 }
 

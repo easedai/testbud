@@ -73,16 +73,16 @@ Every tier produces one **`Trace`**: the observable record of a run. A
 `runHarnessTest` result _is_ a `Trace`, and so is the `ctx` handed to a `runEval`
 `measure` or check. Its fields:
 
-| Field           | What it holds                                                      |
-| --------------- | ------------------------------------------------------------------ |
-| `toolCalls`     | every tool the agent invoked (name + input)                        |
-| `hooks`         | each `HookFire` — `name`, `event`, `exitCode`, `blocked`, `output` |
-| `output`        | the agent's final answer                                           |
-| `modelRequests` | what actually reached the model (did injected context land?)       |
-| `turns`         | number of agent turns                                              |
-| `file(p)`       | read a file from the post-run filesystem                           |
-| `sh(cmd)`       | run a shell command in the trial's sandbox (eval ctx; see Safety)  |
-| `usage`         | `{ costUsd, durationMs, inputTokens, outputTokens }` (eval)        |
+| Field           | What it holds                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| `toolCalls`     | every tool the agent invoked (name + input)                                                     |
+| `hooks`         | each `HookFire` — `name`, `event`, `exitCode`, `blocked`, `output`                              |
+| `output`        | the agent's final answer                                                                        |
+| `modelRequests` | what actually reached the model (did injected context land?)                                    |
+| `turns`         | number of agent turns                                                                           |
+| `file(p)`       | read a file from the post-run filesystem                                                        |
+| `sh(cmd)`       | run a shell command in the trial's sandbox (eval ctx; see Safety)                               |
+| `usage`         | `{ costUsd, durationMs, tokens, cacheTokens }` (eval); each but `durationMs` is reported or not |
 
 `trace.hooks` is **recorded**, not inferred: each `HookFire` comes from the CLI's
 stream events, so a test asserts a hook _actually_ fired and blocked — no marker

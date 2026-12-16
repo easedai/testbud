@@ -126,6 +126,12 @@ import type {
   ParsedModelRun,
   RunOut,
 } from "./core/eval-driver.js";
+import {
+  reported,
+  reportedNumber,
+  unreported,
+  type Reported,
+} from "./core/reported.js";
 // The executing tiers' shared shapes moved to core so a core PORT
 // (`HarnessLiveDriver`) can reference them — the core may not import this
 // module. Re-exported here unchanged, so `testbud/eval` and every existing
@@ -433,8 +439,8 @@ export interface RunContext extends Trace {
   readonly exitCode: number;
   /**
    * True when `timeoutMs` ran out and the run was killed. Its metrics are still
-   * computed from what the agent did before the kill; its cost was not reported,
-   * so `usage` is a floor (see `EvalReport.chargedUsd`).
+   * computed from what the agent did before the kill; its cost and tokens were
+   * not reported, so they are `unreported` in `usage` (see `EvalReport.chargedUsd`).
    */
   readonly timedOut: boolean;
   readonly stdout: string;
@@ -442,7 +448,11 @@ export interface RunContext extends Trace {
   readonly turns: number;
   /** The tools the agent invoked, each paired with its result (parsed from the stream). */
   readonly toolCalls: readonly ToolCall[];
-  /** Cost / latency / tokens for this run (use as metrics, e.g. `{ cost: ctx.usage.costUsd }`). */
+  /**
+   * Cost / latency / tokens for this run. Cost and tokens are `Reported`: read
+   * a metric only from a reported value, e.g.
+   * `ctx.usage.costUsd.state === "reported" ? { cost: ctx.usage.costUsd.value } : {}`.
+   */
   readonly usage: EvalUsage;
   /**
    * Run a shell command in the working dir; returns trimmed stdout ("" on error).
@@ -1099,68 +1109,55 @@ export async function runEvalOnHost<M extends Metrics>(
 const sleep = (ms: number): Promise<void> =>
   new Promise((r) => setTimeout(r, ms));
 
-/** Pull cost / latency / tokens out of a parsed `result` event (0 when absent). */
-function usageFrom(result: Record<string, unknown> | null): EvalUsage {
-  const num = (v: unknown): number => (typeof v === "number" ? v : 0);
-  const usage = (result?.usage ?? {}) as Record<string, unknown>;
-  return {
-    costUsd: num(result?.total_cost_usd),
-    durationMs: num(result?.duration_ms),
-    inputTokens: num(usage.input_tokens),
-    outputTokens: num(usage.output_tokens),
-    cacheCreationTokens: num(usage.cache_creation_input_tokens),
-    cacheReadTokens: num(usage.cache_read_input_tokens),
-  };
+/** Why a run with no `result` event (one the timeout killed) reports nothing. */
+const NO_RESULT = "the run ended without a result event";
+
+/** Two numeric fields of one record, under new names, reported only when both are numbers. */
+function reportedPair<K extends string>(
+  record: Readonly<Record<string, unknown>>,
+  fields: Readonly<Record<K, string>>,
+  why: string,
+): Reported<Readonly<Record<K, number>>> {
+  const entries = Object.entries<string>(fields).map(
+    ([name, key]) => [name, record[key]] as const,
+  );
+  return entries.every(([, v]) => typeof v === "number")
+    ? reported(Object.fromEntries(entries) as Record<K, number>)
+    : unreported(EVAL_RUNTIME.name, why);
 }
 
-/** Parse per-run cost/latency/tokens from a stream — pure, model-free. */
-export function parseUsage(stdout: string): EvalUsage {
-  return usageFrom(parseResultEvent(stdout));
-}
-
-/** An `assistant` event's message id and usage, or null for any other line. */
-function assistantUsage(
-  line: string,
-): readonly [string, Readonly<Record<string, unknown>>] | null {
-  try {
-    const evt: unknown = JSON.parse(line);
-    if (!isRecord(evt) || evt.type !== "assistant" || !isRecord(evt.message))
-      return null;
-    const { id, usage } = evt.message;
-    return typeof id === "string" && isRecord(usage) ? [id, usage] : null;
-  } catch {
-    return null;
-  }
-}
+/** The `result` event's `usage` keys behind each reported pair. */
+const TOKEN_FIELDS = { input: "input_tokens", output: "output_tokens" };
+const CACHE_FIELDS = {
+  creation: "cache_creation_input_tokens",
+  read: "cache_read_input_tokens",
+};
 
 /**
- * What a run with no `result` event had spent, read from its `assistant`
- * events: a FLOOR, not a measurement. Each API response is counted once (the
- * events of one response share its message id). Input and cache tokens are
- * exact; `output_tokens` is the count at `message_start`, a placeholder far
- * below the real one, and no USD is reported at all — Claude Code's cost
- * tracking docs say the same of this recovery path.
+ * What a run spent, read from its `result` event. A field the event lacks is
+ * `unreported`, and a run with no `result` event reports nothing: its cost is
+ * unknown, never $0.
  */
-function streamUsage(stdout: string): EvalUsage {
-  const byId = Object.fromEntries(
-    stdout
-      .split("\n")
-      .map(assistantUsage)
-      .filter((e) => e !== null),
-  );
-  const sum = (key: string): number =>
-    Object.values(byId).reduce(
-      (acc, u) => acc + (typeof u[key] === "number" ? u[key] : 0),
-      0,
-    );
+function usageFrom(
+  result: Record<string, unknown> | null,
+): Omit<EvalUsage, "durationMs"> {
+  const usage = isRecord(result?.usage) ? result.usage : {};
+  const why = (text: string): string =>
+    result === null ? NO_RESULT : `the result event carries no ${text}`;
   return {
-    costUsd: 0,
-    durationMs: 0,
-    inputTokens: sum("input_tokens"),
-    outputTokens: sum("output_tokens"),
-    cacheCreationTokens: sum("cache_creation_input_tokens"),
-    cacheReadTokens: sum("cache_read_input_tokens"),
+    costUsd: reportedNumber(
+      result?.total_cost_usd,
+      EVAL_RUNTIME.name,
+      why("total_cost_usd"),
+    ),
+    tokens: reportedPair(usage, TOKEN_FIELDS, why("token counts")),
+    cacheTokens: reportedPair(usage, CACHE_FIELDS, why("cache token counts")),
   };
+}
+
+/** Parse per-run cost and tokens from a stream — pure, model-free. */
+export function parseUsage(stdout: string): Omit<EvalUsage, "durationMs"> {
+  return usageFrom(parseResultEvent(stdout));
 }
 
 /**
@@ -1170,36 +1167,45 @@ function streamUsage(stdout: string): EvalUsage {
  */
 export function parseClaudeRun(out: RunOut): ParsedModelRun {
   const result = parseResultEvent(out.stdout);
-  const costObserved = typeof result?.total_cost_usd === "number";
   const toolCalls = parseToolCalls(out.stdout);
   return {
-    turns: typeof result?.num_turns === "number" ? result.num_turns : 0,
+    turns: reportedNumber(
+      result?.num_turns,
+      EVAL_RUNTIME.name,
+      result === null ? NO_RESULT : "the result event carries no num_turns",
+    ),
     output: typeof result?.result === "string" ? result.result : "",
     toolCalls,
     skills: streamSkillFacts(out.stdout, toolCalls),
     hooks: streamHookFacts(out.stdout),
     subagents: parseSubagents(out.stdout),
     replies: replyFacts(out.stdout),
-    // No `result` (a run killed by the timeout): the stream's floor, not zeros.
-    usage: result === null ? streamUsage(out.stdout) : usageFrom(result),
-    costObserved,
+    usage: usageFrom(result),
   };
+}
+
+/** A run's output and the engine's own wall clock around it. */
+interface TimedOut {
+  readonly out: RunOut;
+  readonly wallMs: number;
+}
+
+/** Call the runner and time it: the duration every harness has. */
+async function timedRun(
+  runner: AgentRunner,
+  args: AgentRunArgs,
+): Promise<TimedOut> {
+  const start = performance.now();
+  const out = await runner(args);
+  return { out, wallMs: Math.round(performance.now() - start) };
 }
 
 function makeContext(
   cwd: string,
-  out: RunOut,
+  run: TimedOut,
   parse: ModelOutputParser = parseClaudeRun,
 ): RunContext {
-  return makeTrialContext(cwd, out, parse).ctx;
-}
-
-/** {@link makeContext}, plus whether the run reported its cost. */
-function makeTrialContext(
-  cwd: string,
-  out: Readonly<RunOut>,
-  parse: ModelOutputParser = parseClaudeRun,
-): { readonly ctx: RunContext; readonly costObserved: boolean } {
+  const { out, wallMs } = run;
   const p = parse(out);
   // The one place every real-model trial's trace is assembled — `runEval`,
   // `measureTriggerRate` and the selection runs all pass through here — so the
@@ -1215,14 +1221,16 @@ function makeTrialContext(
     exitCode: out.code,
     timedOut: out.timedOut === true,
     stdout: out.stdout,
-    turns: p.turns,
+    // TODO(#1246): `turns` on the trace is still a number; an unreported
+    // count reads as 0 here until the trace carries `Reported` too.
+    turns: p.turns.state === "reported" ? p.turns.value : 0,
     toolCalls: p.toolCalls,
     hooks: p.hooks,
     output: p.output,
     subagents: p.subagents,
     replies: p.replies,
     ...(p.skills === undefined ? {} : { skills: p.skills }),
-    usage: p.usage,
+    usage: { ...p.usage, durationMs: wallMs },
     // The eval tier drives the real API (no mock between the agent and the model),
     // so the requests can't be captured here — modelRequests is harness-tier only.
     modelRequests: [],
@@ -1235,7 +1243,7 @@ function makeTrialContext(
       hostShRefusal("this check runs outside the run's sandbox"),
     ),
   };
-  return { ctx, costObserved: p.costObserved !== false };
+  return ctx;
 }
 
 /** `ctx.sh` on the host: the caller's env, in `cwd`, no sandbox. */
@@ -1363,7 +1371,7 @@ export async function runSkillSelectionTrial(args: {
   const cwd = makeTmpDir("selection");
   try {
     if (args.fixture) writeFiles(cwd, args.fixture);
-    const out = await args.runner({
+    const run = await timedRun(args.runner, {
       task: args.prompt,
       cwd,
       model: args.model,
@@ -1372,8 +1380,8 @@ export async function runSkillSelectionTrial(args: {
       pluginDirs: [args.pluginDir],
       timeoutMs: args.timeoutMs ?? 240000,
     });
-    if (args.runError?.(out)) return { fired: [], errored: true };
-    const trace = makeContext(cwd, out, args.parse ?? parseClaudeRun);
+    if (args.runError?.(run.out)) return { fired: [], errored: true };
+    const trace = makeContext(cwd, run, args.parse ?? parseClaudeRun);
     return { fired: whichSkillsFired(trace), errored: false };
   } finally {
     removeTrees([cwd]); // never throws (#626)
@@ -1415,10 +1423,10 @@ async function runWithCache(
   runner: AgentRunner,
   cfg: RunConfig,
   collect: () => TrialObservations,
-): Promise<TrialObservations & { readonly out: RunOut }> {
+): Promise<TrialObservations & TimedOut> {
   if (cfg.cache === "off") {
-    const out = await runner(runArgs);
-    return { out, ...collect() };
+    const run = await timedRun(runner, runArgs);
+    return { ...run, ...collect() };
   }
   const key = cacheKey({
     task: runArgs.task,
@@ -1450,6 +1458,8 @@ async function runWithCache(
     // context evidence likewise; a record without it was never checked.
     return {
       out: hit.out,
+      // The recorded run's own wall clock, not the replay's.
+      wallMs: hit.wallMs,
       stubCalls: hit.stubCalls,
       context: hit.context ?? {
         kind: "unobservable",
@@ -1458,18 +1468,19 @@ async function runWithCache(
       },
     };
   }
-  const out = await runner(runArgs);
+  const { out, wallMs } = await timedRun(runner, runArgs);
   refuseCancelled(runArgs.signal);
   const seen = collect();
   if (cfg.cache === "readwrite") {
     writeCache(cfg.cacheDir, key, {
       out,
+      wallMs,
       files: snapshotDir(runArgs.cwd),
       ...(seen.stubCalls === undefined ? {} : { stubCalls: seen.stubCalls }),
       context: seen.context,
     });
   }
-  return { out, ...seen };
+  return { out, wallMs, ...seen };
 }
 
 /**
@@ -1972,8 +1983,6 @@ interface TrialOutcome {
   readonly score: TrialScore;
   readonly usage: EvalUsage;
   readonly unanswered: readonly StubCall[];
-  /** False when the run reported no cost (see `ParsedModelRun.costObserved`). */
-  readonly costObserved: boolean;
   /** Did the instruction files reach the model? `missing` → not scored. */
   readonly context: ContextEvidence;
 }
@@ -2054,7 +2063,7 @@ async function executeTrial(
       viewOf(plan.workspace, at, armView),
       relayOf(plan.workspace, at, { arm, view: armView }),
     );
-    const { out, stubCalls, context } = await runWithCache(
+    const { out, wallMs, stubCalls, context } = await runWithCache(
       {
         task: plan.task,
         cwd,
@@ -2098,7 +2107,7 @@ async function executeTrial(
         context: observed.finish(),
       }),
     );
-    const { ctx: base, costObserved } = makeTrialContext(cwd, out);
+    const base = makeContext(cwd, { out, wallMs });
     const view = laid.view();
     const ctx: RunContext = {
       ...base,
@@ -2117,7 +2126,6 @@ async function executeTrial(
       // Scored before `finally` removes the trial dir: a case scores the tree.
       score: await plan.score(ctx),
       usage: ctx.usage,
-      costObserved,
       unanswered: unansweredCalls(ctx, stubCalls, stubs),
       context,
     };
@@ -2503,8 +2511,6 @@ type DoneResult = {
   readonly caseId?: string;
   readonly usage: EvalUsage;
   readonly unanswered: readonly StubCall[];
-  /** False when the run reported no cost; absent on results built elsewhere. */
-  readonly costObserved?: boolean;
   /** The trial's context evidence; absent on results built elsewhere. */
   readonly context?: ContextEvidence;
 };
@@ -3622,21 +3628,21 @@ async function runResolvedEval(
     // turn and reports its cost; a run killed first is charged the cap.
     const cap =
       spec.maxCostUsd === undefined ? undefined : spec.maxCostUsd - charged;
-    const { score, usage, unanswered, costObserved, context } =
-      await executeTrial(
-        spec,
-        unit.arm,
-        {
-          index: unit.trialIndex,
-          armName: unit.armName,
-          plan: unit.plan,
-          signal,
-          ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
-        },
-        { retrying: retryingOn(ex), execution: ex },
-        cfg,
-      );
-    charged += costObserved ? usage.costUsd : (cap ?? 0);
+    const { score, usage, unanswered, context } = await executeTrial(
+      spec,
+      unit.arm,
+      {
+        index: unit.trialIndex,
+        armName: unit.armName,
+        plan: unit.plan,
+        signal,
+        ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
+      },
+      { retrying: retryingOn(ex), execution: ex },
+      cfg,
+    );
+    charged +=
+      usage.costUsd.state === "reported" ? usage.costUsd.value : (cap ?? 0);
     if (spec.maxCostUsd !== undefined && charged >= spec.maxCostUsd)
       stopped = "budget";
     else if (unanswered.length > 0) stopped = stopped ?? "unanswered";
@@ -3648,7 +3654,6 @@ async function runResolvedEval(
       caseId: unit.plan.caseId,
       usage,
       unanswered,
-      costObserved,
       context,
     };
   };
@@ -3780,7 +3785,8 @@ function evalReport(spec: ParsedEvalSpec, run: FinishedRun): EvalReport {
     arms: withNamespaces(arms, spec.namespaces),
     totalCostUsd,
     chargedUsd: Math.max(run.charged, totalCostUsd),
-    unknownCostRuns: done.filter((r) => r.costObserved === false).length,
+    unknownCostRuns: done.filter((r) => r.usage.costUsd.state === "unreported")
+      .length,
     aborted: run.aborted,
     env: runEnvReportView(spec.env, spec.envWritten),
     containment: containmentOf(run.execution),
@@ -4394,7 +4400,7 @@ async function runTriggerTrial(
   const cwd = makeTmpDir("trigger");
   try {
     if (cfg.fixture) writeFiles(cwd, cfg.fixture);
-    const out = await runner({
+    const run = await timedRun(runner, {
       task: prompt,
       cwd,
       model: cfg.model,
@@ -4405,10 +4411,10 @@ async function runTriggerTrial(
     });
     // Usage comes from the parser (harness-neutral: Claude + Codex both fill it),
     // and a run costs tokens even when it errors — so accumulate it either way.
-    const ctx = makeContext(cwd, out, cfg.parse);
+    const ctx = makeContext(cwd, run, cfg.parse);
     // An errored/rate-limited turn is NOT a "skill didn't fire" miss — it's
     // excluded from the rate, so e.g. a Codex usage limit can't read as recall 0.
-    const fired = cfg.runError?.(out) ? "unknown" : cfg.fired(ctx);
+    const fired = cfg.runError?.(run.out) ? "unknown" : cfg.fired(ctx);
     // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
     if (fired === "unknown")
       return { fired: 0, errored: true, usage: ctx.usage };

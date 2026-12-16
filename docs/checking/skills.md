@@ -166,8 +166,13 @@ check, so a skill that saves tokens by breaking the code shows up as a loss.
 
 ```ts
 measure: (ctx) => ({
-  cost: ctx.usage.costUsd, // the bill
-  outputTokens: ctx.usage.outputTokens, // the target
+  // the bill and the target, from a run that reported them (never a 0)
+  ...(ctx.usage.costUsd.state === "reported"
+    ? { cost: ctx.usage.costUsd.value }
+    : {}),
+  ...(ctx.usage.tokens.state === "reported"
+    ? { outputTokens: ctx.usage.tokens.value.output }
+    : {}),
   correct: check(ctx), // loads the file the agent wrote and tests it (1/0)
 }),
 ```

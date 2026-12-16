@@ -54,7 +54,12 @@
     "./harness/kit": {
       "ceiling": 8,
       "grandfathered": [],
-      "unnameable": 17
+      "unnameable": 18,
+      "unnameableRaise": {
+        "from": 17,
+        "to": 18,
+        "reason": "ParsedModelRun names Reported, which the root entry owns beside EvalUsage; a name may be exported from one entry only"
+      }
     },
     "./vitest": {
       "ceiling": 0,
