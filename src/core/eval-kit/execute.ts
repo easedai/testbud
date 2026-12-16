@@ -171,9 +171,20 @@ function taken(
   };
 }
 
-/** The budget once `h` is returned and the run's reported cost is charged. */
+/**
+ * What a run is charged: its reported cost; for a lost run that reported
+ * none, its whole cap, since it may have spent up to it (runEval's rule,
+ * testbud#416); a finished run that reports no cost (a harness that never
+ * reports one) is charged nothing.
+ */
+function chargeOf(h: Hold, o: Outcome): number {
+  if (o.usage.costUsd.state === "reported") return o.usage.costUsd.value;
+  return o.kind === "errored" && h.kind === "capped" ? h.cap : 0;
+}
+
+/** The budget once `h` is returned and the run's cost is charged. */
 function settled(b: Budget, h: Hold, o: Outcome): Budget {
-  const cost = o.usage.costUsd.state === "reported" ? o.usage.costUsd.value : 0;
+  const cost = chargeOf(h, o);
   const back =
     h.kind === "capped"
       ? { held: b.held - h.cap, inFlight: b.inFlight - 1 }

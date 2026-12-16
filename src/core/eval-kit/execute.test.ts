@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { EvalDef } from "./def.js";
 import { execute, LostRun, type RunPort } from "./execute.js";
-import { fakeRun, paidUsage } from "./fake-run.test-support.js";
+import { fakeRun, paidUsage, silentUsage } from "./fake-run.test-support.js";
 import type { Plan } from "./plan.js";
 
 const def = (
@@ -78,8 +78,8 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
     expect(port.caps.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("releases a run's share when it ends lost or throwing, so later runs still get budget", async () => {
-    // Run 0 is lost after spending 0.1; run 1 throws before it spent anything.
+  it("releases a lost run's share and charges what it reported; a run that reported nothing keeps its share charged", async () => {
+    // Run 0 is lost after reporting 0.1; run 1 throws with nothing reported.
     const port = overlappingPort(
       (cap) => Math.min(cap, 0.1),
       (i) => ENDS[i] ?? "ok",
@@ -89,15 +89,35 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
       port,
       plan(4),
     );
-    // Guards: an ended run's hold is returned; only its real cost stays charged.
-    expect(port.caps).toHaveLength(4);
+    // Guards: run 0's share comes back less its reported 0.1, so run 2 starts
+    // with 0.4 beside run 1's held 0.5; run 1's whole 0.5 is then charged, so
+    // nothing is left for run 3 and it is not run.
+    expect(port.caps).toEqual([0.5, 0.5, 0.4]);
     expect(port.peak()).toBeLessThanOrEqual(1 + 1e-9);
     expect(out.map((o) => o.kind)).toEqual([
       "errored",
       "errored",
       "scored",
-      "scored",
+      "errored",
     ]);
+  });
+
+  it("charges a lost run that reported no cost its whole share, as runEval does (#416)", async () => {
+    // Run 0 is lost with no cost reported: it may have spent up to its cap.
+    const caps: number[] = [];
+    let i = 0;
+    const port: RunPort = {
+      harness: "fake",
+      async run(_request, use, limits) {
+        caps.push(limits?.maxBudgetUsd ?? Infinity);
+        if (i++ === 0) throw new LostRun("killed", silentUsage());
+        return use(fakeRun("yes", paidUsage(0.25)));
+      },
+    };
+    await execute(def({ maxCostUsd: 1 }), port, plan(2));
+    // Guards (P1): an unreported spend is assumed to be the cap, never $0,
+    // so the eval-wide ceiling holds when the harness reports nothing.
+    expect(caps).toEqual([1]);
   });
 
   it("gives a single run at a time the whole budget not yet charged", async () => {
