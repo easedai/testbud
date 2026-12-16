@@ -13,8 +13,9 @@ import { describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import * as Schema from "effect/Schema";
 
 import { RECORDED_FS, UNRECORDED_FS } from "./core/eval-fs-surface.js";
@@ -112,6 +113,95 @@ describe("the recorder", () => {
     assert.deepEqual(missed, []);
     // Guards: an open for writing (a log the eval appends to) is not a read.
     assert.equal(out.writeOpen, false);
+  });
+});
+
+/**
+ * Each case runs alone, in its own tick, in a file of its own (so its frames
+ * carry a `file:` URL, as an eval's do); it reports which names it was
+ * recorded as reading and whether it was recorded as listing `process.env`.
+ */
+const ENV_CASES: Readonly<Record<string, string>> = {
+  keyed: `process.env.TB_PROBE_B;`,
+  "keyed by `in`": `"TB_PROBE_B" in process.env;`,
+  "keyed by Object.hasOwn": `Object.hasOwn(process.env, "TB_PROBE_B");`,
+  "keyed right after Object.keys": `Object.keys(process.env).length; process.env.TB_PROBE_B;`,
+  "keyed right after a spread": `const c = { ...process.env }; process.env.TB_PROBE_B;`,
+  "keyed right after JSON.stringify": `JSON.stringify(process.env); process.env.TB_PROBE_B;`,
+  spread: `({ ...process.env });`,
+  "rest of a destructuring": `const { TB_PROBE_B, ...rest } = process.env;`,
+  "JSON.stringify": `JSON.stringify(process.env);`,
+  "Object.keys": `Object.keys(process.env);`,
+  "Object.entries": `Object.entries(process.env);`,
+  "Object.assign": `Object.assign({}, process.env);`,
+  "for-in": `for (const k in process.env) k.length;`,
+  "a child's env": `execFileSync(process.execPath, ["-e", ""], { env: { ...process.env, X: "1" } });`,
+};
+
+const ENV_PROBE = (cases: Readonly<Record<string, string>>): string =>
+  `import { execFileSync } from "node:child_process";\n` +
+  `const slot = globalThis[Symbol.for("testbud.evalRecorder")];\n` +
+  `const out = {};\n` +
+  Object.entries(cases)
+    .map(
+      ([name, body]) =>
+        `await new Promise((r) => setTimeout(r));\n` +
+        `slot.env.clear(); slot.envEnumerated.clear();\n` +
+        `{ ${body} }\n` +
+        `out[${JSON.stringify(name)}] = { names: [...slot.env.keys()].sort(), listed: slot.envEnumerated.size > 0 };\n`,
+    )
+    .join("") +
+  `console.log(JSON.stringify(out));\n`;
+
+const EnvOut = Schema.Record(
+  Schema.String,
+  Schema.Struct({ names: Schema.Array(Schema.String), listed: Schema.Boolean }),
+);
+
+describe("the recorder's process.env reads", () => {
+  const dir = mkdtempSync(join(tmpdir(), "testbud-env-probe-"));
+  const file = join(dir, "probe.mjs");
+  writeFileSync(file, ENV_PROBE(ENV_CASES));
+  const r = spawnSync(
+    process.execPath,
+    ["--import", resolve(DIST, "eval-code-recorder.mjs"), file],
+    {
+      encoding: "utf8",
+      env: { ...process.env, TB_PROBE_A: "a", TB_PROBE_B: "b" },
+    },
+  );
+  rmSync(dir, { recursive: true, force: true });
+  const out = (): Schema.Schema.Type<typeof EnvOut> => {
+    assert.equal(r.status, 0, r.stderr);
+    return Schema.decodeUnknownSync(EnvOut)(JSON.parse(r.stdout));
+  };
+
+  it("records a read by name, wherever it comes in the tick (#1258)", () => {
+    const keyed = Object.keys(ENV_CASES).filter((n) => n.startsWith("keyed"));
+    const got = Object.fromEntries(keyed.map((n) => [n, out()[n]?.names]));
+    // Guards: the P0 — a variable the result depends on, read by name right
+    // after a listing of process.env, must still reach the lock's warning.
+    assert.deepEqual(
+      got,
+      Object.fromEntries(keyed.map((n) => [n, ["TB_PROBE_B"]])),
+    );
+  });
+
+  it("records a listing as one listing, never as a read of each name", () => {
+    const lists = Object.keys(ENV_CASES).filter(
+      (n) => !n.startsWith("keyed") && n !== "rest of a destructuring",
+    );
+    const got = Object.fromEntries(lists.map((n) => [n, out()[n]]));
+    // Guards: the machine's variable names never reach a committed lock.
+    assert.deepEqual(
+      got,
+      Object.fromEntries(lists.map((n) => [n, { names: [], listed: true }])),
+    );
+    // Guards: the one name a destructuring takes is a read; its rest is a listing.
+    assert.deepEqual(out()["rest of a destructuring"], {
+      names: ["TB_PROBE_B"],
+      listed: true,
+    });
   });
 });
 
