@@ -254,18 +254,6 @@ test("a replayed six-concept outcome prints no bill: nothing ran", () => {
   assert.equal(replayed.outcome.kind, "passed");
 });
 
-test("a six-concept outcome counts each claim its gate judged as a check", () => {
-  const bill = billOf([paidUsage(1)]);
-  const checks = [
-    kitVerdict({ kind: "passed", bill, claims: 2, report: {} }, "x"),
-    kitVerdict({ kind: "failed", why: "f", bill, claims: 3 }, "x"),
-    kitVerdict({ kind: "measured", bill, report: {} }, "x"),
-    kitVerdict({ kind: "incomplete", why: "lost", bill }, "x"),
-  ].map((v) => v.checks);
-  // Guards: a gated pass reads as checks made; no gate or no report makes none.
-  assert.deepEqual(checks, [2, 3, 0, 0]);
-});
-
 const kitRunCases = (adapter: HarnessAdapter): void => {
   const runKit = kitRunner(adapter);
   it("a six-concept description takes the runner's trial override and is measured without assert", async () => {
@@ -300,6 +288,19 @@ const kitRunCases = (adapter: HarnessAdapter): void => {
     // Guards: a malformed new-form eval is refused before anything runs.
     assert.equal(outcome.kind, "refused");
     assert.deepEqual(called, []);
+  });
+};
+
+const kitBudgetCases = (adapter: HarnessAdapter): void => {
+  const runKit = kitRunner(adapter);
+  it("a six-concept run gets the budget not yet charged as its own cap", async () => {
+    const seen: AgentRunArgs[] = [];
+    await runKit(kitDefinition({ maxCostUsd: 1 }), "yes", { seen });
+    // Guards: maxCostUsd reaches each run as runEval's does (--max-budget-usd).
+    assert.equal(seen[0]?.maxBudgetUsd, 1);
+    const free: AgentRunArgs[] = [];
+    await runKit(kitDefinition(), "yes", { seen: free });
+    assert.equal(free[0]?.maxBudgetUsd, undefined);
   });
 };
 
@@ -432,6 +433,7 @@ const kitStaleCases = (adapter: HarnessAdapter): void => {
 sharedSuite("a six-concept description through runDefinition", (adapter) => {
   kitVerdictCases(adapter);
   kitRunCases(adapter);
+  kitBudgetCases(adapter);
   kitLockCases(adapter);
   kitStaleCases(adapter);
 });

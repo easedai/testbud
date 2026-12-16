@@ -16,6 +16,12 @@ import type { EvalDef } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
 
+/** What one run may spend: the budget the eval has not yet charged. */
+export interface RunLimits {
+  /** The run's own cost cap; the harness ends a turn that would cross it. */
+  readonly maxBudgetUsd?: number;
+}
+
 /** Runs a request and hands the finished run to `use` while it is still live. */
 export interface RunPort {
   /** The harness name, for what it did not report. */
@@ -26,7 +32,11 @@ export interface RunPort {
    * before anything spends. Absent: there is nothing to ready.
    */
   begin?(runs: number): Promise<void>;
-  run<T>(request: RunRequest, use: (run: Run) => Promise<T>): Promise<T>;
+  run<T>(
+    request: RunRequest,
+    use: (run: Run) => Promise<T>,
+    limits?: RunLimits,
+  ): Promise<T>;
 }
 
 interface Slot {
@@ -111,6 +121,13 @@ interface Env {
 
 const SPENT = new WeakMap<object, number>();
 
+/** The next run's own cap: the budget not yet charged, as `runEval` gives it. */
+function limitsOf(max: number | undefined, ledger: object): RunLimits {
+  return max === undefined
+    ? {}
+    : { maxBudgetUsd: max - (SPENT.get(ledger) ?? 0) };
+}
+
 /** Why the budget stops the next run, or undefined. */
 function budgetWhy(
   max: number | undefined,
@@ -141,6 +158,18 @@ interface Planned<C> extends Slot {
   readonly request: RunRequest;
 }
 
+/** Run `at` under the budget not yet charged, and score it while it is live. */
+const scoredRun = <C, V, R>(
+  def: EvalDef<C, V, R>,
+  env: Env,
+  at: Planned<C>,
+): Promise<Outcome> =>
+  env.port.run(
+    at.request,
+    (run) => scoreRun(def, run, at),
+    limitsOf(def.maxCostUsd, env.ledger),
+  );
+
 async function runOne<C, V, R>(
   def: EvalDef<C, V, R>,
   env: Env,
@@ -151,8 +180,7 @@ async function runOne<C, V, R>(
     return errored(at, stop, silentUsage(env.port.harness, 0));
   const started = performance.now();
   try {
-    const o = await env.port.run(at.request, (run) => scoreRun(def, run, at));
-    return charge(env.ledger, o);
+    return charge(env.ledger, await scoredRun(def, env, at));
   } catch (e) {
     const ms = performance.now() - started;
     const usage =

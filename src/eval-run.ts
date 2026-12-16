@@ -59,7 +59,7 @@ import {
 } from "./eval.js";
 import { reportText, ungatedLine } from "./eval-print.js";
 import type { Paint } from "./term-render.js";
-import { recordCheck, recordUngated } from "./check-count.js";
+import { recordUngated } from "./check-count.js";
 import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
@@ -300,8 +300,7 @@ async function runKit(
 ): Promise<EvalOutcome<unknown>> {
   const v = await runKitForm(def, o);
   v.lines.forEach(say);
-  // Each claim the gate judged is a check the file made.
-  recordCheck(v.checks);
+  v.warnings.forEach(warn);
   if (v.outcome.kind === "measured") recordUngated();
   if (v.outcome.kind === "refused") return refused(v.outcome.message);
   if (v.outcome.kind !== "failed") return v.outcome;
@@ -313,8 +312,13 @@ function say(line: string): void {
   console.log(line);
 }
 
+/** One line about the run, on stderr. */
+function warn(line: string): void {
+  console.error(line);
+}
+
 function refused(message: string): EvalOutcome<never> {
-  console.error(message);
+  warn(message);
   return { kind: "refused", message };
 }
 
@@ -323,7 +327,7 @@ function failed<R>(
   message: string,
   report: R | undefined,
 ): EvalOutcome<R> {
-  console.error(message);
+  warn(message);
   return { kind: "failed", code, message, report };
 }
 

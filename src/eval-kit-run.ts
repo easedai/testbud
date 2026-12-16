@@ -17,6 +17,7 @@ import {
 } from "./eval-kit-live.js";
 import { kitLock } from "./eval-kit-lock.js";
 import type { EvalOutcome } from "./eval-outcome.js";
+import { recordCheck } from "./check-count.js";
 
 /**
  * Whether `x` is written in the six-concept form. The engine parses it at its
@@ -50,6 +51,8 @@ export interface KitVerdict {
   readonly outcome: EvalOutcome<unknown>;
   readonly lines: readonly string[];
   readonly checks: number;
+  /** What it prints to stderr: a cap it could not hold. */
+  readonly warnings: readonly string[];
 }
 
 const UNWIRED =
@@ -76,7 +79,27 @@ export async function runKitForm(
     w.trials === undefined ? def : { ...def, trials: w.trials },
     { port, io, lock },
   );
-  return kitVerdict(outcome, w.label);
+  const verdict = kitVerdict(outcome, w.label);
+  // Each claim the gate judged is a check the file made.
+  recordCheck(verdict.checks);
+  return { ...verdict, warnings: budgetWarning(def.maxCostUsd, outcome) };
+}
+
+/**
+ * The line that says `maxCostUsd` did not count a run whose harness reported
+ * no cost: the cap holds only over what was reported. None for a replay. Pure.
+ */
+export function budgetWarning(
+  maxCostUsd: number | undefined,
+  outcome: KitOutcome<unknown>,
+): readonly string[] {
+  if (maxCostUsd === undefined || !("bill" in outcome)) return [];
+  // A replay started no run: its bill is the recorded one.
+  const n = "replayed" in outcome ? 0 : outcome.bill.costUnreportedRuns;
+  if (n === 0) return [];
+  return [
+    `⚠ maxCostUsd ${String(maxCostUsd)}: ${String(n)} run(s) reported no cost, so the cap did not count them and the spend may be above it`,
+  ];
 }
 
 const UNGATED = "ungated: this eval declares no assert, so nothing failed it";
@@ -88,14 +111,14 @@ export function kitVerdict(
 ): KitVerdict {
   const checks =
     outcome.kind === "passed" || outcome.kind === "failed" ? outcome.claims : 0;
-  return { ...endOf(outcome, label), checks };
+  return { ...endOf(outcome, label), checks, warnings: [] };
 }
 
 /** The outcome and lines of how the engine's run ended. */
 function endOf(
   outcome: KitOutcome<unknown>,
   label: string,
-): Omit<KitVerdict, "checks"> {
+): Omit<KitVerdict, "checks" | "warnings"> {
   switch (outcome.kind) {
     case "skipped":
       return {
@@ -128,7 +151,7 @@ const spentLine = (o: {
 /** A run that measured: `passed` under its gate, `measured` with none. */
 function ran(
   o: Extract<KitOutcome<unknown>, { readonly kind: "measured" | "passed" }>,
-): Omit<KitVerdict, "checks"> {
+): Omit<KitVerdict, "checks" | "warnings"> {
   const bill = spentLine(o);
   return {
     outcome: { kind: o.kind, report: o.report },
@@ -141,7 +164,7 @@ function lost(
   spent: { readonly bill: UsageSummary; readonly replayed?: true },
   message: string,
   report?: unknown,
-): Omit<KitVerdict, "checks"> {
+): Omit<KitVerdict, "checks" | "warnings"> {
   return {
     outcome: { kind: "failed", code: 1, message, report },
     lines: [spentLine(spent)],

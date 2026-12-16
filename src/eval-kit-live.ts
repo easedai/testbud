@@ -19,7 +19,11 @@ import { join, resolve } from "node:path";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalHost } from "./core/eval-host.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
-import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
+import {
+  LostRun,
+  type RunLimits,
+  type RunPort,
+} from "./core/eval-kit/execute.js";
 import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
@@ -94,6 +98,8 @@ interface Slot {
   readonly cwd: string;
   readonly settingsFile: string | undefined;
   readonly pluginDir: string | undefined;
+  /** What the run may spend. */
+  readonly limits: RunLimits;
 }
 
 /** Start the agent on `request` in `at`, through the driver's runner, placed. */
@@ -103,6 +109,7 @@ function started(
   at: Slot,
 ): Promise<TimedOut> {
   const effort = request.effort ?? o.defaults.effort;
+  const cap = at.limits.maxBudgetUsd;
   return timedRun(placedRunner(at.place, o.live.evalDriver.runner), {
     task: request.prompt,
     cwd: at.cwd,
@@ -112,6 +119,7 @@ function started(
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
     ...(at.pluginDir === undefined ? {} : { pluginDirs: [at.pluginDir] }),
     timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
   });
 }
 
@@ -181,14 +189,23 @@ function laidOut(
 /** One request, in a tree of its own that is gone when `use` returns. */
 async function runOnce<T>(
   o: LivePortOptions,
-  at: { readonly place: ProbePlace; readonly request: RunRequest },
+  at: {
+    readonly place: ProbePlace;
+    readonly request: RunRequest;
+    readonly limits: RunLimits;
+  },
   use: (run: Run) => Promise<T>,
 ): Promise<T> {
   const install = installOf(o, at.request);
   const base = o.machine.tree();
   try {
     const tree = laidOut(o, at.request, base);
-    const slot = { ...tree, place: at.place, pluginDir: install.pluginDir };
+    const slot = {
+      ...tree,
+      place: at.place,
+      pluginDir: install.pluginDir,
+      limits: at.limits,
+    };
     return await use(await runIn(o, at.request, slot));
   } finally {
     o.machine.remove([base, install.packaged]);
@@ -216,9 +233,9 @@ export function liveRunPort(o: LivePortOptions): RunPort {
       PLACES.set(port, place);
       await place;
     },
-    async run(request, use) {
+    async run(request, use, limits = {}) {
       const place = await (PLACES.get(port) ?? ready(1));
-      return runOnce(o, { place, request }, use);
+      return runOnce(o, { place, request, limits }, use);
     },
   };
   return port;
