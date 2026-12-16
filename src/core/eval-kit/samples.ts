@@ -1,0 +1,226 @@
+/**
+ * SAMPLES: the planned runs of one aggregate, owned by the engine.
+ *
+ * Scored and dropped runs travel together, so an aggregator cannot hand a
+ * statistic a subset without its losses: every way to narrow returns another
+ * Samples, and a statistic refuses anything else (a plain array, a spread copy).
+ *
+ * - `where(keep)` narrows the PLAN by case: the subset's runs are its coverage;
+ * - `filter(keep, why?)` narrows the RUNS: the removed ones stay planned, as
+ *   `excluded`;
+ * - `map(f)` projects each value: `cannotTell`, NaN, ±Infinity or `undefined`
+ *   moves the run into `dropped`;
+ * - `byCase()` partitions by case, a case whose runs all dropped included.
+ *
+ * A score that is not evidence (`undefined`, or NaN/±Infinity anywhere in it)
+ * is an errored run, never a value. The values are frozen all the way down.
+ */
+import * as R from "remeda";
+import type { EvalUsage } from "../eval-driver.js";
+import type { UsageSummary } from "./bill.js";
+import { isCannotTell, type CannotTell, type Scored } from "./cannot-tell.js";
+import { isStat } from "./stat-store.js";
+
+/** One scored run. */
+export interface Sample<C, V> {
+  readonly case: C;
+  /** Index of the case in `cases()`. */
+  readonly index: number;
+  readonly trial: number;
+  readonly value: V;
+  readonly usage: EvalUsage;
+}
+
+/** Why a planned run produced no sample. */
+export type DropReason = "cannot-tell" | "errored" | "excluded";
+
+/** A planned run with no sample: out of the numerator and the denominator, never out of sight. */
+export interface Dropped<C> {
+  readonly case: C;
+  readonly index: number;
+  readonly trial: number;
+  readonly reason: DropReason;
+  readonly why: string;
+}
+
+/** Declared inputs, read at plan or reduce time. */
+export interface InputReader {
+  /** Skill names under a plugin dir, as the eval's harness adapter lays them out. */
+  skillNames(pluginDir: string): readonly string[];
+  /** The plugin's name from its manifest. */
+  pluginName(pluginDir: string): string;
+  /** A declared file's text. */
+  read(path: string): string;
+}
+
+/** What an aggregator gets beside the samples. */
+export interface ReduceInput {
+  readonly trials: number;
+  /** What every run spent, errored ones included: totals only. */
+  readonly usage: UsageSummary;
+  readonly io: InputReader;
+  /** A statistic with no evidence. */
+  cannotTell(why: string): CannotTell;
+}
+
+const MAX_DEPTH = 16;
+
+const childPath = (x: object, path: string, k: string): string =>
+  Array.isArray(x) ? `${path}[${k}]` : `${path}.${k}`;
+
+const numberLeaf = (x: number, path: string): string | undefined =>
+  Number.isFinite(x) ? undefined : `${path} is ${String(x)}`;
+
+/** The first place `x` holds NaN, ±Infinity or `undefined`, or undefined. */
+export function badLeaf(
+  x: unknown,
+  path: string,
+  depth = 0,
+): string | undefined {
+  if (x === undefined) return `${path} is undefined`;
+  if (typeof x === "number") return numberLeaf(x, path);
+  if (typeof x !== "object" || x === null || depth > MAX_DEPTH || isStat(x))
+    return undefined;
+  return Object.entries(x)
+    .map(([k, v]) => badLeaf(v, childPath(x, path, k), depth + 1))
+    .find((found) => found !== undefined);
+}
+
+/** Freeze `x` and everything it holds (a visited set stops a cycle). */
+export function deepFreeze(x: unknown, seen = new WeakSet()): void {
+  if (typeof x !== "object" || x === null || seen.has(x)) return;
+  seen.add(x);
+  Object.freeze(x);
+  Object.values(x).forEach((v) => {
+    deepFreeze(v, seen);
+  });
+}
+
+const ENGINE = Symbol("engine");
+const ROOTS = new WeakMap<object, object>();
+
+const lost = <C, V>(
+  x: Sample<C, V>,
+  reason: DropReason,
+  why: string,
+): Dropped<C> => ({
+  case: x.case,
+  index: x.index,
+  trial: x.trial,
+  reason,
+  why,
+});
+
+const unusable = (v: unknown): string | undefined =>
+  v === undefined ? "the score is undefined" : badLeaf(v, "the score");
+
+/** The engine's planned runs. Built only by {@link makeSamples}. */
+export class EngineSamples<C, V> {
+  /** The scored runs. */
+  readonly scored: readonly Sample<C, V>[];
+  /** The planned runs with no sample, each with its reason. */
+  readonly dropped: readonly Dropped<C>[];
+
+  constructor(
+    token: typeof ENGINE,
+    runs: {
+      readonly scored: readonly Sample<C, V>[];
+      readonly dropped: readonly Dropped<C>[];
+    },
+  ) {
+    if (token !== ENGINE) throw new TypeError("only the engine builds Samples");
+    this.scored = Object.freeze([...runs.scored]);
+    this.dropped = Object.freeze([...runs.dropped]);
+  }
+
+  /** Narrow the plan by case. */
+  where(keep: (c: C) => boolean): EngineSamples<C, V> {
+    return makeSamples(
+      this.scored.filter((x) => keep(x.case)),
+      this.dropped.filter((x) => keep(x.case)),
+      rootOf(this),
+    );
+  }
+
+  /** Narrow the runs; the removed ones stay planned, as `excluded`. */
+  filter(
+    keep: (x: Sample<C, V>) => boolean,
+    why = "removed by samples.filter",
+  ): EngineSamples<C, V> {
+    const [kept, removed] = R.partition(this.scored, keep);
+    const excluded = removed.map((x) => lost(x, "excluded", why));
+    return makeSamples(kept, [...this.dropped, ...excluded], rootOf(this));
+  }
+
+  /** Project each value; "cannot tell" or a non-finite value drops the run. */
+  map<W>(f: (value: V, x: Sample<C, V>) => Scored<W>): EngineSamples<C, W> {
+    const projected = this.scored.map((x) => ({ x, v: f(x.value, x) }));
+    const kept = projected.flatMap(({ x, v }) =>
+      isCannotTell(v) ? [] : [{ ...x, value: v }],
+    );
+    const told = projected.flatMap(({ x, v }) =>
+      isCannotTell(v) ? [lost(x, "cannot-tell", v.why)] : [],
+    );
+    return makeSamples(kept, [...this.dropped, ...told], rootOf(this));
+  }
+
+  /** One group per planned case, in case order. */
+  byCase(): readonly CaseSamples<C, V>[] {
+    const runs = [...this.scored, ...this.dropped];
+    const indices = R.sortBy(R.unique(runs.map((x) => x.index)), R.identity());
+    return indices.flatMap((i) => {
+      const first = runs.find((x) => x.index === i);
+      return first === undefined
+        ? []
+        : [{ case: first.case, index: i, samples: this.ofCase(i) }];
+    });
+  }
+
+  private ofCase(index: number): EngineSamples<C, V> {
+    return makeSamples(
+      this.scored.filter((x) => x.index === index),
+      this.dropped.filter((x) => x.index === index),
+      rootOf(this),
+    );
+  }
+}
+
+/** One case's runs. */
+export interface CaseSamples<C, V> {
+  readonly case: C;
+  readonly index: number;
+  readonly samples: EngineSamples<C, V>;
+}
+
+/** Whether `x` is the engine's Samples (never a copy). */
+export const isSamples = (x: unknown): x is EngineSamples<unknown, unknown> =>
+  x instanceof EngineSamples && ROOTS.has(x);
+
+/** The plan `samples` came from. */
+export const rootOf = (samples: object): object | undefined =>
+  ROOTS.get(samples);
+
+/**
+ * The engine's Samples over `scored` and `dropped`, planned from `root`. A
+ * score that is not evidence becomes an errored run; every value is frozen.
+ */
+export function makeSamples<C, V>(
+  scored: readonly Sample<C, V>[],
+  dropped: readonly Dropped<C>[],
+  root: object | undefined,
+): EngineSamples<C, V> {
+  scored.forEach((x) => {
+    deepFreeze(x);
+  });
+  const bad = scored.map((x) => ({ x, why: unusable(x.value) }));
+  const errored = bad.flatMap(({ x, why }) =>
+    why === undefined ? [] : [lost(x, "errored", `${why}: not evidence`)],
+  );
+  const usable = bad.flatMap(({ x, why }) => (why === undefined ? [x] : []));
+  const self = new EngineSamples(ENGINE, {
+    scored: usable,
+    dropped: [...dropped, ...errored],
+  });
+  ROOTS.set(self, root ?? self);
+  return self;
+}

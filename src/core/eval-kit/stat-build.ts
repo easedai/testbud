@@ -1,0 +1,172 @@
+/**
+ * `stat(meta, fn)`: the one way to build a statistic.
+ *
+ * It takes the ENGINE's Samples (never an array, never a copy), counts the
+ * coverage from them (pooled, per stratum, per case), and calls `fn` only
+ * when at least one run was scored. `fn` may return `info.cannotTell(why)`;
+ * NaN, ±Infinity or `undefined` anywhere in its result makes the Stat
+ * unmeasured, naming the path; a Stat inside the result is refused.
+ */
+import * as R from "remeda";
+import { isCannotTell, type Scored } from "./cannot-tell.js";
+import { withMeta, type PieceMeta, type WithMeta } from "./piece.js";
+import {
+  badLeaf,
+  isSamples,
+  rootOf,
+  type Dropped,
+  type EngineSamples,
+  type ReduceInput,
+  type Sample,
+} from "./samples.js";
+import { Stat, STAT_MINT } from "./stat.js";
+import {
+  isStat,
+  type CaseLedger,
+  type Coverage,
+  type CoverageCounts,
+  type StatResult,
+} from "./stat-store.js";
+
+/** At least one scored run. */
+export type NonEmpty<T> = readonly [T, ...T[]];
+
+/** What a statistic computes from. */
+export type StatFn<C, V, T> = (
+  scored: NonEmpty<Sample<C, V>>,
+  from: EngineSamples<C, V>,
+  info: ReduceInput,
+) => Scored<T>;
+
+const childPath = (x: object, path: string, k: string): string =>
+  Array.isArray(x) ? `${path}[${k}]` : `${path}.${k}`;
+
+/** The path of a Stat inside `x`, or undefined. */
+export function statInside(
+  x: unknown,
+  path: string,
+  depth = 0,
+): string | undefined {
+  if (typeof x !== "object" || x === null || depth > 16) return undefined;
+  if (isStat(x)) return path;
+  return Object.entries(x)
+    .map(([k, v]) => statInside(v, childPath(x, path, k), depth + 1))
+    .find((p) => p !== undefined);
+}
+
+type Run<C> = Sample<C, unknown> | Dropped<C>;
+
+const reasonOf = <C>(x: Run<C>): string | undefined =>
+  "reason" in x ? x.reason : undefined;
+
+function countOf<C>(runs: readonly Run<C>[]): CoverageCounts {
+  const by = (r: string): number =>
+    runs.filter((x) => reasonOf(x) === r).length;
+  const scored = runs.filter((x) => reasonOf(x) === undefined).length;
+  return {
+    planned: runs.length,
+    scored,
+    errored: by("errored"),
+    cannotTell: by("cannot-tell"),
+    excluded: by("excluded"),
+  };
+}
+
+function coverageOf<C>(
+  runs: readonly Run<C>[],
+  strata: ((c: C) => string) | undefined,
+): Coverage {
+  const all = countOf(runs);
+  if (strata === undefined) return all;
+  const groups = R.groupBy(runs, (x) => strata(x.case));
+  return { ...all, strata: R.mapValues(groups, (xs) => countOf(xs)) };
+}
+
+const ledgerEntry = <C>(xs: readonly Run<C>[]): CaseLedger => ({
+  planned: xs.length,
+  lost: xs.filter(
+    (x) => reasonOf(x) !== undefined && reasonOf(x) !== "excluded",
+  ).length,
+  excluded: xs.filter((x) => reasonOf(x) === "excluded").length,
+});
+
+const ledgerOf = <C>(
+  runs: readonly Run<C>[],
+): ReadonlyMap<number, CaseLedger> =>
+  new Map(
+    Object.entries(R.groupBy(runs, (x) => x.index)).map(([i, xs]) => [
+      Number(i),
+      ledgerEntry(xs),
+    ]),
+  );
+
+const noScoreWhy = (c: CoverageCounts, first: string | undefined): string => {
+  const tail = first === undefined ? "" : `: ${first}`;
+  return `no planned run was scored (${String(c.errored)} errored, ${String(c.cannotTell)} cannot tell, ${String(c.excluded)} excluded${tail})`;
+};
+
+function resultOf<T>(
+  of: string,
+  v: Scored<T>,
+  c: CoverageCounts,
+): StatResult<T> {
+  const nested = statInside(v, "value");
+  if (nested !== undefined)
+    throw new TypeError(
+      `${of}: ${nested} is a Stat; a statistic's value is data. Put the inner Stat beside it in the report, never inside`,
+    );
+  if (isCannotTell(v)) return { state: "unmeasured", why: v.why };
+  const bad = badLeaf(v, "value");
+  if (bad !== undefined)
+    return {
+      state: "unmeasured",
+      why: `${bad}: the statistic has no value over these runs`,
+    };
+  return { state: c.scored < c.planned ? "partial" : "measured", value: v };
+}
+
+interface Piece<C, V, T> {
+  readonly of: string;
+  readonly strata?: (c: C) => string;
+  readonly fn: StatFn<C, V, T>;
+}
+
+function refuseNonSamples(of: string, samples: unknown): void {
+  if (isSamples(samples)) return;
+  const got = Array.isArray(samples) ? "an array" : typeof samples;
+  throw new TypeError(
+    `${of} takes the engine's Samples, not ${got}: narrow them with samples.where(keep) or samples.filter(keep, why), never a copy`,
+  );
+}
+
+function compute<C, V, T>(
+  piece: Piece<C, V, T>,
+  s: EngineSamples<C, V>,
+  info: ReduceInput,
+): Stat<T> {
+  refuseNonSamples(piece.of, s);
+  const runs: readonly Run<C>[] = [...s.scored, ...s.dropped];
+  const coverage = coverageOf(runs, piece.strata);
+  const result: StatResult<T> = R.hasAtLeast(s.scored, 1)
+    ? resultOf(piece.of, piece.fn(s.scored, s, info), coverage)
+    : { state: "unmeasured", why: noScoreWhy(coverage, s.dropped[0]?.why) };
+  return new Stat(STAT_MINT, {
+    of: piece.of,
+    root: rootOf(s),
+    coverage,
+    cases: ledgerOf(runs),
+    result,
+  });
+}
+
+/** The one way to build a statistic; `strata` counts the coverage per stratum too. */
+export function stat<V, T, C = unknown>(
+  meta: PieceMeta,
+  fn: StatFn<C, V, T>,
+  strata?: (c: C) => string,
+): WithMeta<(samples: EngineSamples<C, V>, info: ReduceInput) => Stat<T>> {
+  const of = meta.id ?? "a statistic";
+  return withMeta(meta, (samples: EngineSamples<C, V>, info: ReduceInput) =>
+    compute({ of, strata, fn }, samples, info),
+  );
+}

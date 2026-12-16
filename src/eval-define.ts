@@ -52,6 +52,7 @@
  */
 import { basename } from "node:path";
 import * as Result from "effect/Result";
+import { isKitDef, parseDef } from "./core/eval-kit/def.js";
 import { isEvalScript } from "./source-kinds.js";
 
 import type {
@@ -350,6 +351,9 @@ export function ranAsEntryRefusal(argv1: string): string {
  * @throws if node was pointed straight at the eval file — see the module doc.
  *   That is the ONE thing this function does besides build a value, and it is
  *   here rather than in each file precisely so that no author can forget it.
+ * @throws a TypeError for a definition in the cases/task/score/report form
+ *   that does not parse (trials, the `missing` share, a piece that is not a
+ *   function, an unknown key): it is refused where it is written, before any run.
  *
  * @public
  */
@@ -360,5 +364,6 @@ export function defineEval(
   const argv1 = process.argv[1];
   if (argv1 !== undefined && ranAsEntry(argv1))
     throw new Error(ranAsEntryRefusal(argv1));
+  if (isKitDef(def)) parseDef(def);
   return { ...def, [EVAL_DEFINITION]: true };
 }

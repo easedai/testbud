@@ -44,6 +44,7 @@ import {
   checkCaseList,
   declarationProblem,
   driverMisplaced,
+  kitFormRefusal,
   notADescriptionMessage,
   refusalText,
   runFailure,
@@ -197,6 +198,8 @@ async function runReady(
   exported: unknown,
   o: RunDefinitionOptions,
 ): Promise<EvalOutcome> {
+  const kit = kitFormRefusal(exported);
+  if (kit !== undefined) return refused(`✗ ${o.label}: ${kit}`);
   const ready = preflight(exported, o);
   if (ready.kind !== "ready") return ready;
   const { def, measures: kind, spec } = ready;
