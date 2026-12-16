@@ -39,7 +39,9 @@ runs:
       shell: bash
       run: |
         SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
-        $SUDO apt-get update
+        # A broken third-party apt source on the runner image must not stop the
+        # install: the update warns, the install must succeed (see ci.yml).
+        $SUDO apt-get update || echo "::warning::apt-get update reported errors; installing from the indexes that did load"
         $SUDO apt-get install -y bubblewrap socat ripgrep
         # Pin claude-code to the dialect-validated version (VALIDATED_CC_VERSION
         # in src/adapters/claude-code/dialect-drift.ts — the single source of truth), so the real-claude
