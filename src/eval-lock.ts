@@ -59,7 +59,9 @@ export {
   TRACKED_LOCK_VERSION,
 } from "./eval-lock-version.js";
 import { canonical } from "./eval-cache.js";
-import { isEvalScript } from "./source-kinds.js";
+import { isEvalInputFile } from "./source-kinds.js";
+
+export { isEvalInputFile } from "./source-kinds.js";
 
 /**
  * Lock mode: never touch the lock / verify-only (CI) / record-and-write (local).
@@ -267,18 +269,6 @@ export function anyLocksCommitted(dir: string): boolean {
 export function countLocks(dir: string): number {
   if (!existsSync(dir)) return 0;
   return readdirSync(dir).filter((f) => f.endsWith(".lock.json")).length;
-}
-
-/**
- * Does an edited path plausibly change an eval's INPUTS — so a committed lock may
- * now be stale? Two surfaces feed the hash: a skill's trigger surface (`SKILL.md`)
- * and the eval script that holds the prompts/spec (`*.eval.{mjs,cjs,js,mts,cts,ts}`).
- * Pure (string-only) so the nudge hook stays cheap and never runs an eval script.
- */
-export function isEvalInputFile(path: string): boolean {
-  const p = path.replace(/\\/g, "/");
-  if (/(^|\/)SKILL\.md$/.test(p)) return true;
-  return isEvalScript(p.split("/").pop() ?? "");
 }
 
 /**
