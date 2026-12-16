@@ -46,7 +46,7 @@ import {
 export type { KitRunMachine } from "./eval-kit-tree.js";
 
 /** The model a request runs on when neither it nor the eval names one (runEval's). */
-const DEFAULT_MODEL = "haiku";
+export const KIT_DEFAULT_MODEL = "haiku";
 /** The tools a request gets when it names none (a trigger run's). */
 const DEFAULT_TOOLS = ["Read", "Edit", "Write", "Bash", "Skill"] as const;
 /** How long a request may run when it says nothing (runEval's). */
@@ -106,7 +106,7 @@ function started(
   return timedRun(placedRunner(at.place, o.live.evalDriver.runner), {
     task: request.prompt,
     cwd: at.cwd,
-    model: request.model ?? o.defaults.model ?? DEFAULT_MODEL,
+    model: request.model ?? o.defaults.model ?? KIT_DEFAULT_MODEL,
     ...(effort === undefined ? {} : { effort }),
     tools: request.tools ?? DEFAULT_TOOLS,
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),

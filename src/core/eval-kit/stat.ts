@@ -224,3 +224,10 @@ export class StatHandle<T> implements Stat<T> {
     return needOf(this.#inner, tolerate);
   }
 }
+
+/**
+ * A statistic the eval lock recorded, restored under `root` so the gate
+ * judges claims over it as it judged the run's.
+ */
+export const restoreStat = (inner: StatInner<unknown>): Stat<unknown> =>
+  new StatHandle(STAT_MINT, inner);

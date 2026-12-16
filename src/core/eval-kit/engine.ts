@@ -11,16 +11,21 @@
  *   agent's own strings, fails the eval.
  * - The gate's claims are judged in three-valued logic; only TRUE passes.
  *
- * TODO(#1238): the plan hash (from the encoded cases) and the report encoder at
- * `--update` (NaN, ±Infinity, cycles, a custom `toJSON`, `valueOverScored`) hook
- * in after the plan and after the gate; both build on the lock's value encoder.
+ * - The eval LOCK, when wired, decides after the plan and before any run: it
+ *   hashes the plan, fails stale, or runs the plan and records its report and
+ *   bill (`./record.ts`); on replay the engine judges the CURRENT `assert`
+ *   over the recorded statistics, so a changed bar needs no run. Both the hash
+ *   and the record go through the lock's one value encoder
+ *   (`../spec-encode.ts`).
  */
 import { billOf, type UsageSummary } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { parseDef, type EvalDef } from "./def.js";
 import { execute, type Outcome, type RunPort } from "./execute.js";
-import { judgeGate } from "./gate.js";
+import { lockedPlan, replay, type KitLock, type KitRan } from "./lock-port.js";
+import { gated, type KitOutcome } from "./outcome.js";
 import { plan, type Plan } from "./plan.js";
+import { lockEntryOf } from "./record.js";
 import { agentTextPath, bareNumberPath } from "./report-rule.js";
 import {
   badLeaf,
@@ -32,32 +37,21 @@ import {
 } from "./samples.js";
 
 export type { RunPort, Outcome } from "./execute.js";
-
-/** How a six-concept eval ended. Every way is a variant: no caller reads "no report" as "passed". */
-export type KitOutcome<R> =
-  | { readonly kind: "skipped"; readonly why: string }
-  | { readonly kind: "refused"; readonly why: string }
-  | {
-      readonly kind: "incomplete";
-      readonly why: string;
-      readonly bill: UsageSummary;
-    }
-  | {
-      readonly kind: "failed";
-      readonly why: string;
-      readonly bill: UsageSummary;
-      readonly report?: R;
-    }
-  | {
-      readonly kind: "measured" | "passed";
-      readonly bill: UsageSummary;
-      readonly report: R;
-    };
+export type { KitOutcome } from "./outcome.js";
+export type {
+  KitLock,
+  KitLocked,
+  KitRan,
+  LockedPiece,
+  LockedPlan,
+} from "./lock-port.js";
 
 /** What the runner wires: how to run a request, and how to read declared inputs. */
 export interface KitEnv {
   readonly port: RunPort;
   readonly io: InputReader;
+  /** The eval lock; without one every plan runs. */
+  readonly lock?: KitLock;
 }
 
 const message = (e: unknown): string =>
@@ -175,22 +169,6 @@ function reduce<C, V, R>(
   }
 }
 
-function gated<R>(
-  gate: ((view: never) => unknown) | undefined,
-  report: R,
-  ctx: {
-    readonly bill: UsageSummary;
-    readonly root: object;
-    readonly missing: number;
-  },
-): KitOutcome<R> {
-  if (gate === undefined) return { kind: "measured", bill: ctx.bill, report };
-  const v = judgeGate(gate, report, { root: ctx.root, missing: ctx.missing });
-  return v.verdict === "pass"
-    ? { kind: "passed", bill: ctx.bill, report }
-    : { kind: "failed", why: `${v.truth}: ${v.why}`, bill: ctx.bill, report };
-}
-
 function parsed(def: unknown): string | undefined {
   try {
     parseDef(def);
@@ -235,18 +213,34 @@ export async function runKitEval<C, V, R>(
 ): Promise<KitOutcome<R>> {
   const ready = prepare(def, env.io);
   if ("kind" in ready) return ready;
-  const start = await started(env.port, ready.plan);
+  if (env.lock === undefined)
+    return runPlanned(def, env, { p: ready.plan, root: {} });
+  const go = async (): Promise<KitRan<R>> => {
+    const root = {};
+    const outcome = await runPlanned(def, env, { p: ready.plan, root });
+    return { outcome, entry: lockEntryOf(outcome, root) };
+  };
+  const planned = lockedPlan(def, ready.plan);
+  const locked = await env.lock<R>(planned, go);
+  return locked.kind === "ran"
+    ? locked.outcome
+    : replay(def.assert, locked.record, planned.missing);
+}
+
+/** Start the plan's runs, and score, reduce and gate what they left. */
+async function runPlanned<C, V, R>(
+  def: EvalDef<C, V, R>,
+  env: KitEnv,
+  { p, root }: { readonly p: Plan<C>; readonly root: object },
+): Promise<KitOutcome<R>> {
+  const start = await started(env.port, p);
   if (start !== undefined) return { kind: "refused", why: start };
-  const outcomes = await execute(def, env.port, ready.plan);
+  const outcomes = await execute(def, env.port, p);
   const bill = billOf(outcomes.map((o) => o.usage));
   const missing = def.missing ?? 0;
-  const short = ledgerWhy(outcomes, ready.plan.cases.length, missing);
+  const short = ledgerWhy(outcomes, p.cases.length, missing);
   if (short !== undefined) return { kind: "incomplete", why: short, bill };
-  return reduceAndGate(
-    def,
-    { p: ready.plan, outcomes, bill, io: env.io, root: {} },
-    missing,
-  );
+  return reduceAndGate(def, { p, outcomes, bill, io: env.io, root }, missing);
 }
 
 function reduceAndGate<C, V, R>(

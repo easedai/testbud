@@ -28,6 +28,21 @@ const def = (
   ...patch,
 });
 
+describe("plan refuses a case the lock cannot hash", () => {
+  it.each([
+    ["NaN", { n: 1, x: Number.NaN }, "cases[0].x"],
+    ["a function", { n: 1, f: cannotTell }, "cases[0].f"],
+    ["a class instance", { n: 1, at: new Date(0) }, "cases[0].at"],
+    ["a nested Infinity", { n: 1, deep: [0, Infinity] }, "cases[0].deep[1]"],
+  ])("refuses a case holding %s, naming its path", (_what, bad, path) => {
+    const p = callUntyped(plan, def({ cases: () => [bad] }), fakeIo());
+    const why =
+      typeof p === "object" && p !== null && "why" in p ? String(p.why) : "";
+    // Guards (P0): a case the lock cannot hash faithfully is refused before a run, by where it is.
+    expect(why).toContain(path);
+  });
+});
+
 describe("plan", () => {
   it("decodes one request per case and copies the cases", () => {
     const cases = [{ n: 1 }];

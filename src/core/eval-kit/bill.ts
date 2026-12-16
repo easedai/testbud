@@ -66,3 +66,6 @@ export function billOf(usages: readonly EvalUsage[]): UsageSummary {
     tokensUnreportedRuns: input.unreported,
   });
 }
+
+/** A bill the eval lock recorded, as the engine's own. */
+export const restoredBill = (b: Bill): UsageSummary => brand({ ...b });

@@ -10,7 +10,12 @@ import type { EvalHost } from "./core/eval-host.js";
 import type { UsageSummary } from "./core/eval-kit/bill.js";
 import { isKitDef, type EvalDef } from "./core/eval-kit/def.js";
 import { runKitEval, type KitOutcome } from "./core/eval-kit/engine.js";
-import { kitRun, type KitRunMachine } from "./eval-kit-live.js";
+import {
+  KIT_DEFAULT_MODEL,
+  kitRun,
+  type KitRunMachine,
+} from "./eval-kit-live.js";
+import { kitLock } from "./eval-kit-lock.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 
 /**
@@ -32,6 +37,8 @@ export interface KitWiring {
   readonly trials?: number;
   /** Names the eval in a failure. */
   readonly label: string;
+  /** The eval lock's key when the eval has no `name`: its file's path. */
+  readonly lockName?: string;
 }
 
 /** How the run ended, and the lines it prints to stdout before its verdict. */
@@ -54,9 +61,15 @@ export async function runKitForm(
     host: w.host,
     machine: w.machine,
   });
+  const lock = kitLock({
+    name: def.name ?? w.lockName,
+    harness: w.adapter.name,
+    model: def.model ?? KIT_DEFAULT_MODEL,
+    effort: def.effort,
+  });
   const outcome = await runKitEval(
     w.trials === undefined ? def : { ...def, trials: w.trials },
-    { port, io },
+    { port, io, lock },
   );
   return kitVerdict(outcome, w.label);
 }
@@ -80,20 +93,28 @@ export function kitVerdict(
         lines: [],
       };
     case "incomplete":
-      return lost(outcome.bill, `✗ ${label}: incomplete: ${outcome.why}`);
+      return lost(outcome, `✗ ${label}: incomplete: ${outcome.why}`);
     case "failed":
-      return lost(outcome.bill, `✗ ${label}: ${outcome.why}`, outcome.report);
+      return lost(outcome, `✗ ${label}: ${outcome.why}`, outcome.report);
     case "measured":
     case "passed":
       return ran(outcome);
   }
 }
 
+const REPLAYED = "replayed from the eval lock: no run started";
+
+/** What the run spent, or that the eval lock answered and nothing ran. */
+const spentLine = (o: {
+  readonly bill: UsageSummary;
+  readonly replayed?: true;
+}): string => (o.replayed === true ? REPLAYED : billLine(o.bill));
+
 /** A run that measured: `passed` under its gate, `measured` with none. */
 function ran(
   o: Extract<KitOutcome<unknown>, { readonly kind: "measured" | "passed" }>,
 ): KitVerdict {
-  const bill = billLine(o.bill);
+  const bill = spentLine(o);
   return {
     outcome: { kind: o.kind, report: o.report },
     lines: o.kind === "measured" ? [bill, UNGATED] : [bill],
@@ -102,13 +123,13 @@ function ran(
 
 /** A failed run, exit 1: the claim was not TRUE, or its evidence is missing. */
 function lost(
-  bill: UsageSummary,
+  spent: { readonly bill: UsageSummary; readonly replayed?: true },
   message: string,
   report?: unknown,
 ): KitVerdict {
   return {
     outcome: { kind: "failed", code: 1, message, report },
-    lines: [billLine(bill)],
+    lines: [spentLine(spent)],
   };
 }
 

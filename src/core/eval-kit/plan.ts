@@ -7,7 +7,15 @@
  * that no planned plugin loads (a check that can never match reads every run as
  * "did not fire").
  */
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import {
+  encodeSpecValue,
+  specRefusalText,
+  vocab,
+  type SpecIO,
+} from "../spec-encode.js";
+import { refusalAt } from "../spec-field.js";
 import type { EvalDef } from "./def.js";
 import { RunRequestSchema, type RunRequest } from "./run.js";
 import type { InputReader } from "./samples.js";
@@ -68,17 +76,33 @@ export function skillNotLoaded(
     : `the score checks check.skill("${bad}"), which names no skill the planned runs load (${loaded.join(", ") || "none"}): a check that can never match reads every run as "did not fire"`;
 }
 
+/** Cases are plain data: no directory is ever read while encoding one. */
+const NO_DIRS: SpecIO = {
+  dirHash: (path) => {
+    throw new Error(`a case names no directory to hash (${path})`);
+  },
+};
+
+const CASES = vocab.list(vocab.data());
+
+/**
+ * The cases, copied, or why one is not plain data. Read by the lock's one
+ * encoder, so a case the lock could not hash faithfully never reaches a run.
+ */
 const copied = <C>(
   cases: readonly C[],
-): { readonly cases: readonly C[] } | { readonly why: string } => {
-  try {
-    return { cases: structuredClone(cases) };
-  } catch (e) {
-    return {
-      why: `a case is not data the engine can copy (${e instanceof Error ? e.message : String(e)}): a case holds strings, numbers, lists and records`,
-    };
-  }
-};
+): { readonly cases: readonly C[] } | { readonly why: string } =>
+  Result.match(
+    Result.mapError(encodeSpecValue(CASES, cases, NO_DIRS), (r) =>
+      refusalAt(r, "cases"),
+    ),
+    {
+      onSuccess: () => ({ cases: structuredClone(cases) }),
+      onFailure: (r) => ({
+        why: `a case is not plain data: ${specRefusalText(r)} (a case holds strings, finite numbers, lists and records)`,
+      }),
+    },
+  );
 
 function requestsOf<C>(
   cases: readonly C[],

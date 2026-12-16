@@ -67,7 +67,7 @@ What else the eval object takes:
 
 | Field                      | What it does                                                                 |
 | -------------------------- | ---------------------------------------------------------------------------- |
-| `name`                     | names the lock file; an unnamed eval writes no lock                          |
+| `name`                     | names the lock file; an unnamed eval is locked by the eval file declaring it |
 | `trials`                   | runs per case, a whole number of at least 1 (required)                       |
 | `missing`                  | the share of each case's runs that may leave no evidence (default 0)         |
 | `assert`                   | returns the claims the report must satisfy; without it the eval only reports |
@@ -773,17 +773,18 @@ skipped claim fails the gate.
 
 Real-model evals run on your machine, never in CI. The **lock** is how CI still
 catches a stale result: a small committed file in `.testbud/eval-locks/` that
-`testbud eval --check` verifies with no model and no key. An unnamed eval writes
-no lock, so give every eval a `name`.
+`testbud eval --check` verifies with no model and no key. The lock is named by
+the eval's `name`, or else by the eval file that declares it.
 
 ```bash
 npx testbud eval --update   # your machine: run the eval, record the lock
 npx testbud eval --check    # CI: re-hash the inputs, replay the gate
 ```
 
-`--check` replays your `assert` against the recorded results, so **changing a
-bar in `assert` is a valid replay with no model call**, while changing a case,
-a prompt, a skill or a piece's options is stale and needs `--update`. A piece's
+`--check` judges your current `assert` against the recorded statistics, so
+**changing a bar in `assert` is a valid replay with no model call**, while
+changing a case, a prompt, a skill or a piece's options is stale and needs
+`--update`. A piece's
 `key` is how its options reach the lock: put every option your piece reads into
 it.
 

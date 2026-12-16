@@ -31,6 +31,8 @@ import type { EvalArm, EvalSpec, TriggerRateSpec } from "./eval.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 import type { SkillPrompts } from "./scan-behavioral.js";
+import type { RunRequest } from "./core/eval-kit/run.js";
+import type { LockedPlan } from "./core/eval-kit/engine.js";
 
 const KNOB = v.omit("knob");
 const COVERED = v.omit("covered");
@@ -143,6 +145,59 @@ export const SELECTION_MATRIX_LOCK_SPEC = v.struct({
   trials: KNOB,
   concurrency: KNOB,
 } satisfies FieldsOf<SelectionMatrixSpec>);
+
+/** One planned request of a six-concept eval: every value that steers the run. */
+const KIT_REQUEST = v.struct({
+  prompt: v.text(),
+  plugin: v.optional(v.dir()),
+  skillsDir: v.optional(v.dir()),
+  // A directory by its content, literal files by value (see `kitLockValue`).
+  project: v.optional(
+    v.struct({
+      dir: v.optional(v.dir()),
+      files: v.optional(v.record(v.text())),
+    }),
+  ),
+  settings: v.optional(v.data()),
+  model: v.optional(v.text()),
+  effort: v.optional(v.data()),
+  tools: v.optional(v.list(v.text())),
+  stubSkillBodies: v.optional(v.bool()),
+  timeoutMs: KNOB,
+} satisfies FieldsOf<RunRequest>);
+
+/**
+ * A six-concept eval's plan: its cases, one request each, the trial count and
+ * the share of lost runs its verdict tolerates. Its `task`, `score`, `report`
+ * and `assert` are code, which the lock tracks as the eval file's.
+ */
+export const KIT_PLAN_LOCK_SPEC = v.struct({
+  cases: v.list(v.data()),
+  requests: v.list(KIT_REQUEST),
+  trials: v.number(),
+  missing: v.number(),
+  /** Each piece's id and parsed options (`meta.key`): data, refused by path otherwise. */
+  pieces: v.data(),
+});
+
+/** The plan as {@link KIT_PLAN_LOCK_SPEC} reads it: a project dir is named as one. */
+export function kitLockValue(planned: LockedPlan): unknown {
+  const { cases, requests, trials } = planned.plan;
+  return {
+    cases,
+    requests: requests.map(({ project, ...rest }) =>
+      project === undefined
+        ? rest
+        : {
+            ...rest,
+            project: typeof project === "string" ? { dir: project } : project,
+          },
+    ),
+    trials,
+    missing: planned.missing,
+    pieces: planned.pieces,
+  };
+}
 
 /** A directory by its content, on this machine's disk. */
 export const DISK_SPEC_IO: SpecIO = { dirHash: (path) => hashDir(path) };

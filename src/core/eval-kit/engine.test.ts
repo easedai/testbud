@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { EvalDef } from "./def.js";
-import { runKitEval } from "./engine.js";
+import { billOf } from "./bill.js";
+import { runKitEval, type KitLock } from "./engine.js";
 import {
   fakeIo,
   fakePort,
@@ -13,6 +14,7 @@ import {
   paidUsage,
   silentUsage,
 } from "./fake-run.test-support.js";
+import { recordOfEntry } from "./record.js";
 import type { Run, RunRequest } from "./run.js";
 import type { Samples, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
@@ -292,5 +294,136 @@ describe("the port's start", () => {
     // Guards: an eval that skips on this machine asks nothing of its sandbox.
     expect(outcome.kind).toBe("skipped");
     expect(started).toBe(false);
+  });
+});
+
+/** A lock that records the first run it is handed and replays it after, as JSON. */
+function recordingLock() {
+  const state: { record: unknown; seen: unknown[] } = {
+    record: undefined,
+    seen: [],
+  };
+  const lock: KitLock = async (planned, go) => {
+    state.seen.push(planned);
+    if (state.record !== undefined)
+      return { kind: "replayed", record: recordOfEntry(state.record) };
+    const ran = await go();
+    state.record = JSON.parse(JSON.stringify(ran.entry));
+    return { kind: "ran", outcome: ran.outcome };
+  };
+  return { lock, state };
+}
+
+const half = (r: RunRequest): Run =>
+  fakeRun(r.prompt === "case 0" ? "yes" : "no");
+
+describe("runKitEval and the eval lock", () => {
+  it("hands the lock the plan before any run, and runs nothing on a replay", async () => {
+    const { lock, state } = recordingLock();
+    await runKitEval(def(), { port: fakePort(half), io: fakeIo(), lock });
+    const port = fakePort(half);
+    const outcome = await runKitEval(def(), { port, io: fakeIo(), lock });
+    // Guards (P0): the lock decides before a run starts; a replay spends nothing.
+    expect(port.ran).toHaveLength(0);
+    expect(outcome.kind === "failed" && outcome.replayed).toBe(true);
+    expect(state.seen.at(-1)).toEqual({
+      plan: {
+        cases: [{ n: 0 }, { n: 1 }],
+        requests: [{ prompt: "case 0" }, { prompt: "case 1" }],
+        trials: 2,
+      },
+      missing: 0,
+      pieces: {
+        score: { id: null, key: null },
+        report: { id: null, key: null },
+      },
+    });
+  });
+
+  it("runs the plan when the lock asks it to", async () => {
+    const port = fakePort(() => fakeRun("yes"));
+    const outcome = await runKitEval(def(), {
+      port,
+      io: fakeIo(),
+      lock: async (_planned, go) => ({
+        kind: "ran",
+        outcome: (await go()).outcome,
+      }),
+    });
+    // Guards: a lock that records runs the eval exactly as an unlocked one.
+    expect(outcome.kind).toBe("passed");
+    expect(port.ran).toHaveLength(4);
+  });
+});
+
+describe("runKitEval on a replay", () => {
+  it.each([
+    { bar: 0.4, kind: "passed" },
+    { bar: 0.5, kind: "passed" },
+    { bar: 0.9, kind: "failed" },
+  ] as const)(
+    "judges the current assert over the recorded statistics (bar $bar → $kind)",
+    async ({ bar, kind }) => {
+      const { lock } = recordingLock();
+      const first = await runKitEval(def(), {
+        port: fakePort(half),
+        io: fakeIo(),
+        lock,
+      });
+      const port = fakePort(half);
+      const again = await runKitEval(
+        def({ assert: (r) => r.rate.atLeast(bar) }),
+        { port, io: fakeIo(), lock },
+      );
+      // Guards (P0): a bar changed after --update is judged on --check, never the recorded verdict.
+      expect(first.kind).toBe("failed");
+      expect(again.kind).toBe(kind);
+      expect(port.ran).toHaveLength(0);
+    },
+  );
+
+  it("keeps a statistic's coverage on replay", async () => {
+    const { lock } = recordingLock();
+    const flaky = (missing: number) =>
+      def({
+        missing,
+        trials: 4,
+        score: (_run, ctx) => (ctx.trial < 2 ? ctx.cannotTell("flaky") : 1),
+      });
+    const first = await runKitEval(flaky(0.5), {
+      port: fakePort(half),
+      io: fakeIo(),
+      lock,
+    });
+    const again = await runKitEval(flaky(0.25), {
+      port: fakePort(half),
+      io: fakeIo(),
+      lock,
+    });
+    // Guards (P0): the runs a statistic lost are recorded with it: judged against a
+    // tighter share they are UNKNOWN, never a pass (the real lock also hashes
+    // `missing`, so there this replay is stale before it is judged).
+    expect(first.kind).toBe("passed");
+    expect(again.kind).toBe("failed");
+    expect(again.kind === "failed" ? again.why : "").toMatch(/no evidence/);
+  });
+});
+
+describe("runKitEval on a lock it cannot read", () => {
+  it("refuses a recorded report it cannot restore", async () => {
+    const outcome = await runKitEval(def(), {
+      port: fakePort(half),
+      io: fakeIo(),
+      lock: () =>
+        Promise.resolve({
+          kind: "replayed",
+          record: { bill: billOf([]), report: { rate: { $stat: { of: 1 } } } },
+        }),
+    });
+    // Guards: a hand-edited lock never replays as a verdict.
+    expect(outcome.kind).toBe("refused");
+    expect(outcome.kind === "refused" ? outcome.why : "").toMatch(
+      /report\.rate.*--update/,
+    );
   });
 });

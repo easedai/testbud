@@ -36,7 +36,12 @@ import type {
 import type { GateView } from "./core/eval-kit/gate-types.js";
 import type { Run } from "./core/eval-kit/run.js";
 import type { Samples, ReduceInput } from "./core/eval-kit/samples.js";
+import { billOf } from "./core/eval-kit/bill.js";
+import { paidUsage } from "./core/eval-kit/fake-run.test-support.js";
+import { scorer } from "./core/eval-kit/def.js";
+import { billLine, kitVerdict } from "./eval-kit-run.js";
 import { stat } from "./core/eval-kit/stat-build.js";
+import * as Schema from "effect/Schema";
 import type { Stat } from "./core/eval-kit/stat.js";
 import {
   exitCodeOf,
@@ -45,7 +50,7 @@ import {
   type EvalOutcome,
 } from "./eval-run.js";
 import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
-import { DEFAULT_LOCK_DIR } from "./eval-lock.js";
+import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
 
 const failedWith = (code: number): EvalOutcome => ({
   kind: "failed",
@@ -236,6 +241,19 @@ const kitVerdictCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+test("a replayed six-concept outcome prints no bill: nothing ran", () => {
+  const bill = billOf([paidUsage(1)]);
+  const ran = kitVerdict({ kind: "passed", bill, report: {} }, "x");
+  const replayed = kitVerdict(
+    { kind: "passed", bill, report: {}, replayed: true },
+    "x",
+  );
+  // Guards: --check never reports the recorded spend as if it had just run.
+  assert.deepEqual(ran.lines, [billLine(bill)]);
+  assert.equal(replayed.lines.includes(billLine(bill)), false);
+  assert.equal(replayed.outcome.kind, "passed");
+});
+
 const kitRunCases = (adapter: HarnessAdapter): void => {
   const runKit = kitRunner(adapter);
   it("a six-concept description takes the runner's trial override and is measured without assert", async () => {
@@ -273,9 +291,137 @@ const kitRunCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+const MinKey = Schema.Struct({ min: Schema.Number });
+
+/** Run `definition` under the lock as `testbud eval evals/kit.eval.mjs` would. */
+const kitLocked =
+  (adapter: HarnessAdapter) =>
+  async (definition: object, seen: AgentRunArgs[]) =>
+    runDefinition(definition, {
+      label: "evals/kit.eval.mjs",
+      trials: undefined,
+      host: undefined,
+      viewOf: diskView,
+      lockName: "evals/kit.eval.mjs",
+      adapter: await fakeHarness(adapter, "yes", seen),
+      machine: evalKitMachine,
+    });
+
+const setLockMode = (mode: "check" | "update"): void => {
+  process.env["TESTBUD_EVAL_LOCK"] = mode;
+};
+
+const kitLockCases = (adapter: HarnessAdapter): void => {
+  const run = kitLocked(adapter);
+
+  it("--check with no lock fails a six-concept eval without starting a run", async () => {
+    await inScratchRepo("check", async () => {
+      const seen: AgentRunArgs[] = [];
+      const outcome = await run(kitDefinition(), seen);
+      assert.notEqual(outcome.kind, "passed");
+      assert.notEqual(outcome.kind, "measured");
+      // Guards (P0): a CI `--check` never spends a run, whatever the eval's form (#1239).
+      assert.equal(seen.length, 0);
+    });
+  });
+
+  it("--update records a six-concept eval, and --check replays it without a run", async () => {
+    await inScratchRepo("update", async ({ dir }) => {
+      const recorded = await run(kitDefinition(), []);
+      assert.equal(recorded.kind, "passed");
+      // Guards: `--update` writes the lock `--check` replays.
+      assert.equal(
+        existsSync(lockPath(join(dir, DEFAULT_LOCK_DIR), "evals/kit.eval.mjs")),
+        true,
+      );
+      setLockMode("check");
+      const seen: AgentRunArgs[] = [];
+      const replayed = await run(kitDefinition(), seen);
+      // Guards (P0): the replay says what was recorded, and starts nothing.
+      assert.equal(replayed.kind, "passed");
+      assert.equal(seen.length, 0);
+    });
+  });
+
+  it.each([
+    ["a looser bar passes", { assert: undefined }, "measured"],
+    [
+      "a bar the recorded rate misses fails",
+      {
+        assert: (r: GateView<{ readonly rate: Stat<number> }>) =>
+          r.rate.atMost(0.5),
+      },
+      "failed",
+    ],
+  ])(
+    "--check judges a changed assert over the recorded statistics without a run: %s",
+    async (_what, patch, kind) => {
+      await inScratchRepo("update", async () => {
+        await run(kitDefinition(), []);
+        setLockMode("check");
+        const seen: AgentRunArgs[] = [];
+        const outcome = await run(kitDefinition(patch), seen);
+        // Guards (P0): `assert` is not a lock input, so --check judges the bar
+        // as it reads NOW; replaying the recorded verdict would pass a tightened bar.
+        assert.equal(outcome.kind, kind);
+        assert.equal(seen.length, 0);
+      });
+    },
+  );
+};
+
+const kitStaleCases = (adapter: HarnessAdapter): void => {
+  const run = kitLocked(adapter);
+
+  it("--check fails stale when a piece's key changed since --update, without a run", async () => {
+    const keyed = (min: number) => ({
+      score: scorer(
+        {
+          id: "t:yes",
+          key: { min },
+          schema: Schema.toStandardSchemaV1(MinKey),
+        },
+        (r: Run) => (r.output === "yes" ? 1 : 0),
+      ),
+    });
+    await inScratchRepo("update", async () => {
+      await run(kitDefinition(keyed(1)), []);
+      setLockMode("check");
+      const seen: AgentRunArgs[] = [];
+      const outcome = await run(kitDefinition(keyed(2)), seen);
+      // Guards (P0): a piece's options reach the lock through its key, so a
+      // moved option is stale, never a replay of the old numbers.
+      assert.equal(outcome.kind, "failed");
+      assert.match(outcome.kind === "failed" ? outcome.message : "", /STALE/);
+      assert.equal(seen.length, 0);
+    });
+  });
+
+  it.each([
+    ["a case value", { cases: () => [{ n: 1 }] }],
+    ["the trial count", { trials: 3 }],
+  ])(
+    "--check fails stale when %s changed since --update, without a run",
+    async (_what, patch) => {
+      await inScratchRepo("update", async () => {
+        await run(kitDefinition(), []);
+        setLockMode("check");
+        const seen: AgentRunArgs[] = [];
+        const outcome = await run(kitDefinition(patch), seen);
+        // Guards (P0): a moved plan never replays an old result as fresh.
+        assert.equal(outcome.kind, "failed");
+        assert.match(outcome.kind === "failed" ? outcome.message : "", /STALE/);
+        assert.equal(seen.length, 0);
+      });
+    },
+  );
+};
+
 sharedSuite("a six-concept description through runDefinition", (adapter) => {
   kitVerdictCases(adapter);
   kitRunCases(adapter);
+  kitLockCases(adapter);
+  kitStaleCases(adapter);
 });
 
 // --- `--check` never starts the harness (testbud#1239) ------------------------

@@ -16,6 +16,7 @@ import {
   type SpecIO,
   type SpecRefusal,
 } from "./spec-encode.js";
+import { refusalAt, SPEC_ROOT } from "./spec-field.js";
 
 const NO_DIRS: SpecIO = {
   dirHash: (p) => {
@@ -275,5 +276,14 @@ describe("determinism", () => {
     const spec = { a: "x", xs: [1, "two", null, { y: true }] };
     expect(hash(f, spec)).toBe(hash(f, structuredClone(spec)));
     expect(hash(f, spec)).toHaveLength(16);
+  });
+});
+
+describe("refusalAt", () => {
+  test("names a refusal from another root, keeping the rest of its path", () => {
+    const r = refusal(v.list(v.data()), [{ x: Number.NaN }]);
+    // Guards: the encoder's root is SPEC_ROOT, so refusalAt cuts exactly it.
+    expect(r.path.startsWith(SPEC_ROOT)).toBe(true);
+    expect(refusalAt(r, "cases").path).toBe("cases[0].x");
   });
 });

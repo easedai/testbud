@@ -96,3 +96,15 @@ export const vocab = {
 /** A refusal as one line: `spec.settings.limit: NaN is not a finite number …`. */
 export const specRefusalText = (r: SpecRefusal): string =>
   `${r.path}: ${r.why}`;
+
+/** Where every refusal's path starts: the spec the encoder was handed (`./spec-encode.test.ts` binds the two). */
+export const SPEC_ROOT = "spec";
+
+/**
+ * `r` named from `root` instead of {@link SPEC_ROOT}, for a value that is not a
+ * spec (an eval's cases, its report).
+ */
+export const refusalAt = (r: SpecRefusal, root: string): SpecRefusal => ({
+  ...r,
+  path: root + r.path.slice(SPEC_ROOT.length),
+});

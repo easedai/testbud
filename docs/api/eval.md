@@ -124,7 +124,7 @@ file. See [checking output styles](../checking/output-styles.md).
 | `score`           | yes      | a `Scorer`: one finished `Run` to one value, or cannot tell                              |
 | `report`          | yes      | an `Aggregator`: the engine's `Samples` to the report                                    |
 | `assert`          |          | `(report) => Claim \| [Claim, ...Claim[]]`: what must hold                               |
-| `name`            |          | names the lock; an unnamed eval writes none                                              |
+| `name`            |          | names the lock; an unnamed eval is locked by the eval file that declares it              |
 | `missing`         |          | the share of each case's runs that may leave no evidence, 0 <= `missing` < 1 (default 0) |
 | `model`, `effort` |          | the model and reasoning effort every run uses                                            |
 | `concurrency`     |          | how many runs go at once                                                                 |

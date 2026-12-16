@@ -1,0 +1,164 @@
+/**
+ * What the eval lock records of a six-concept outcome (`./record.ts`): the bill
+ * and the report, each statistic as everything a claim reads of it, through
+ * the lock's one encoder; and how `--check` restores the statistics.
+ */
+import { describe, expect, it } from "vitest";
+import { billOf } from "./bill.js";
+import { cannotTell } from "./cannot-tell.js";
+import { fakeIo, silentUsage } from "./fake-run.test-support.js";
+import { judgeGate } from "./gate.js";
+import { lockEntryOf, recordOfEntry, restoredReport } from "./record.js";
+import { makeSamples, type Sample } from "./samples.js";
+import { stat } from "./stat-build.js";
+import { innerOf } from "./stat-store.js";
+import type { Stat } from "./stat.js";
+
+const bill = billOf([]);
+const root = {};
+
+const sample = (value: number, index: number): Sample<null, number> => ({
+  case: null,
+  index,
+  trial: 0,
+  usage: silentUsage(),
+  value,
+});
+
+const mean = stat<number, number, null>(
+  { id: "t:mean" },
+  (xs) => xs.reduce((a, x) => a + x.value, 0) / xs.length,
+);
+
+const reportOver = (value: number, under: object) => ({
+  rate: mean(makeSamples([sample(value, 0)], [], under), {
+    trials: 1,
+    usage: bill,
+    io: fakeIo(),
+    cannotTell,
+  }),
+  label: "plain",
+});
+
+/** The restored report as a gate reads it. */
+interface Rated {
+  readonly rate: Stat<number>;
+}
+
+/** The record JSON would write, read back as `--check` reads it. */
+const roundTrip = (entry: ReturnType<typeof lockEntryOf>) =>
+  recordOfEntry(JSON.parse(JSON.stringify(entry)));
+
+describe("lockEntryOf", () => {
+  it("records each statistic as what a claim reads of it, and the rest as JSON", () => {
+    const entry = lockEntryOf(
+      { kind: "passed", bill, report: reportOver(0.5, root) },
+      root,
+    );
+    // Guards: --check re-judges claims, so the record keeps the result, the
+    // coverage and the per-case ledger, not the plain form a reader sees.
+    expect(entry).toMatchObject({
+      kind: "recorded",
+      record: {
+        bill: { ...bill },
+        report: {
+          label: "plain",
+          rate: {
+            $stat: {
+              of: "t:mean",
+              own: true,
+              result: { state: "measured", value: 0.5 },
+              coverage: { planned: 1, scored: 1 },
+              cases: [[0, { planned: 1, lost: 0, excluded: 0 }]],
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it("refuses to record a report value JSON would write lossily, naming its path", () => {
+    const entry = lockEntryOf(
+      { kind: "passed", bill, report: { ...reportOver(1, root), at: () => 1 } },
+      root,
+    );
+    // Guards (P0): JSON drops a function, so --check would judge a report that never was.
+    expect(entry.kind).toBe("unrecorded");
+    expect(entry.kind === "unrecorded" ? entry.why : "").toContain("report.at");
+  });
+
+  it.each([
+    { kind: "incomplete", why: "no evidence", bill },
+    { kind: "refused", why: "no sandbox" },
+    { kind: "failed", why: "report threw", bill },
+  ] as const)("records no measurement for a $kind run", (outcome) => {
+    // Guards: a lock claims a measurement; a run that measured nothing writes none.
+    expect(lockEntryOf(outcome, root).kind).toBe("unrecorded");
+  });
+});
+
+describe("restoredReport", () => {
+  it("restores statistics a claim judges as it judged the run's", () => {
+    const entry = lockEntryOf(
+      { kind: "passed", bill, report: reportOver(0.5, root) },
+      root,
+    );
+    const fresh = {};
+    const report = restoredReport(roundTrip(entry).report, fresh);
+    const judge = (bar: number) =>
+      judgeGate((r: Rated) => r.rate.atLeast(bar), report, {
+        root: fresh,
+        missing: 0,
+      }).verdict;
+    // Guards (P0): a bar changed after --update is judged over the recorded value.
+    expect(judge(0.5)).toBe("pass");
+    expect(judge(0.6)).toBe("fail");
+    expect(Reflect.get(Object(report), "label")).toBe("plain");
+    expect(innerOf(Reflect.get(Object(report), "rate"))?.coverage).toEqual(
+      innerOf(reportOver(0.5, root).rate)?.coverage,
+    );
+  });
+
+  it("restores a statistic of another plan as foreign, so a claim on it is UNKNOWN", () => {
+    const entry = lockEntryOf(
+      { kind: "passed", bill, report: reportOver(1, {}) },
+      root,
+    );
+    const fresh = {};
+    const report = restoredReport(roundTrip(entry).report, fresh);
+    const v = judgeGate((r: Rated) => r.rate.atLeast(0.5), report, {
+      root: fresh,
+      missing: 0,
+    });
+    // Guards (P0): lineage survives the record; a borrowed statistic never passes on replay.
+    expect(v.verdict === "fail" ? v.why : "").toMatch(/did not plan/);
+  });
+
+  it("refuses a recorded statistic it cannot read, naming its path and the fix", () => {
+    // Guards: a hand-edited lock never replays as a verdict.
+    expect(() => restoredReport({ a: [{ $stat: { of: "x" } }] }, {})).toThrow(
+      /report\.a\[0\].*--update/,
+    );
+  });
+});
+
+describe("recordOfEntry", () => {
+  it("reads back what lockEntryOf recorded", () => {
+    const entry = lockEntryOf(
+      { kind: "measured", bill, report: { n: "x" } },
+      root,
+    );
+    // Guards: a written lock replays as the record it was.
+    expect(roundTrip(entry)).toEqual(
+      entry.kind === "recorded" ? entry.record : undefined,
+    );
+  });
+
+  it("refuses a lock entry that is not a record, with the fix", () => {
+    // Guards: a hand-edited or foreign lock never replays as a verdict.
+    expect(() => recordOfEntry({ kind: "recorded", record: {} })).toThrow(
+      /--update/,
+    );
+    expect(() => recordOfEntry({ ok: 1 })).toThrow(/--update/);
+  });
+});
