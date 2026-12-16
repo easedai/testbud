@@ -48,6 +48,20 @@ export type Outcome =
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
 
+/**
+ * A run the harness said errored, thrown by a run port: lost, never scored,
+ * and still billed what the harness reported it spent.
+ */
+export class LostRun extends Error {
+  constructor(
+    why: string,
+    readonly usage: EvalUsage,
+  ) {
+    super(why);
+    this.name = "LostRun";
+  }
+}
+
 /** What a run the engine could not see spent: its own clock, nothing reported. */
 function silentUsage(harness: string, durationMs: number): EvalUsage {
   const why = "the run ended before the harness reported";
@@ -141,10 +155,11 @@ async function runOne<C, V, R>(
     return charge(env.ledger, o);
   } catch (e) {
     const ms = performance.now() - started;
-    return errored(
-      at,
-      `the run failed: ${message(e)}`,
-      silentUsage(env.port.harness, ms),
+    const usage =
+      e instanceof LostRun ? e.usage : silentUsage(env.port.harness, ms);
+    return charge(
+      env.ledger,
+      errored(at, `the run failed: ${message(e)}`, usage),
     );
   }
 }

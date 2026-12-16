@@ -67,6 +67,8 @@ import {
   spawnAgent,
   closedRun,
   startFailure,
+  claudeRunError,
+  claudeEvalDriver,
   buildAgentArgs,
   parseClaudeRun,
 } from "./eval.js";
@@ -3350,6 +3352,29 @@ const LOGGED_OUT = {
   total_cost_usd: 0,
   usage: { input_tokens: 0, output_tokens: 0 },
 };
+
+test("claudeRunError: an errored Claude Code run is lost, a clean one is evidence", () => {
+  const init = JSON.stringify({ type: "system", subtype: "init" });
+  const limited = `${init}\n${resultLine({
+    is_error: true,
+    api_error_status: 429,
+    result: "API Error: 429 rate_limit_error",
+  })}`;
+  // Guards (P0): the driver every Claude Code measurement reads carries the rule.
+  assert.equal(claudeEvalDriver.runError, claudeRunError);
+  // Guards (P0): a 429, a 5xx and a timeout kill each read "did not fire, $0" if scored.
+  assert.match(claudeRunError({ code: 1, stdout: limited }) ?? "", /429/);
+  const overloaded = resultLine({ is_error: true, api_error_status: 529 });
+  assert.match(claudeRunError({ code: 0, stdout: overloaded }) ?? "", /529/);
+  const killed = { code: -1, stdout: init, timedOut: true };
+  assert.match(claudeRunError(killed) ?? "", /timeout/);
+  // Guards (P0): a non-zero exit with no result is lost, whatever it printed before.
+  assert.match(claudeRunError({ code: 2, stdout: init }) ?? "", /exited 2/);
+  // Guards: a clean turn, and one that printed nothing and exited 0, stay evidence.
+  const clean = resultLine({ is_error: false, result: "hi" });
+  assert.equal(claudeRunError({ code: 0, stdout: clean }), null);
+  assert.equal(claudeRunError({ code: 0, stdout: "" }), null);
+});
 
 test("startFailure stops a run whose result is an error made before any model call", () => {
   const failure = startFailure({ code: 0, stdout: resultLine(LOGGED_OUT) });

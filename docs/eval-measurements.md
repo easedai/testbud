@@ -714,6 +714,10 @@ What this covers, concretely:
 
 - a harness that cannot observe skill firing reads as **unmeasured**, never
   "0% fired";
+- a run the harness says errored (a rate limit, a server error, a run the
+  timeout killed) is a **lost** run, never "did not fire, cost $0". It is
+  not retried: `missing` is the room for it, and the line that fails the eval
+  names why its runs were lost;
 - a harness that reports no cost makes a run cannot tell for `cost()`, never
   a run that cost $0, and `turns` and `tokens` are `Reported` the same way;
 - a spread (`std`, `se`) over one run is absent, never 0, and an A/B delta

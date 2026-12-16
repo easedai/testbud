@@ -7,8 +7,8 @@
  */
 import { expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join, resolve } from "node:path";
 
 import type { HarnessAdapter } from "../core/adapter.js";
 import { makeTmpDir } from "../core/tmp-root.js";
@@ -20,7 +20,9 @@ export interface KitCliFake {
   readonly adapter: HarnessAdapter;
   /**
    * The fake binary's JavaScript: it answers `--version` and prints, as the
-   * real binary would, an agent turn whose reply is `process.env.FAKE_REPLY`.
+   * real binary would, an agent turn whose reply is `process.env.FAKE_REPLY`;
+   * with `process.env.FAKE_ERROR` set, a turn the API refused with a rate
+   * limit, as the real binary prints one.
    */
   readonly script: string;
   /** What else the run's environment must hold for this harness. */
@@ -43,6 +45,8 @@ const kitEval = (score: string): string =>
   `});\n`;
 
 const SAID_YES = `(run) => (run.output.includes("yes") ? 1 : 0)`;
+/** Reads a run with no "yes" as a pass, the way a should-not gate reads "did not fire". */
+const SAID_NO_YES = `(run) => (run.output.includes("yes") ? 0 : 1)`;
 const CANNOT_TELL = `(_run, ctx) => ctx.cannotTell("no field")`;
 
 /** A dir holding the fake binary, named as the adapter names its binary. */
@@ -57,13 +61,42 @@ function fakeBin(fake: KitCliFake): string {
   return bin;
 }
 
-function runCli(fake: KitCliFake, score: string, reply: string) {
+/** Every `*.lock.json` under `dir`, at any depth. */
+export const locksIn = (dir: string): readonly string[] =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) =>
+    f.endsWith(".lock.json"),
+  );
+
+/** How a test runs `testbud eval` past the eval file itself. */
+export interface CliRun {
+  readonly env?: Readonly<Record<string, string>>;
+  readonly args?: readonly string[];
+  /** Files laid beside the eval file, by path relative to it. */
+  readonly files?: Readonly<Record<string, string>>;
+}
+
+/** `testbud eval` on an eval file holding `source`, the binary faked by `fake`. */
+export function runEvalFile(
+  fake: KitCliFake,
+  source: string,
+  over: CliRun = {},
+) {
   const dir = makeTmpDir("kit-cli");
   const file = join(dir, "kit.eval.mjs");
-  writeFileSync(file, kitEval(score));
+  writeFileSync(file, source);
+  Object.entries(over.files ?? {}).forEach(([path, text]) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  });
   const r = spawnSync(
     "node",
-    [join(DIST, "cli.js"), "eval", `--harness=${fake.adapter.name}`, file],
+    [
+      join(DIST, "cli.js"),
+      "eval",
+      `--harness=${fake.adapter.name}`,
+      file,
+      ...(over.args ?? []),
+    ],
     {
       encoding: "utf8",
       cwd: dir,
@@ -71,30 +104,63 @@ function runCli(fake: KitCliFake, score: string, reply: string) {
         ...process.env,
         ...fake.env,
         PATH: `${fakeBin(fake)}${delimiter}${process.env.PATH ?? ""}`,
-        FAKE_REPLY: reply,
+        ...over.env,
       },
     },
   );
-  return { status: r.status, out: `${r.stdout}${r.stderr}` };
+  return { status: r.status, out: `${r.stdout}${r.stderr}`, dir };
 }
+
+const runCli = (
+  fake: KitCliFake,
+  scored: { readonly score: string; readonly reply: string },
+  over: CliRun = {},
+) =>
+  runEvalFile(fake, kitEval(scored.score), {
+    ...over,
+    env: { FAKE_REPLY: scored.reply, ...over.env },
+  });
+
+/** The DIST path an eval file imports testbud from. */
+export const DIST_DIR = DIST;
 
 /** The cases, registered for `fake`'s harness. */
 export function kitCliCases(fake: KitCliFake): void {
   it("a claim that holds exits 0", () => {
-    const r = runCli(fake, SAID_YES, "yes");
+    const r = runCli(fake, { score: SAID_YES, reply: "yes" });
     // Guards: the new form runs through `testbud eval`, and a TRUE claim passes.
     expect(r.status, r.out).toBe(0);
   });
 
   it("a claim that does not hold exits non-zero", () => {
-    const r = runCli(fake, SAID_YES, "no");
+    const r = runCli(fake, { score: SAID_YES, reply: "no" });
     // Guards (P0): a FALSE claim never exits 0.
     expect(r.status, r.out).not.toBe(0);
     expect(r.status, r.out).not.toBeNull();
   });
 
+  it("a run the harness says errored never passes, and --update records nothing", () => {
+    const errored = { env: { FAKE_ERROR: "1" } };
+    const r = runCli(fake, { score: SAID_NO_YES, reply: "yes" }, errored);
+    // Guards (P0): a rate-limited turn is not "did not say yes": it is lost, so
+    // the eval is incomplete, never a pass a should-not gate reads as evidence.
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toMatch(/incomplete/);
+    const u = runCli(
+      fake,
+      { score: SAID_NO_YES, reply: "yes" },
+      {
+        ...errored,
+        args: ["--update"],
+      },
+    );
+    // Guards (P0): a run with no evidence is never recorded for --check to replay.
+    expect(u.status, u.out).toBe(1);
+    expect(locksIn(u.dir)).toEqual([]);
+  });
+
   it("runs that left no evidence never pass", () => {
-    const r = runCli(fake, CANNOT_TELL, "yes");
+    const r = runCli(fake, { score: CANNOT_TELL, reply: "yes" });
     // Guards (P0): unknown evidence is a failed run, not a pass.
     expect(r.status, r.out).not.toBe(0);
     expect(r.status, r.out).not.toBeNull();

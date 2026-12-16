@@ -19,7 +19,7 @@ import { join, resolve } from "node:path";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalHost } from "./core/eval-host.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
-import type { RunPort } from "./core/eval-kit/execute.js";
+import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
 import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
@@ -142,7 +142,12 @@ function runOf(
   };
 }
 
-/** Run `request` in `at`; a turn the harness says errored is lost, never scored. */
+/**
+ * Run `request` in `at`; a turn the harness says errored is lost, never
+ * scored, and billed what it reported. It is not retried: the eval's
+ * `missing` share is the declared room for a lost run, and a rate-limited one
+ * left out of it makes the eval incomplete, never passed.
+ */
 async function runIn(
   o: LivePortOptions,
   request: RunRequest,
@@ -150,7 +155,11 @@ async function runIn(
 ): Promise<Run> {
   const timed = await started(o, request, at);
   const why = o.live.evalDriver.runError?.(timed.out) ?? null;
-  if (why !== null) throw new Error(`the ${o.harness} run errored: ${why}`);
+  if (why !== null)
+    throw new LostRun(`the ${o.harness} run errored: ${why}`, {
+      ...o.live.evalDriver.parse(timed.out).usage,
+      durationMs: timed.wallMs,
+    });
   const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   return runOf(o, timed, { ...at, timeoutMs });
 }

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { EvalDef } from "./def.js";
 import { billOf } from "./bill.js";
 import { runKitEval, type KitLock } from "./engine.js";
+import { LostRun } from "./execute.js";
 import {
   fakeIo,
   fakePort,
@@ -173,6 +174,34 @@ describe("the bill", () => {
     );
     // Guards: the budget stops spending, and the runs it stopped are lost, not passed.
     expect((await outcome).kind).toBe("incomplete");
+    expect(port.ran).toHaveLength(1);
+  });
+});
+
+describe("runKitEval and runs the harness said errored", () => {
+  it("names why the runs were lost on the incomplete line", async () => {
+    const port = fakePort(() => {
+      throw new Error("the project is not a git work tree");
+    });
+    const o = await runKitEval(def(), { port, io: fakeIo() });
+    // Guards (P2): the cause of an incomplete eval is printed, each distinct reason once.
+    expect(o.kind === "incomplete" && o.why).toMatch(
+      /lost because the run failed: the project is not a git work tree$/,
+    );
+  });
+
+  it("bills a run the harness said errored with the cost it reported, and charges the budget", async () => {
+    const port = fakePort(() => {
+      throw new LostRun("rate limited", paidUsage(1));
+    });
+    const o = await runKitEval(
+      def({ cases: () => [{ n: 0 }], trials: 3, maxCostUsd: 1 }),
+      { port, io: fakeIo() },
+    );
+    // Guards: an errored run is lost, its reported cost is on the bill, and
+    // it counts against maxCostUsd, so a run of errors cannot spend past it.
+    expect(o.kind).toBe("incomplete");
+    expect(o.kind === "incomplete" && o.bill.totalCostUsd).toBe(1);
     expect(port.ran).toHaveLength(1);
   });
 });

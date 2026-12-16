@@ -57,11 +57,22 @@ export interface KitEnv {
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
 
-const lostRun = (o: Outcome): boolean =>
-  o.kind !== "scored" ||
-  (o.value === undefined ? true : badLeaf(o.value, "the score") !== undefined);
+/** Why a run left no evidence, or undefined for one that did. */
+const lostWhy = (o: Outcome): string | undefined => {
+  if (o.kind !== "scored") return o.why;
+  return o.value === undefined
+    ? "the score is undefined"
+    : badLeaf(o.value, "the score");
+};
 
-/** Why the per-case ledger says the evidence is short, or undefined. */
+/** At most this many distinct reasons are printed. */
+const MAX_REASONS = 3;
+
+/**
+ * Why the per-case ledger says the evidence is short, or undefined: the short
+ * cases, and why their runs were lost (each case's first reason, each
+ * distinct reason once), so the cause is on the line that fails the eval.
+ */
 export function ledgerWhy(
   outcomes: readonly Outcome[],
   cases: number,
@@ -69,7 +80,8 @@ export function ledgerWhy(
 ): string | undefined {
   const short = Array.from({ length: cases }, (_, i) => {
     const runs = outcomes.filter((o) => o.index === i);
-    return { i, n: runs.length, m: runs.filter(lostRun).length };
+    const lost = runs.flatMap((o) => lostWhy(o) ?? []);
+    return { i, n: runs.length, m: lost.length, why: lost.at(0) };
   }).filter((g) => g.n > 0 && g.m / g.n > missing);
   if (short.length === 0) return undefined;
   const named = short
@@ -77,7 +89,11 @@ export function ledgerWhy(
     .map((g) => `case ${String(g.i)} ${String(g.m)} of ${String(g.n)}`)
     .join(", ");
   const more = short.length > 3 ? ` and ${String(short.length - 3)} more` : "";
-  return `no evidence beyond the declared share ${String(missing)}: ${named}${more}`;
+  const reasons = [...new Set(short.flatMap((g) => g.why ?? []))].slice(
+    0,
+    MAX_REASONS,
+  );
+  return `no evidence beyond the declared share ${String(missing)}: ${named}${more}; lost because ${reasons.join("; ")}`;
 }
 
 type Scored = Extract<Outcome, { readonly kind: "scored" }>;

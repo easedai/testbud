@@ -990,6 +990,42 @@ export function withStartGuard(runner: AgentRunner): AgentRunner {
     });
 }
 
+/** The `result` fields that say a turn ended in an error; another type reads as absent. */
+const ResultError = z.object({
+  is_error: z.boolean().catch(false),
+  api_error_status: z.number().nullish().catch(undefined),
+  result: z.string().catch(""),
+});
+
+/**
+ * Why a Claude Code run errored, or null for one that is evidence. The
+ * driver's `runError`, the one rule every measurement drops a run by, as
+ * Codex's `codexRunError` is for Codex: a run the timeout killed, a `result`
+ * the harness marked `is_error` (a 429, a 5xx, a refused request), or a
+ * non-zero exit with no `result` at all. Each reads as "the skill did not
+ * fire, cost $0" when scored, so a should-not gate would pass on nothing.
+ * A run that printed no `result` and exited 0 stays evidence. Pure.
+ */
+export function claudeRunError(out: Readonly<RunOut>): string | null {
+  if (out.timedOut === true)
+    return "the timeout killed the run before it reported a result";
+  const result = parseResultEvent(out.stdout);
+  if (result !== null) return resultError(ResultError.parse(result));
+  return out.code === 0
+    ? null
+    : `the harness exited ${String(out.code)} with no result`;
+}
+
+/** Why a `result` event says its turn errored, or null. Pure. */
+function resultError(e: Readonly<z.infer<typeof ResultError>>): string | null {
+  if (!e.is_error) return null;
+  const status =
+    typeof e.api_error_status === "number"
+      ? ` (status ${String(e.api_error_status)})`
+      : "";
+  return `the result is an error${status}: ${e.result.trim() || "(no message)"}`;
+}
+
 /**
  * The real `claude`-spawning runner (composition root). Exported so other
  * real-model entries (e.g. the `audit` trigger tier) bind the same runner.
@@ -4029,6 +4065,7 @@ export interface TriggerRateSpec {
 export const claudeEvalDriver: EvalDriver = {
   runner: spawnAgent,
   parse: parseClaudeRun,
+  runError: claudeRunError,
   harness: "claude-code",
 };
 
