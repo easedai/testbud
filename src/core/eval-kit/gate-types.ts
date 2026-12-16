@@ -30,8 +30,11 @@ type HoldsStat<X, D extends readonly 0[] = []> = D["length"] extends GuardDepth
             : false
           : false;
 
+/** The Stat-bearing keys; an optional one (`?:`, `Partial`) is read without its `undefined`. */
 type StatKeys<R> = {
-  [K in keyof R]-?: HoldsStat<R[K]> extends true ? K : never;
+  [K in keyof R]-?: HoldsStat<Exclude<R[K], undefined>> extends true
+    ? K
+    : never;
 }[keyof R];
 
 /** A record on the view: its Stat-bearing keys, plus `every`. */

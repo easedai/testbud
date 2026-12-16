@@ -67,3 +67,16 @@ defineEval({
   report: () => ({}),
   measureTriggerRate: { prompts: [], fired: () => true },
 });
+
+// A report field that may be absent (`Partial`, `?:`) is still on the view:
+// a gate addresses it.
+defineEval({
+  cases: () => [{ want: "yes" }],
+  trials: 1,
+  task: (c) => ({ prompt: c.want }),
+  score: () => 1,
+  report: (s, i): { readonly rate?: ReturnType<typeof rate> } => ({
+    rate: rate(s, i),
+  }),
+  assert: (r) => r.rate.atLeast(0.9),
+});

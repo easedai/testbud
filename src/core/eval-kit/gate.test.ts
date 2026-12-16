@@ -94,6 +94,18 @@ const everyRowAtLeastOne = (v: { rows: GateList<Stat<number>> }): Claim =>
 const everyTrue = (v: { rows: GateList<Stat<number>> }): unknown =>
   callUntyped(v.rows.every.bind(v.rows), () => true);
 
+describe("judgeGate on an optional field", () => {
+  it("fails a gate on an optional report field the report left out", () => {
+    const v = verdict(
+      (r: { readonly one?: Stat<number> }) => r.one?.atLeast(1),
+      {},
+    );
+    // Guards (P0): the view types an optional field as present (gate-types.ts);
+    // when it is absent at run time the gate fails, it never passes.
+    expect(v.verdict).toBe("fail");
+  });
+});
+
 describe("the gate's view", () => {
   it("offers a list as every() only: no index, no map, not iterable", () => {
     const view = gateView({ rows: [one] }, "report");
