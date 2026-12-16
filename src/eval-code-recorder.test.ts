@@ -127,6 +127,7 @@ const ENV_CASES: Readonly<Record<string, string>> = {
   "keyed by Object.hasOwn": `Object.hasOwn(process.env, "TB_PROBE_B");`,
   "keyed right after Object.keys": `Object.keys(process.env).length; process.env.TB_PROBE_B;`,
   "keyed right after a spread": `const c = { ...process.env }; process.env.TB_PROBE_B;`,
+  "keyed in a loop over Object.keys": `for (const k of Object.keys(process.env)) if (k.startsWith("TB_PROBE_B")) process.env[k];`,
   "keyed right after JSON.stringify": `JSON.stringify(process.env); process.env.TB_PROBE_B;`,
   spread: `({ ...process.env });`,
   "rest of a destructuring": `const { TB_PROBE_B, ...rest } = process.env;`,
