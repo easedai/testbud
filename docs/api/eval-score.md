@@ -46,6 +46,8 @@ it. So every piece here keeps the gap visible:
 
 ### When `abDelta` gives a verdict
 
+Its options are `AbDeltaOptions`: the `baseline` and `treatment` arms, which direction is `better`, and the significance level `alpha` (0.05 when omitted).
+
 `abDelta` answers `"better"` or `"worse"` only when the two arms differ beyond
 noise; otherwise it is cannot tell. The test follows the score's type:
 

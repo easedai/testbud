@@ -201,6 +201,8 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `PreparedWorld`: what `prepareWorld` returns: the files to write and the env to run with, or a refusal.
 - `FileRead`: a reader rooted at one directory, returning the text at a relative path or `undefined`.
 - `EvalDriver`: what a harness brings for the paid runners: a runner, an output parser, and an optional experimental caveat.
+- `BuiltInEvalDriver`: a built-in driver; its `parse` returns `PlainParsedModelRun`, the plain numbers an adapter that wraps it reads (`costObserved` false when the cost was not reported).
+- `ReportedModelRun`: the richer read the engine takes, where each field says whether the harness reported it. `experimental_withReportedRead(parse, read)` attaches it to a plain `parse`, so a driver keeps the shape its wrappers read and the engine still learns what a plain 0 hides.
 - `AgentRunner`: runs one trial and returns its raw output.
 - `AgentRunArgs`: the per-trial arguments an `AgentRunner` receives. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`.
 - `ModelOutputParser`: maps a trial's raw output to run facts.

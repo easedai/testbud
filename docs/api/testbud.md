@@ -436,33 +436,35 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 
 ### Types: evals
 
-| Type                     | What it describes                                                                              |
-| ------------------------ | ---------------------------------------------------------------------------------------------- |
-| `EvalDefinition`         | What `defineEval` returns.                                                                     |
-| `AnyEvalDefinitionInput` | What `defineEval` accepts: one measurement key, which types `assert`.                          |
-| `EvalDefinitionInput`    | One measurement and its hooks, for a chosen measurement key.                                   |
-| `EvalHooks`              | `skipIf` and the report assertion of an eval file.                                             |
-| `EvalKind`               | The three measurement keys.                                                                    |
-| `EvalMeasurements`       | The measurement shapes an eval file may declare.                                               |
-| `EvalReports`            | The report type each measurement produces.                                                     |
-| `SelectionMatrixSpec`    | Input of the selection-matrix measurement.                                                     |
-| `EvalSpec`               | One task over trials: `arms` or one, `checks` or `measure`.                                    |
-| `EvalArm`                | One arm of an A/B.                                                                             |
-| `ArmSettingsField`       | `EvalArm.settings`: open on one harness, refused over two.                                     |
-| `ToolIntercept`          | A tool an eval denies with a block message instead of running, in `EvalSpec.interceptTools`.   |
-| `CacheMode`              | `EvalSpec.cache`: `"off"`, `"read"` or `"readwrite"`.                                          |
-| `EvalLockOptions`        | `EvalSpec.lock`: the lock mode, directory and behaviour epoch, each falling back to the CLI's. |
-| `LockMode`               | `EvalLockOptions.mode`: `"off"`, `"check"` (CI) or `"update"` (local).                         |
-| `ContainerOptions`       | The container settings an eval may pass: image, limits, network, tmpfs.                        |
-| `TriggerRateSpec`        | Whether a skill's description fires, over a prompt set.                                        |
-| `Metrics`                | The metric record an eval callback returns.                                                    |
-| `EvalReport`             | The report of `paid_runEval` (eval key `runEval`), however it was scored.                      |
-| `ArmReport`              | Per-arm figures inside a report.                                                               |
-| `ArmUsage`               | Cost and token totals of an arm.                                                               |
-| `EvalUsage`              | Cost, duration and token counts of one `runEval` run (`ctx.usage`).                            |
-| `RunUsage`               | What one run spent, each count `Reported`: the kit's `Run.usage`.                              |
-| `MetricStat`             | Mean, spread and sample size of one metric.                                                    |
-| `TriggerRateReport`      | Recall and precision of a skill description.                                                   |
-| `PromptTriggerStat`      | How often one prompt fired the skill.                                                          |
+| Type                     | What it describes                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `EvalDefinition`         | What `defineEval` returns.                                                                       |
+| `KitEvalInput`           | What `defineEval` accepts in the six-concept form: `cases`, `task`, `score`, `report`, `assert`. |
+| `KitEvalDefinition`      | What `defineEval` returns for the six-concept form, which `testbud eval` and `paid_runEval` run. |
+| `AnyEvalDefinitionInput` | What `defineEval` accepts: one measurement key, which types `assert`.                            |
+| `EvalDefinitionInput`    | One measurement and its hooks, for a chosen measurement key.                                     |
+| `EvalHooks`              | `skipIf` and the report assertion of an eval file.                                               |
+| `EvalKind`               | The three measurement keys.                                                                      |
+| `EvalMeasurements`       | The measurement shapes an eval file may declare.                                                 |
+| `EvalReports`            | The report type each measurement produces.                                                       |
+| `SelectionMatrixSpec`    | Input of the selection-matrix measurement.                                                       |
+| `EvalSpec`               | One task over trials: `arms` or one, `checks` or `measure`.                                      |
+| `EvalArm`                | One arm of an A/B.                                                                               |
+| `ArmSettingsField`       | `EvalArm.settings`: open on one harness, refused over two.                                       |
+| `ToolIntercept`          | A tool an eval denies with a block message instead of running, in `EvalSpec.interceptTools`.     |
+| `CacheMode`              | `EvalSpec.cache`: `"off"`, `"read"` or `"readwrite"`.                                            |
+| `EvalLockOptions`        | `EvalSpec.lock`: the lock mode, directory and behaviour epoch, each falling back to the CLI's.   |
+| `LockMode`               | `EvalLockOptions.mode`: `"off"`, `"check"` (CI) or `"update"` (local).                           |
+| `ContainerOptions`       | The container settings an eval may pass: image, limits, network, tmpfs.                          |
+| `TriggerRateSpec`        | Whether a skill's description fires, over a prompt set.                                          |
+| `Metrics`                | The metric record an eval callback returns.                                                      |
+| `EvalReport`             | The report of `paid_runEval` (eval key `runEval`), however it was scored.                        |
+| `ArmReport`              | Per-arm figures inside a report.                                                                 |
+| `ArmUsage`               | Cost and token totals of an arm.                                                                 |
+| `EvalUsage`              | Cost, duration and token counts of one `runEval` run (`ctx.usage`).                              |
+| `RunUsage`               | What one run spent, each count `Reported`: the kit's `Run.usage`.                                |
+| `MetricStat`             | Mean, spread and sample size of one metric.                                                      |
+| `TriggerRateReport`      | Recall and precision of a skill description.                                                     |
+| `PromptTriggerStat`      | How often one prompt fired the skill.                                                            |
 
 Reading these reports (`compare`, `assertRates`, `assertImproves`, `assertNoRegression`) is on [`testbud/eval`](eval.md).

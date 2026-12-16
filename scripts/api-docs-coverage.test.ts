@@ -30,6 +30,8 @@ const API_DIR = join(ROOT, "docs", "api");
 const ENTRY_PAGES: Readonly<Record<string, string>> = {
   ".": "testbud.md",
   "./eval": "eval.md",
+  "./eval/score": "eval-score.md",
+  "./eval/testing": "eval-score.md",
   "./spec": "spec.md",
   "./hook": "hook.md",
   "./hook/testing": "hook-testing.md",
