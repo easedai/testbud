@@ -196,3 +196,22 @@ test("abDelta: numeric arms whose Welch p is not below alpha are cannot-tell, no
   assert.equal(json(d).state, "unmeasured");
   assert.throws(() => d.need(), /no signal: Welch p = /);
 });
+
+test("abDelta: two arms that each repeat one value are cannot-tell, not a verdict", () => {
+  // Guards: turn counts 3,3 against 4,4 have no variance; Welch read p = 0
+  // and the verdict was "better" on two runs per arm.
+  for (const [b, t] of [
+    [
+      [4, 4],
+      [3, 3],
+    ],
+    [
+      [2, 2, 2],
+      [2, 2, 2],
+    ],
+  ] as const) {
+    const d = runReport(higher, ab(b, t), []);
+    assert.equal(json(d).state, "unmeasured");
+    assert.throws(() => d.need(), /no signal: zero variance/);
+  }
+});

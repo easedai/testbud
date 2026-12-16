@@ -243,7 +243,8 @@ export default defineEval({
   mean cost and duration).
 - A delta's verdict is `better` or `worse`, and only when the test finds a
   signal: disjoint Wilson intervals for a boolean field, Welch's t-test below
-  `alpha` for a number. Without a signal the delta is unmeasured, the claim over
+  `alpha` for a number (two arms that each repeat one value have no variance,
+  so no signal). Without a signal the delta is unmeasured, the claim over
   it is unknown, and the eval fails: raise `trials`.
 - Cost is not a scored field, so a run whose harness reported no cost loses only
   `r.usage.<arm>.cost`, never the pass rate beside it.

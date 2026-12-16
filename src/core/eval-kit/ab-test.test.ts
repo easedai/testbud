@@ -330,6 +330,28 @@ describe("the report never turns missing evidence into a verdict", () => {
   });
 });
 
+describe("arms with no variance give no verdict", () => {
+  test("two runs per arm that each repeat one count (3,3 against 4,4) do not pass 'better'", () => {
+    const turns = abTest({
+      ...VALID,
+      score: () => ({ turns: 0 }),
+      better: { turns: "lower" },
+    });
+    const r = turns.report(
+      samples({
+        before: [{ turns: 4 }, { turns: 4 }],
+        after: [{ turns: 3 }, { turns: 3 }],
+      }),
+      info,
+    );
+    // Guards: zero variance read as p = 0, so "better" passed on two runs.
+    expect(stateOf(r.deltas.turns)).toBe("unmeasured");
+    expect(
+      ["better", "worse"].map((label) => verdictIs(r.deltas.turns, label)),
+    ).toEqual(["unknown", "unknown"]);
+  });
+});
+
 describe("a lost arm stays unmeasured", () => {
   test("an arm whose every run was lost leaves the delta and that arm unmeasured", () => {
     const r = ab().report(

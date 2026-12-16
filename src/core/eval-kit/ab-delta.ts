@@ -124,14 +124,28 @@ function signal<C>(
   };
 }
 
-/** Why Welch cannot run (a numeric arm with fewer than 2 runs has no variance), or undefined. */
+/** Why Welch cannot run on a numeric metric, or undefined: too few runs, or no variance. */
 function tooThin<C>(o: Plan<C>, arms: Arms<C>): string | undefined {
   const binary =
     arms.bm.successes !== undefined && arms.tm.successes !== undefined;
+  return binary ? undefined : (fewRuns(o, arms) ?? flat(o, arms));
+}
+
+/** A numeric arm with fewer than 2 runs has no variance. */
+function fewRuns<C>(o: Plan<C>, arms: Arms<C>): string | undefined {
   const fewest = Math.min(arms.b.length, arms.t.length);
-  if (binary || fewest >= 2) return undefined;
+  if (fewest >= 2) return undefined;
   const thin = arms.b.length < 2 ? o.baseline : o.treatment;
   return `${thin}: Welch needs at least 2 scored runs per arm for a variance, got ${String(fewest)}`;
+}
+
+const oneValue = <C>(x: readonly Sample<C, Score>[]): boolean =>
+  new Set(x.map((v) => num(v.value))).size === 1;
+
+/** Both arms repeat one value each (3,3 against 4,4): no noise to test a difference against. */
+function flat<C>(o: Plan<C>, arms: Arms<C>): string | undefined {
+  if (!oneValue(arms.b) || !oneValue(arms.t)) return undefined;
+  return `no signal: zero variance, ${o.baseline} and ${o.treatment} each repeat one value (n ${String(arms.b.length)} and ${String(arms.t.length)}), so the test has no noise to measure a difference against; raise trials`;
 }
 
 function verdictOf<C>(
@@ -187,7 +201,8 @@ function planOf<C>(
  * parsed when it is built (an arm against itself, an alpha outside (0, 1), an
  * option it does not know: a `TypeError`). The coverage is counted PER ARM.
  * The test follows the score's type: Wilson-disjoint at `alpha` for booleans,
- * Welch p < alpha otherwise (at least 2 runs per arm). No signal is "cannot
+ * Welch p < alpha otherwise (at least 2 runs per arm, and some variance: two
+ * arms that each repeat one value are "cannot tell"). No signal is "cannot
  * tell", never a verdict.
  *
  * @param arm - the case's arm label

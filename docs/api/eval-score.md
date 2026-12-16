@@ -42,7 +42,7 @@ it. So every piece here keeps the gap visible:
 | combinator | `onCase(scorer, f)`            | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                    |
 | combinator | `cross(cases, variants)`       | every case once per variant: an A/B is this                                                  |
 | test       | `wilson(k, n, alpha?)`         | the Wilson score interval for `k` successes in `n` trials                                    |
-| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each)                                  |
+| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)     |
 
 ### When `abDelta` gives a verdict
 
@@ -51,7 +51,8 @@ noise; otherwise it is cannot tell. The test follows the score's type:
 
 - boolean scores: the arms' Wilson intervals at `alpha` must not overlap;
 - numeric scores: Welch's p-value must be below `alpha`, with at least two
-  scored runs per arm (one run has no variance).
+  scored runs per arm (one run has no variance) and some variance between them:
+  two arms that each repeat one value (3, 3 against 4, 4) are cannot tell.
 
 `better` is required (`"higher"` or `"lower"`): a cost that falls is an
 improvement only because you say so. Its options are checked when you build it:
