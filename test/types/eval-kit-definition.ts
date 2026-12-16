@@ -49,24 +49,15 @@ defineEval({
   report: () => ({}),
 });
 
+// One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
+// prettier-ignore
 // @ts-expect-error -- a task returns a run request, and `prompt` is a string.
-defineEval({
-  cases: () => [{ want: "yes" }],
-  trials: 1,
-  task: () => ({ prompt: 1 }),
-  score: () => 1,
-  report: () => ({}),
-});
+defineEval({ cases: () => [{ want: "yes" }], trials: 1, task: () => ({ prompt: 1 }), score: () => 1, report: () => ({}) });
 
+// One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
+// prettier-ignore
 // @ts-expect-error -- one eval is one form: a measurement key beside the pieces is refused.
-defineEval({
-  cases: () => [{ want: "yes" }],
-  trials: 1,
-  task: (c: { readonly want: string }) => ({ prompt: c.want }),
-  score: () => 1,
-  report: () => ({}),
-  measureTriggerRate: { prompts: [], fired: () => true },
-});
+defineEval({ cases: () => [{ want: "yes" }], trials: 1, task: (c: { readonly want: string }) => ({ prompt: c.want }), score: () => 1, report: () => ({}), measureTriggerRate: { prompts: [], fired: () => true } });
 
 // A report field that may be absent (`Partial`, `?:`) is still on the view:
 // a gate addresses it.
