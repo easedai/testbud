@@ -54,6 +54,16 @@
       "import": "./dist/entries/eval.js",
       "require": "./dist/cjs/entries/eval.cjs"
     },
+    "./eval/score": {
+      "types": "./dist/entries/eval/score.d.ts",
+      "import": "./dist/entries/eval/score.js",
+      "require": "./dist/cjs/entries/eval/score.cjs"
+    },
+    "./eval/testing": {
+      "types": "./dist/entries/eval/testing.d.ts",
+      "import": "./dist/entries/eval/testing.js",
+      "require": "./dist/cjs/entries/eval/testing.cjs"
+    },
     "./rule-proof": {
       "types": "./dist/entries/rule-proof.d.ts",
       "import": "./dist/entries/rule-proof.js",

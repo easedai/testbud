@@ -16,6 +16,16 @@
       "grandfathered": [],
       "unnameable": 10
     },
+    "./eval/score": {
+      "ceiling": 13,
+      "grandfathered": [],
+      "unnameable": 13
+    },
+    "./eval/testing": {
+      "ceiling": 1,
+      "grandfathered": [],
+      "unnameable": 3
+    },
     "./rule-proof": {
       "ceiling": 0,
       "grandfathered": [],

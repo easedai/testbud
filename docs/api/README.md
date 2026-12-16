@@ -21,11 +21,13 @@ For signatures and option types, see the generated [API reference](https://zerni
 
 Usable, but they may change in a minor release. Each page says so under its title.
 
-| Entry                | Who it is for                                                     | Page                           | Stability |
-| -------------------- | ----------------------------------------------------------------- | ------------------------------ | --------- |
-| `testbud/hook`       | authors of a compiled hook                                        | [hook.md](hook.md)             | beta      |
-| `testbud/fixtures`   | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)     | beta      |
-| `testbud/rule-proof` | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md) | beta      |
+| Entry                  | Who it is for                                                     | Page                           | Stability |
+| ---------------------- | ----------------------------------------------------------------- | ------------------------------ | --------- |
+| `testbud/hook`         | authors of a compiled hook                                        | [hook.md](hook.md)             | beta      |
+| `testbud/fixtures`     | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)     | beta      |
+| `testbud/rule-proof`   | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md) | beta      |
+| `testbud/eval/score`   | the scorers, statistics and combinators an eval reduces runs with | [eval-score.md](eval-score.md) | beta      |
+| `testbud/eval/testing` | unit-testing an eval's own statistics on recorded runs, no model  | [eval-score.md](eval-score.md) | beta      |
 
 ## Which entry do I import from?
 
