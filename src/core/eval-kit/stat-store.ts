@@ -7,7 +7,11 @@
  * since a gate states claims and never holds a bare number.
  */
 
-/** How many planned runs a statistic stands on, counted by the engine. */
+/**
+ * How many planned runs a statistic stands on, counted by the engine.
+ *
+ * @public
+ */
 export interface CoverageCounts {
   readonly planned: number;
   readonly scored: number;
@@ -17,7 +21,11 @@ export interface CoverageCounts {
   readonly excluded: number;
 }
 
-/** The counts, and per stratum (an A/B arm) when the statistic has strata. */
+/**
+ * The counts, and per stratum (an A/B arm) when the statistic has strata.
+ *
+ * @public
+ */
 export interface Coverage extends CoverageCounts {
   readonly strata?: Readonly<Record<string, CoverageCounts>>;
 }

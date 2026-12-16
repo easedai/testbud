@@ -76,10 +76,6 @@ export const SURFACES = [
       "stat",
       "abTest",
       "triggerRate",
-      // The engine's statistic class, exported with `export type`: it cannot be
-      // constructed from this door, so it runs nothing. The checker sees the
-      // class behind the alias and would otherwise count it as a value.
-      "Stat",
     ],
   },
 ];

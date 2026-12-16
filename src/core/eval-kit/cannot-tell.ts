@@ -7,13 +7,21 @@
  * Pure.
  */
 
-/** No evidence, and why. Made through a context (`ctx.cannotTell(why)`). */
+/**
+ * No evidence, and why. Made through a context (`ctx.cannotTell(why)`).
+ *
+ * @public
+ */
 export interface CannotTell {
   readonly "~cannotTell": true;
   readonly why: string;
 }
 
-/** A score, or "cannot tell". */
+/**
+ * A score, or "cannot tell".
+ *
+ * @public
+ */
 export type Scored<V> = V | CannotTell;
 
 /** The tag for `why`. Frozen: a reader cannot turn it into evidence. */

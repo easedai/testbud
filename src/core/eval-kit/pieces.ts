@@ -15,20 +15,36 @@
  *
  * Pure.
  */
+import * as Schema from "effect/Schema";
 import { fromKeys, mapValues } from "remeda";
-import { Schema } from "effect";
-import { aggregator, scorer } from "./eval-kit.js";
-import type {
-  Aggregator,
-  Capability,
-  Check,
-  InputReader,
-  KeyData,
-  PieceMeta,
-  Samples,
-  ScoreContext,
-  Scorer,
-} from "./eval-kit-types.js";
+import {
+  aggregator,
+  scorer,
+  type Aggregator,
+  type ScoreContext,
+  type Scorer,
+} from "./def.js";
+import {
+  isKeyData,
+  type KeyData,
+  type ParsedMeta,
+  type PieceMeta,
+} from "./piece.js";
+import type { RunRequest } from "./run.js";
+import type { Samples, InputReader } from "./samples.js";
+
+/**
+ * Everything an eval is but its gate: what a battery returns and an author
+ * spreads into `defineEval`.
+ *
+ * @public
+ */
+export interface EvalParts<C, V, R> {
+  readonly cases: (io: InputReader) => readonly C[];
+  readonly task: (c: C, io: InputReader) => RunRequest;
+  readonly score: Scorer<V, C>;
+  readonly report: Aggregator<V, R, C>;
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -40,9 +56,20 @@ export const Derived = Schema.toStandardSchemaV1(Schema.Unknown);
  * there is, so a generic built-in keeps its default case type; the extractors
  * below do the typing.
  */
-type Piece = { readonly meta?: PieceMeta } & ((...args: never) => unknown);
+type Piece = {
+  readonly meta?: { readonly id?: string; readonly key?: unknown } & {
+    readonly requires?: readonly string[];
+  };
+} & ((...args: never) => unknown);
 
-const metaOf = (x: Piece): PieceMeta => x.meta ?? {};
+/** A child's parsed key, as lock data; a schema that turned it into something else is refused. */
+function keyOf(id: string, child: string, key: unknown): KeyData {
+  if (key === undefined) return null;
+  if (isKeyData(key)) return key;
+  throw new TypeError(
+    `${id}: the options of ${child} parsed to something that is not lock data (a string, number, boolean, null, list or plain record): a piece's schema must not turn its options into another kind of value`,
+  );
+}
 
 /** Fold the children's data into a combinator's own: ids and keys nest, capabilities union. */
 export function fold(
@@ -51,15 +78,25 @@ export function fold(
   extra?: KeyData,
 ): PieceMeta {
   const metas = Object.entries(children).map(
-    ([k, c]) => [k, metaOf(c)] as const,
+    ([k, c]) => [k, c.meta ?? {}] as const,
   );
-  const requires: readonly Capability[] = [
-    ...new Set(metas.flatMap(([, m]) => m.requires ?? [])),
-  ];
+  const requires = [...new Set(metas.flatMap(([, m]) => m.requires ?? []))];
   const of = Object.fromEntries(
-    metas.map(([k, m]) => [k, { id: m.id ?? "fn", key: m.key ?? null }]),
+    metas.map(([k, m]) => [
+      k,
+      { id: m.id ?? "fn", key: keyOf(id, m.id ?? k, m.key) },
+    ]),
   );
   return { id, key: { of, extra: extra ?? null }, requires, schema: Derived };
+}
+
+/** A built piece's meta, handed on to a wrapper of it: the same id, capabilities and (already parsed) key. */
+export function sameMeta(meta: ParsedMeta = {}): PieceMeta {
+  const { id, requires, key } = meta;
+  const label = { id, requires };
+  if (key === undefined) return label;
+  const of = id ?? "a piece";
+  return { ...label, key: keyOf(of, of, key), schema: Derived };
 }
 
 type Meet<T> = { [K in keyof T]: (x: T[K]) => void }[keyof T] extends (
@@ -116,6 +153,26 @@ export function summary(
 // ---------------------------------------------------------------- scorers
 
 /**
+ * A per-run check as `passes` reads it: the shape of `testbud`'s `check.*`,
+ * and the capabilities it needs.
+ *
+ * @beta
+ */
+export interface PassCheck<T> {
+  readonly kind: string;
+  /** Capabilities the eval's adapter must declare. */
+  readonly requires?: readonly string[];
+  /** Pass, fail, or "cannot tell" (`unknown`) with the reason. */
+  readonly eval: (
+    target: T,
+  ) =>
+    | { readonly verdict: "pass" | "fail" }
+    | { readonly verdict: "unknown"; readonly why: string };
+  /** The check as data: the scorer's lock key. */
+  toJSON(): unknown;
+}
+
+/**
  * A check as a boolean scorer: pass → true, fail → false, unknown → cannot
  * tell. The check's capabilities ride on the scorer.
  *
@@ -123,11 +180,11 @@ export function summary(
  *
  * @beta
  */
-export function passes<T, C = unknown>(c: Check<T>): Scorer<boolean, T, C> {
-  return scorer<boolean, T, C>(
+export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T> {
+  return scorer<boolean, C, T>(
     {
       id: "testbud:passes",
-      key: c.toJSON(),
+      key: keyOf("testbud:passes", c.kind, c.toJSON()),
       requires: c.requires ?? [],
       schema: Derived,
     },
@@ -149,9 +206,9 @@ export function passes<T, C = unknown>(c: Check<T>): Scorer<boolean, T, C> {
  * @beta
  */
 export function onCase<V, In, C, D>(
-  s: Scorer<V, In, C>,
+  s: Scorer<V, C, In>,
   f: (d: D) => C,
-): Scorer<V, In, D> {
+): Scorer<V, D, In> {
   return scorer(
     fold("testbud:onCase", { s }),
     (run: In, ctx: ScoreContext<D>) =>
@@ -159,7 +216,6 @@ export function onCase<V, In, C, D>(
         trial: ctx.trial,
         case: f(ctx.case),
         cannotTell: (why) => ctx.cannotTell(why),
-        judge: (rubric, subject) => ctx.judge(rubric, subject),
       }),
   );
 }

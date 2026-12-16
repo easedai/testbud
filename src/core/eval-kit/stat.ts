@@ -33,7 +33,11 @@ const identity = (v: unknown): unknown => v;
 /** The token only `stat()` holds. */
 export const STAT_MINT = Symbol("stat");
 
-/** Several statistics under one claim (a ratio, a difference). */
+/**
+ * Several statistics under one claim (a ratio, a difference).
+ *
+ * @public
+ */
 export interface Joint {
   atLeast(min: number, select: unknown, opts?: ClaimOptions): Claim;
   atMost(max: number, select: unknown, opts?: ClaimOptions): Claim;
@@ -79,7 +83,8 @@ function shortOf(inner: StatInner<unknown>, share: number): string | undefined {
   if (short === undefined) return undefined;
   const [name, c] = short;
   const where = name === "" ? "" : ` in stratum "${name}"`;
-  const accept = missingShare(c).toFixed(2);
+  // Rounded UP: advice rounded down (1 of 3 → 0.33) would itself be refused.
+  const accept = (Math.ceil(missingShare(c) * 100) / 100).toFixed(2);
   return `${inner.of} has no evidence for ${countsText(c)}${where}; need({ missing: ${accept} }) accepts that share by name`;
 }
 
@@ -100,8 +105,47 @@ function needOf<T>(
   return r.value;
 }
 
-/** A statistic's handle: its claims are its methods. */
-export class Stat<T> {
+/**
+ * A statistic: the one value a report may gate. Its value is never on the
+ * handle: a claim reads it (`s.atLeast(0.9, (v) => v.rate)`) and the engine
+ * judges the claim in three-valued logic, where a statistic with no evidence
+ * is UNKNOWN and never passes; a script reads it with `need()`. Built only by
+ * `stat(meta, fn)`: a value of this shape made any other way is refused.
+ *
+ * @public
+ */
+export interface Stat<T> {
+  /** The piece that computed it. */
+  readonly of: string;
+  /** How many planned runs it stands on, counted by the engine. */
+  readonly coverage: Coverage;
+  /** Throws: a statistic's value is read by a claim, never directly. */
+  readonly value: never;
+  /** Throws, like `value`. */
+  readonly kind: never;
+  /** The plain form: `value` only when every planned run was scored. */
+  toJSON(): Readonly<Record<string, unknown>>;
+  /** The selected number is at least `min`; a numeric statistic needs no selector. */
+  atLeast(min: number, select?: (v: T) => number, opts?: ClaimOptions): Claim;
+  /** The selected number is at most `max`. */
+  atMost(max: number, select?: (v: T) => number, opts?: ClaimOptions): Claim;
+  /** The selected label equals `expected`. */
+  equals(
+    expected: string,
+    select: (v: T) => string,
+    opts?: ClaimOptions,
+  ): Claim;
+  /** One claim over this statistic and `others`. */
+  with(...others: readonly Stat<unknown>[]): Joint;
+  /**
+   * The value, for a SCRIPT, never for a gate: it throws unless every planned
+   * run was scored; `tolerate.missing` accepts a share by name.
+   */
+  need(tolerate?: { readonly missing: number }): T;
+}
+
+/** The handle behind {@link Stat}; only `stat()` holds the token that builds one. */
+export class StatHandle<T> implements Stat<T> {
   /** The piece that computed it. */
   readonly of: string;
   readonly coverage: Coverage;

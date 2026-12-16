@@ -71,7 +71,12 @@ import { runReport } from "testbud/eval/testing";
 const usage = {
   costUsd: { state: "reported", value: 0.01 },
   durationMs: 1200,
-  tokens: { state: "unreported", why: "not reported" },
+  tokens: { state: "unreported", harness: "recorded", why: "not reported" },
+  cacheTokens: {
+    state: "unreported",
+    harness: "recorded",
+    why: "not reported",
+  },
 } as const;
 
 const solved = runReport(

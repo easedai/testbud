@@ -72,4 +72,5 @@ export const fakeIo = (skills: readonly string[] = ["greet"]): InputReader => ({
   skillNames: () => skills,
   pluginName: () => "plug",
   read: (path) => `contents of ${path}`,
+  skillIds: () => skills.map((n) => `plug:${n}`),
 });

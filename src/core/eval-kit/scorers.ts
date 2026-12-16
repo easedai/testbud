@@ -6,21 +6,22 @@
  *
  * Pure.
  */
-import { scorer } from "./eval-kit.js";
-import type { ObservedSkill, Run, Scorer } from "./eval-kit-types.js";
+import { scorer, type Scorer } from "./def.js";
+import type { Run } from "./run.js";
 
 /**
- * Which skill fired first, or `null` when none did; "cannot tell" on an
- * adapter that does not observe skill firing (never "none fired").
+ * Which skill fired first, as the harness names it, or `null` when none did;
+ * "cannot tell" on an adapter that does not observe skill firing (never "none
+ * fired").
  *
  * @beta
  */
 export const whichSkill = <C = unknown>(): Scorer<
-  ObservedSkill | null,
-  Pick<Run, "skills">,
-  C
+  string | null,
+  C,
+  Pick<Run, "skills">
 > =>
-  scorer<ObservedSkill | null, Pick<Run, "skills">, C>(
+  scorer<string | null, C, Pick<Run, "skills">>(
     { id: "testbud:whichSkill", requires: ["skillFiring"] },
     (run, ctx) =>
       run.skills.observable
@@ -34,8 +35,8 @@ export const whichSkill = <C = unknown>(): Scorer<
  *
  * @beta
  */
-export const cost = <C = unknown>(): Scorer<number, Pick<Run, "usage">, C> =>
-  scorer<number, Pick<Run, "usage">, C>({ id: "testbud:cost" }, (run, ctx) =>
+export const cost = <C = unknown>(): Scorer<number, C, Pick<Run, "usage">> =>
+  scorer<number, C, Pick<Run, "usage">>({ id: "testbud:cost" }, (run, ctx) =>
     run.usage.costUsd.state === "reported"
       ? run.usage.costUsd.value
       : ctx.cannotTell(run.usage.costUsd.why),

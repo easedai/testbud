@@ -26,7 +26,7 @@ import {
   badLeaf,
   makeSamples,
   type Dropped,
-  type EngineSamples,
+  type Samples,
   type InputReader,
   type Sample,
 } from "./samples.js";
@@ -106,7 +106,7 @@ function samplesOf<C, V>(
   outcomes: readonly Outcome[],
   p: Plan<C>,
   root: object,
-): EngineSamples<C, V> {
+): Samples<C, V> {
   const scored = withCase(outcomes.filter(isScored), p).map(
     ([o, c]): Sample<C, V> => ({
       case: c,

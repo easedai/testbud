@@ -6,16 +6,15 @@
  */
 import { describe, expect, test } from "vitest";
 
-import { abTest, type AbArm } from "./eval-ab-test.js";
-import type { Better } from "./eval-ab-delta.js";
-import { cannotTell } from "./eval-kit.js";
-import type {
-  EvalUsage,
-  InputReader,
-  ReduceInput,
-  UsageSummary,
-} from "./eval-kit-types.js";
-import { engineSamples } from "./eval-samples.js";
+import { abTest, type AbArm } from "./ab-test.js";
+import type { AbDeltaValue, Better } from "./ab-delta.js";
+import type { EvalUsage } from "../eval-driver.js";
+import { reported, unreported } from "../reported.js";
+import { billOf } from "./bill.js";
+import { cannotTell } from "./cannot-tell.js";
+import { verdict } from "./recorded.test-support.js";
+import { makeSamples, type InputReader, type ReduceInput } from "./samples.js";
+import type { Stat } from "./stat.js";
 
 type Tested = { readonly tested: boolean };
 const io: InputReader = {
@@ -26,23 +25,26 @@ const io: InputReader = {
 };
 const info: ReduceInput = {
   trials: 1,
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the engine's branded bill: only the engine makes one, and no report here reads it
-  usage: {} as UsageSummary,
+  usage: billOf([]),
   io,
   cannotTell,
 };
 // What a harness that reports a USD cost reports.
 const COSTED: EvalUsage = {
-  costUsd: { state: "reported", value: 0.02 },
+  costUsd: reported(0.02),
   durationMs: 1000,
-  tokens: { state: "reported", value: { input: 10, output: 5 } },
+  tokens: reported({ input: 10, output: 5 }),
+  cacheTokens: reported({ creation: 0, read: 0 }),
 };
 // What a harness that reports no USD cost reports.
 const UNCOSTED: EvalUsage = {
-  costUsd: { state: "unreported", why: "this harness reports no USD cost" },
+  costUsd: unreported("h", "this harness reports no USD cost"),
   durationMs: 1000,
-  tokens: { state: "reported", value: { input: 10, output: 5 } },
+  tokens: reported({ input: 10, output: 5 }),
+  cacheTokens: reported({ creation: 0, read: 0 }),
 };
+/** The plan every report here is reduced from: a claim is judged against it. */
+const ROOT = {};
 
 const VALID = {
   cases: (): readonly { readonly prompt: string }[] => [
@@ -97,7 +99,7 @@ function samples<V, A extends string>(
         ]
       : [],
   );
-  return engineSamples<Armed<A>, V>(scored, dropped);
+  return makeSamples<Armed<A>, V>(scored, dropped, ROOT);
 }
 /** A statistic's state as its JSON form reports it: measured, partial or unmeasured. */
 const stateOf = (s: unknown): unknown => {
@@ -146,8 +148,8 @@ describe("abTest parses its options when it is called", () => {
     ["an array arm", [], /after/],
     [
       "a typo inside an arm field",
-      { workspace: { source: ".", rev: "main" } },
-      /rev/,
+      { project: { files: {}, flies: {} } },
+      /flies/,
     ],
   ])("%s is refused", (_, after, message) => {
     expect(() => abLoose({ arms: { before: {}, after } })).toThrow(/^abTest: /);
@@ -269,12 +271,23 @@ describe("the parts", () => {
         case: { case: { id: 2 }, arm: "b" },
         trial: 0,
         cannotTell,
-        judge: () => Promise.resolve(0),
       },
     ]);
     expect(seen).toEqual([{ id: 2 }]);
   });
 });
+
+/** The engine's judgement of "the delta's verdict is `label`"; "absent" with no delta. */
+const verdictIs = (
+  delta: Stat<AbDeltaValue> | undefined,
+  label: string,
+): string =>
+  delta === undefined
+    ? "absent"
+    : verdict(
+        delta.equals(label, (v) => v.verdict),
+        ROOT,
+      );
 
 describe("the report never turns missing evidence into a verdict", () => {
   test("a clear difference is a verdict, with each arm's statistics (control)", () => {
@@ -291,6 +304,16 @@ describe("the report never turns missing evidence into a verdict", () => {
     });
     expect(r.arms.after?.tested?.need()).toMatchObject({ mean: 0.9, n: 30 });
     expect(r.usage.before?.cost.need()).toMatchObject({ n: 30 });
+    // Guards: a gate reads the same report through claims the engine judges.
+    const arms = [
+      r.arms.after?.tested?.atLeast(0.85, (v) => v.mean),
+      r.arms.before?.tested?.atMost(0.15, (v) => v.mean),
+    ].map((c) => (c === undefined ? "absent" : verdict(c, ROOT)));
+    expect([verdictIs(r.deltas.tested, "better"), ...arms]).toEqual([
+      "true",
+      "true",
+      "true",
+    ]);
   });
 
   test("no signal between the arms is cannot-tell, never 'no difference'", () => {
@@ -300,8 +323,14 @@ describe("the report never turns missing evidence into a verdict", () => {
     );
     // Guards: B2, one run per arm read as a regression or as none.
     expect(stateOf(r.deltas.tested)).toBe("unmeasured");
+    // Guards: a gate over no signal is UNKNOWN, so neither "better" nor "worse" passes.
+    expect(
+      ["better", "worse"].map((label) => verdictIs(r.deltas.tested, label)),
+    ).toEqual(["unknown", "unknown"]);
   });
+});
 
+describe("a lost arm stays unmeasured", () => {
   test("an arm whose every run was lost leaves the delta and that arm unmeasured", () => {
     const r = ab().report(
       samples({
@@ -313,6 +342,9 @@ describe("the report never turns missing evidence into a verdict", () => {
     // Guards: an errored arm averaging in as a mean of 0, then a "better" over it.
     expect(stateOf(r.arms.after?.tested)).toBe("unmeasured");
     expect(stateOf(r.deltas.tested)).toBe("unmeasured");
+    // Guards: a lost arm's claim is UNKNOWN, even one that a 0 would satisfy.
+    const lost = r.arms.after?.tested?.atMost(1, (v) => v.mean);
+    expect(lost === undefined ? "absent" : verdict(lost, ROOT)).toBe("unknown");
   });
 });
 

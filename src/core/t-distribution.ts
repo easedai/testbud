@@ -1,7 +1,7 @@
 /**
  * Student's t two-sided p-value, from the regularized incomplete beta. Pure
  * numerics shared by the app-layer A/B comparison (`src/stats.ts`) and the
- * eval kit's `welch` (`./eval-stats.ts`). The numerics (log-gamma, incomplete
+ * eval kit's `welch` (`./eval-kit/welch.ts`). The numerics (log-gamma, incomplete
  * beta) are specialized to the argument range these tests produce (a, b ≥
  * 0.5; x ∈ (0,1)); they are not a general library.
  */

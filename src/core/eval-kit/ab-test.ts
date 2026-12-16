@@ -19,21 +19,15 @@
  * Pure.
  */
 import { Schema } from "effect";
-import { fromKeys } from "remeda";
-import { abDelta, type AbDeltaValue, type Better } from "./eval-ab-delta.js";
-import { aggregator, frozenCopy } from "./eval-kit.js";
-import type {
-  Aggregator,
-  EvalParts,
-  InputReader,
-  ReduceInput,
-  RunOf,
-  RunRequest,
-  Samples,
-  Scorer,
-} from "./eval-kit-types.js";
-import { cross, Derived, onCase } from "./eval-pieces.js";
-import { stat, type Stat } from "./eval-stat.js";
+import { fromKeys, omit } from "remeda";
+import { abDelta, type AbDeltaValue, type Better } from "./ab-delta.js";
+import { aggregator, type Aggregator, type Scorer } from "./def.js";
+import { frozenCopy, isKeyData, type KeyData } from "./piece.js";
+import { cross, Derived, onCase, type EvalParts } from "./pieces.js";
+import { RunRequestSchema, type RunRequest } from "./run.js";
+import type { Samples, InputReader, ReduceInput } from "./samples.js";
+import { stat } from "./stat-build.js";
+import type { Stat } from "./stat.js";
 import {
   isNumOrBool,
   metric,
@@ -41,7 +35,7 @@ import {
   usage,
   type MetricValue,
   type UsageValue,
-} from "./eval-statistics.js";
+} from "./statistics.js";
 
 /**
  * One case under one arm: what the A/B's `cases` yield and its report groups by.
@@ -91,36 +85,8 @@ export interface AbReport<V, A extends string> {
   readonly usage: Readonly<Partial<Record<A, UsageValue>>>;
 }
 
-/** An arm: the request fields it may set, and no other. */
-const Arm = Schema.Struct({
-  plugin: Schema.optional(Schema.String),
-  skillsDir: Schema.optional(Schema.String),
-  project: Schema.optional(
-    Schema.Union([
-      Schema.String,
-      Schema.Struct({ files: Schema.Record(Schema.String, Schema.String) }),
-    ]),
-  ),
-  workspace: Schema.optional(
-    Schema.Struct({
-      source: Schema.String,
-      ref: Schema.optional(Schema.String),
-    }),
-  ),
-  hidden: Schema.optional(Schema.String),
-  settings: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  model: Schema.optional(Schema.String),
-  effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
-  tools: Schema.optional(Schema.Array(Schema.String)),
-  stubSkillBodies: Schema.optional(Schema.Boolean),
-  timeoutMs: Schema.optional(Schema.Finite),
-});
-type Same<X, Y> = [X] extends [Y] ? ([Y] extends [X] ? true : never) : never;
-/** Fails to compile when `Arm` and `RunRequest` name different fields. */
-export const armCoversRequest: Same<
-  keyof Schema.Schema.Type<typeof Arm>,
-  keyof Omit<RunRequest, "prompt">
-> = true;
+/** An arm: the request fields it may set (the request's own schema, less the case's `prompt`), and no other. */
+const Arm = Schema.Struct(omit(RunRequestSchema.fields, ["prompt"]));
 
 const twoArms = Schema.makeFilter(
   (o: { readonly baseline: string; readonly treatment: string }) =>
@@ -167,6 +133,15 @@ function parseOptions(data: unknown): Parsed {
       cause: e,
     });
   }
+}
+
+/** The options as the report's lock key: data only, or a `TypeError`. */
+function keyOfOptions(data: unknown): KeyData {
+  const key = frozenCopy(data);
+  if (isKeyData(key)) return key;
+  throw new TypeError(
+    "abTest: the options must be data (strings, numbers, booleans, null, lists, plain records): they key the eval's lock",
+  );
 }
 
 const FUNCTIONS = ["cases", "task", "score"] as const;
@@ -283,21 +258,15 @@ function abReport<
  *
  * @public
  */
-export interface AbTestOptions<
-  C,
-  A extends string,
-  Q extends RunRequest,
-  V,
-  B extends string = A,
-> {
+export interface AbTestOptions<C, A extends string, V, B extends string = A> {
   /** The cases, read from the eval's inputs. */
   readonly cases: (io: InputReader) => readonly C[];
   /** Each arm's request fields, by arm name. */
   readonly arms: { readonly [K in A]: AbArm };
   /** A case's run request; an arm's fields override it. */
-  readonly task: (c: C, io: InputReader) => Q;
+  readonly task: (c: C, io: InputReader) => RunRequest;
   /** One run's record of fields. */
-  readonly score: Scorer<V, RunOf<Q>, C>;
+  readonly score: Scorer<V, C>;
   /** The arm compared against. */
   readonly baseline: B & NoInfer<A>;
   /** The arm compared; never the baseline. */
@@ -325,12 +294,9 @@ export interface AbTestOptions<
 export function abTest<
   C,
   const A extends string,
-  Q extends RunRequest,
   V extends Readonly<Record<string, number | boolean>>,
   const B extends string = A,
->(
-  o: AbTestOptions<C, A, Q, V, B>,
-): EvalParts<ArmedCase<C, A>, Q, V, AbReport<V, A>> {
+>(o: AbTestOptions<C, A, V, B>): EvalParts<ArmedCase<C, A>, V, AbReport<V, A>> {
   refuseNonFunctions(o);
   const { cases, task, score, ...data } = o;
   const p = parseOptions(data);
@@ -340,7 +306,7 @@ export function abTest<
     task: (c, io) => ({ ...task(c.case, io), ...p.arms[c.arm] }),
     score: onCase(score, (d: ArmedCase<C, A>) => d.case),
     report: aggregator(
-      { id: "testbud:abTest", key: data, schema: Derived },
+      { id: "testbud:abTest", key: keyOfOptions(data), schema: Derived },
       abReport<V, A, C>(plan),
     ),
   };

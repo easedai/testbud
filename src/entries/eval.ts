@@ -71,8 +71,7 @@
  * (does a skill fire). Every number in such a report is a `Stat`, which is
  * unmeasured rather than 0 when no run was scored. The kit is free: it builds
  * a description, and only `testbud eval` or `paid_runEval` runs it. It
- * replaces the `runEval` and `measureTriggerRate` keys, `paid_judge` and
- * `paid_judged` (a scorer grades through `ctx.judge`) and the four readers;
+ * replaces the `runEval` and `measureTriggerRate` keys and the four readers;
  * those keep working, are `@deprecated`, and are deleted at the next major.
  *
  * The old report TYPES are not here: they are declared in core and exported from
@@ -93,9 +92,6 @@ import {
 } from "../eval-run.js";
 import { evalHost } from "../host/workspace-host.io.js";
 import { diskView } from "../host/disk-view.io.js";
-import { judge, type JudgeOptions, type JudgeResult } from "../judge.js";
-import { judged, type Check, type JudgeFn } from "../check.js";
-import type { Trace } from "../core/eval-driver.js";
 import type { EvalReport, TriggerRateReport } from "../core/eval-report.js";
 import {
   compare as compareReports,
@@ -180,12 +176,8 @@ function notADescription(why: string): string {
  *
  * ⚠️ Unlike the others this one has no injection seam — it always calls a model,
  * so here `paid_` is exact.
- *
- * @deprecated Grade inside a `scorer`, through the `ctx.judge` the engine hands
- * it. Deleted at the next major.
- * @public
  */
-export const paid_judge: (opts: JudgeOptions) => JudgeResult = judge;
+export { judge as paid_judge } from "../judge.js";
 export type { JudgeOptions, JudgeResult } from "../judge.js";
 
 /**
@@ -196,15 +188,8 @@ export type { JudgeOptions, JudgeResult } from "../judge.js";
  * ⚠️ The `paid_` prefix overstates slightly, and this is the symbol it overstates
  * most: `paid_judged(rubric, { judge: myFn })` calls YOUR function and spends
  * nothing. Only `paid_judged(rubric)` — the default — bills.
- *
- * @deprecated Grade inside a `scorer`, through the `ctx.judge` the engine hands
- * it. Deleted at the next major.
- * @public
  */
-export const paid_judged: (
-  rubric: string,
-  opts?: { readonly min?: number; readonly judge?: JudgeFn },
-) => Check<Trace> = judged;
+export { judged as paid_judged } from "../check.js";
 
 /**
  * The Claude-Code eval driver: the transport `paid_runEval` and friends use by
@@ -329,55 +314,60 @@ export type { OutputStyleArms } from "../output-style-arms.js";
  * eval file built from them imports from one door. It accepts both shapes.
  */
 export { defineEval } from "../eval-define.js";
-export { scorer, aggregator } from "../core/eval-kit.js";
-export { stat } from "../core/eval-stat.js";
+export { scorer, aggregator } from "../core/eval-kit/def.js";
+export { stat } from "../core/eval-kit/stat-build.js";
 export type {
   AgentText,
-  Aggregator,
-  Bill,
-  CannotTell,
-  Capability,
-  CaseSamples,
-  Coverage,
-  Dropped,
-  EvalParts,
-  InputReader,
+  Run,
+  RunRequest,
+  ShResult,
+} from "../core/eval-kit/run.js";
+export type { Aggregator, ScoreContext, Scorer } from "../core/eval-kit/def.js";
+export type { Bill, UsageSummary } from "../core/eval-kit/bill.js";
+export type { CannotTell, Scored } from "../core/eval-kit/cannot-tell.js";
+export type { Coverage } from "../core/eval-kit/stat-store.js";
+export type { EvalParts } from "../core/eval-kit/pieces.js";
+export type {
   KeyData,
   KeySchema,
-  Observed,
-  ObservedHost,
   PieceLabel,
   PieceMeta,
-  ReadAStatInAClaim,
+} from "../core/eval-kit/piece.js";
+export type {
+  CaseSamples,
+  Dropped,
+  InputReader,
   ReduceInput,
-  Run,
-  RunOf,
-  RunRequest,
   Sample,
   Samples,
-  ScoreContext,
-  Scored,
-  Scorer,
-  ShResult,
-  Stat,
-  TestReport,
-  UsageSummary,
-} from "../core/eval-kit-types.js";
-export type { AbDeltaValue, Better } from "../core/eval-ab-delta.js";
+} from "../core/eval-kit/samples.js";
+export type { Stat } from "../core/eval-kit/stat.js";
+export type { Joint } from "../core/eval-kit/stat.js";
+export type { Claim, ClaimOptions } from "../core/eval-kit/claim.js";
+export type { CoverageCounts } from "../core/eval-kit/stat-store.js";
+export type { DropReason } from "../core/eval-kit/samples.js";
+export type { StatFn } from "../core/eval-kit/stat-build.js";
+export type {
+  KeyIssue,
+  KeyResult,
+  ParsedMeta,
+  WithMeta,
+} from "../core/eval-kit/piece.js";
+export type { AbDeltaValue, Better } from "../core/eval-kit/ab-delta.js";
 export type {
   MeanValue,
   MetricValue,
   RateValue,
   UsageValue,
-} from "../core/eval-statistics.js";
-export { abTest } from "../core/eval-ab-test.js";
+} from "../core/eval-kit/statistics.js";
+export { abTest } from "../core/eval-kit/ab-test.js";
 export type {
   AbArm,
   AbReport,
   AbTestOptions,
   ArmedCase,
   Field,
-} from "../core/eval-ab-test.js";
+} from "../core/eval-kit/ab-test.js";
 export { triggerRate } from "../eval-trigger-rate.js";
 export type {
   LiteralSkill,

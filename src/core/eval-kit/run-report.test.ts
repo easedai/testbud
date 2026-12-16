@@ -1,25 +1,28 @@
 /**
- * Tests for the author test kit (src/core/eval-run-report.ts): the report
+ * Tests for the author test kit (./run-report.ts): the report
  * rule at run time and the bill counted from the samples' own usage.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { aggregator } from "./eval-kit.js";
-import { stat } from "./eval-stat.js";
-import { field } from "./eval-kit.test-support.js";
-import { billOf, runReport } from "./eval-run-report.js";
-import type { EvalUsage } from "./eval-kit-types.js";
+import { aggregator } from "./def.js";
+import { stat } from "./stat-build.js";
+import { field } from "./recorded.test-support.js";
+import { runReport } from "./run-report.js";
+import type { EvalUsage } from "../eval-driver.js";
+import { reported as told, unreported } from "../reported.js";
 
 const reported: EvalUsage = {
-  costUsd: { state: "reported", value: 0.25 },
+  costUsd: told(0.25),
   durationMs: 100,
-  tokens: { state: "reported", value: { input: 3, output: 4 } },
+  tokens: told({ input: 3, output: 4 }),
+  cacheTokens: told({ creation: 0, read: 0 }),
 };
 const silent: EvalUsage = {
-  costUsd: { state: "unreported", why: "no result event" },
+  costUsd: unreported("h", "no result event"),
   durationMs: 50,
-  tokens: { state: "unreported", why: "no result event" },
+  tokens: unreported("h", "no result event"),
+  cacheTokens: unreported("h", "no result event"),
 };
 
 test("a bare number or boolean in a report is refused, naming its path", () => {
@@ -58,18 +61,7 @@ test("a Stat, a label and the engine's bill pass the report rule", () => {
   assert.ok(r);
 });
 
-test("the bill totals only what was reported and counts the rest; a dropped run reported nothing", () => {
-  const b = billOf([reported, silent, undefined]);
-  assert.equal(b.runs, 3);
-  assert.equal(b.totalCostUsd, 0.25);
-  assert.equal(b.costUnreportedRuns, 2);
-  assert.equal(b.tokensUnreportedRuns, 2);
-  assert.equal(b.totalDurationMs, 150);
-  assert.equal(b.totalInputTokens, 3);
-  assert.equal(b.totalOutputTokens, 4);
-});
-
-test("runReport hands the aggregator the bill of its samples and drops", () => {
+test("runReport hands the aggregator the bill of its samples and drops: totals of what was reported, a dropped run reported nothing", () => {
   let seen: unknown;
   const spy = aggregator<number, string>({ id: "me:spy" }, (_s, info) => {
     seen = info.usage;
@@ -77,8 +69,22 @@ test("runReport hands the aggregator the bill of its samples and drops", () => {
   });
   runReport(
     spy,
-    [{ case: {}, index: 0, trial: 0, value: 1, usage: silent }],
-    [{ case: {}, index: 1, trial: 0, reason: "errored", why: "x" }],
+    [
+      { case: {}, index: 0, trial: 0, value: 1, usage: reported },
+      { case: {}, index: 1, trial: 0, value: 1, usage: silent },
+    ],
+    [{ case: {}, index: 2, trial: 0, reason: "errored", why: "x" }],
   );
-  assert.equal(field(seen, "costUnreportedRuns"), 2);
+  // Guards: a dropped run reported nothing, so it is unreported, never a 0 cost.
+  assert.deepEqual(
+    [
+      "runs",
+      "totalCostUsd",
+      "costUnreportedRuns",
+      "tokensUnreportedRuns",
+      "totalDurationMs",
+      "totalInputTokens",
+    ].map((k) => field(seen, k)),
+    [3, 0.25, 2, 2, 150, 3],
+  );
 });

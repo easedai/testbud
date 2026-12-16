@@ -8,24 +8,22 @@
  *   a cannot-tell run the engine counts, never 0 and never a miss;
  * - a statistic over no scored run is unmeasured (`stat()` never calls its
  *   function on an empty sample);
- * - `abDelta` (`eval-ab-delta.ts`) gives a verdict only when the test found
+ * - `abDelta` (`./ab-delta.ts`) gives a verdict only when the test found
  *   a signal.
  *
  * Pure.
  */
-import { aggregator, shown } from "./eval-kit.js";
-import { isEngineSamples } from "./eval-samples.js";
-import { stat } from "./eval-stat.js";
-import { wilson } from "./eval-stats.js";
-import type {
-  Aggregator,
-  Interval,
-  NonEmpty,
-  ReduceInput,
-  Sample,
-  Scored,
-  Stat,
-} from "./eval-kit-types.js";
+import type { Interval } from "../evidence.js";
+import type { Scored } from "./cannot-tell.js";
+import { aggregator, type Aggregator } from "./def.js";
+import { sameMeta } from "./pieces.js";
+import { isSamples, type ReduceInput, type Sample } from "./samples.js";
+import { stat, type NonEmpty } from "./stat-build.js";
+import type { Stat } from "./stat.js";
+import { wilsonBounds } from "./wilson.js";
+
+const shown = (x: unknown): string =>
+  typeof x === "string" ? JSON.stringify(x) : String(x);
 
 /** A score as a number: a boolean counts 1 for true, 0 for false. */
 export const num = (v: number | boolean): number =>
@@ -50,9 +48,9 @@ export const typed = <V, R, C>(
   what: string,
   inner: Aggregator<V, R, C>,
 ): Aggregator<V, R, C> =>
-  aggregator<V, R, C>(inner.meta ?? {}, (s, info) =>
+  aggregator<V, R, C>(sameMeta(inner.meta), (s, info) =>
     // anything but the engine's own collection goes to `inner` untouched, so stat() refuses it by name
-    inner(isEngineSamples(s) ? s.map(only(what, ok, info)) : s, info),
+    inner(isSamples(s) ? s.map(only(what, ok, info)) : s, info),
   );
 
 // ---------------------------------------------------------------- rate
@@ -83,7 +81,7 @@ export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
         rate: k / s.length,
         k,
         n: s.length,
-        interval: wilson(k, s.length),
+        interval: wilsonBounds(k, s.length),
       };
     }),
   );

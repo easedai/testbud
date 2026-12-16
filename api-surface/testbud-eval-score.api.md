@@ -25,7 +25,7 @@ export interface AbDeltaOptions<A extends string> {
 // Warning: (ae-forgotten-export) The symbol "Run" needs to be exported by the entry point score.d.ts
 //
 // @beta
-export const cost: <C = unknown>() => Scorer<number, Pick<Run, "usage">, C>;
+export const cost: <C = unknown>() => Scorer<number, C, Pick<Run, "usage">>;
 
 // Warning: (ae-forgotten-export) The symbol "InputReader" needs to be exported by the entry point score.d.ts
 //
@@ -39,12 +39,12 @@ export function cross<C, const A extends string>(cases: (io: InputReader) => rea
 export function groupBy<V, R, C, const K extends string>(key: (c: C) => K, groups: readonly K[], agg: Aggregator<V, R, C>): Aggregator<V, Readonly<Partial<Record<K, R>>>, C>;
 
 // @beta
-export function onCase<V, In, C, D>(s: Scorer<V, In, C>, f: (d: D) => C): Scorer<V, In, D>;
+export function onCase<V, In, C, D>(s: Scorer<V, C, In>, f: (d: D) => C): Scorer<V, D, In>;
 
-// Warning: (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point score.d.ts
+// Warning: (ae-forgotten-export) The symbol "PassCheck" needs to be exported by the entry point score.d.ts
 //
 // @beta
-export function passes<T, C = unknown>(c: Check<T>): Scorer<boolean, T, C>;
+export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T>;
 
 // Warning: (ae-forgotten-export) The symbol "RateValue" needs to be exported by the entry point score.d.ts
 //
@@ -76,10 +76,8 @@ export function welch(a: readonly number[], b: readonly number[]): {
 // @beta
 export function where<V, R, C>(keep: (c: C) => boolean, agg: Aggregator<V, R, C>): Aggregator<V, R, C>;
 
-// Warning: (ae-forgotten-export) The symbol "ObservedSkill" needs to be exported by the entry point score.d.ts
-//
 // @beta
-export const whichSkill: <C = unknown>() => Scorer<ObservedSkill | null, Pick<Run, "skills">, C>;
+export const whichSkill: <C = unknown>() => Scorer<string | null, C, Pick<Run, "skills">>;
 
 // Warning: (ae-forgotten-export) The symbol "Interval" needs to be exported by the entry point score.d.ts
 //
@@ -88,7 +86,7 @@ export function wilson(k: number, n: number, alpha?: number): Interval;
 
 // Warnings were encountered during analysis:
 //
-// src/core/eval-pieces.ts:100:43 - (ae-forgotten-export) The symbol "Piece" needs to be exported by the entry point score.d.ts
+// src/core/eval-kit/pieces.ts:137:43 - (ae-forgotten-export) The symbol "Piece" needs to be exported by the entry point score.d.ts
 
 // (No @packageDocumentation comment for this package)
 

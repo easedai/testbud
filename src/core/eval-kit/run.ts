@@ -20,6 +20,8 @@ declare const agentBrand: unique symbol;
  * Text the AGENT produced (its reply, a file it wrote, a command's stdout in
  * its tree). A report may not hold one (`ReportPath`): a gate over the agent's
  * own words is a gate the agent can write.
+ *
+ * @public
  */
 export type AgentText = string & { readonly [agentBrand]: true };
 
@@ -51,12 +53,18 @@ export const RunRequestSchema = Schema.Struct({
   timeoutMs: Schema.optional(Schema.Finite),
 });
 
-/** The request for one agent run. */
+/**
+ * The request for one agent run.
+ *
+ * @public
+ */
 export type RunRequest = typeof RunRequestSchema.Type;
 
 /**
  * What `run.sh` saw. Only a command that RAN has an exit code: "could not run"
  * and "ran and failed" are separate states, never one empty string.
+ *
+ * @public
  */
 export type ShResult =
   | {
@@ -68,7 +76,11 @@ export type ShResult =
   | { readonly state: "killed"; readonly signal: string }
   | { readonly state: "not-started"; readonly why: string };
 
-/** What one finished run carries. */
+/**
+ * What one finished run carries.
+ *
+ * @public
+ */
 export interface Run {
   readonly toolCalls: readonly ToolCall[];
   readonly output: AgentText;

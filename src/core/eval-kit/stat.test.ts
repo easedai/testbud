@@ -153,6 +153,25 @@ describe("the Stat handle", () => {
     expect(part.need({ missing: 0.5 })).toBe(1);
   });
 
+  it("need()'s advice names a share that, passed back, is accepted", () => {
+    const third = mean(
+      makeSamples([sample(0, 1), sample(1, 1)], [lostRun(2)], {}),
+      info,
+    );
+    const advice = (): string => {
+      try {
+        third.need();
+        return "";
+      } catch (e) {
+        return String(e);
+      }
+    };
+    const advised = /missing: ([\d.]+)/.exec(advice())?.[1];
+    // Guards: 1 of 3 is 0.333…; advice rounded down (0.33) would itself be refused.
+    expect(advised).toBe("0.34");
+    expect(third.need({ missing: Number(advised) })).toBe(1);
+  });
+
   it("need() refuses a share that is not one", () => {
     // Guards: a NaN share would switch the check off.
     expect(() => full.need({ missing: Number.NaN })).toThrow(RangeError);

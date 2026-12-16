@@ -1,18 +1,17 @@
 /**
- * Test support for the eval kit's tests: a run's usage, a sample, a context
- * a scorer is handed, and `untyped`, which hands a value to a typed function
- * the way a JavaScript caller would, past the types, so a test can plant what
- * the types forbid (an array for Samples, a key with no schema) without a
- * type assertion.
+ * Test support for the score pieces' tests: a run's usage, a sample, a context
+ * a scorer is handed, a claim judged as the engine judges it, and `untyped`,
+ * which hands a value to a typed function the way a JavaScript caller would,
+ * past the types, so a test can plant what the types forbid (an array for
+ * Samples, a key with no schema) without a type assertion.
  */
-import type {
-  Dropped,
-  EvalUsage,
-  ObservedSkill,
-  Sample,
-  ScoreContext,
-} from "./eval-kit-types.js";
-import { cannotTell } from "./eval-kit.js";
+import type { EvalUsage } from "../eval-driver.js";
+import { reported, unreported } from "../reported.js";
+import { cannotTell } from "./cannot-tell.js";
+import { judgeClaim, type Claim } from "./claim.js";
+import type { ScoreContext } from "./def.js";
+import type { K3 } from "./evidence.js";
+import type { Dropped, Sample } from "./samples.js";
 
 /** A guard that always answers yes: the plant's way past the types. */
 const lie = (_x: unknown): _x is never => true;
@@ -29,14 +28,28 @@ export const field = (x: unknown, k: string): unknown =>
     ? Object.entries(x).find(([n]) => n === k)?.[1]
     : undefined;
 
-/** An observed skill id, as an adapter reports it. */
-export const observedSkill = (id: string): ObservedSkill => untyped(id);
+const HARNESS = "recorded";
+
+/** A run's usage: the cost reported, or not (`undefined`), and its duration. */
+export const usageOf = (
+  cost: number | undefined,
+  durationMs = 1000,
+): EvalUsage => ({
+  costUsd:
+    cost === undefined
+      ? unreported(HARNESS, "the harness reported no total_cost_usd")
+      : reported(cost),
+  durationMs,
+  tokens: unreported(HARNESS, "x"),
+  cacheTokens: unreported(HARNESS, "x"),
+});
 
 /** A run's usage with every field reported. */
 export const USAGE: EvalUsage = {
-  costUsd: { state: "reported", value: 0.2 },
+  costUsd: reported(0.2),
   durationMs: 1000,
-  tokens: { state: "reported", value: { input: 1, output: 1 } },
+  tokens: reported({ input: 1, output: 1 }),
+  cacheTokens: reported({ creation: 0, read: 0 }),
 };
 
 /** One scored run of case `{ index }`. */
@@ -52,25 +65,11 @@ export const at = <V>(
   usage: USAGE,
 });
 
-/** A scorer's context whose judge always scores 0. */
+/** A scorer's context. */
 export const context = <C>(c: C, trial = 0): ScoreContext<C> => ({
   case: c,
   trial,
   cannotTell,
-  judge: () => Promise.resolve(0),
-});
-
-/** A run's usage: the cost reported, or not (`undefined`), and its duration. */
-export const usageOf = (
-  cost: number | undefined,
-  durationMs = 1000,
-): EvalUsage => ({
-  costUsd:
-    cost === undefined
-      ? { state: "unreported", why: "the harness reported no total_cost_usd" }
-      : { state: "reported", value: cost },
-  durationMs,
-  tokens: { state: "unreported", why: "x" },
 });
 
 /** Scored runs of one case, one per value, indexed from `at.from`. */
@@ -99,3 +98,10 @@ export const errored = <C>(c: C, index: number): Dropped<C> => ({
 /** `n` copies of `v`. */
 export const times = <V>(n: number, v: V): V[] =>
   Array.from({ length: n }, () => v);
+
+/** `claim` judged as the engine judges a gate over a report reduced from `root`, with `missing` accepted. */
+export const verdict = (
+  claim: Claim,
+  root: object | undefined,
+  missing = 0,
+): K3["v"] => judgeClaim(claim, { root, missing }).v;

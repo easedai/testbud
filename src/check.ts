@@ -543,13 +543,16 @@ export function onlyTools(allowed: readonly string[]): Check<Trace> {
   };
 }
 
+/** The part of a trace `check.skill` reads, so an eval kit `Run` fits it too. */
+type SkillTrace = Pick<Trace, "toolCalls" | "skills">;
+
 /**
  * The skills a trace says fired. A trace from a runner carries the ADAPTER's
  * answer in `skills`; one built by hand, or by a runner older than that field,
  * is read the way this check always read it — `Skill` tool calls — so no
  * existing test changes meaning.
  */
-function skillFactsOf(t: Trace): SkillFacts {
+function skillFactsOf(t: SkillTrace): SkillFacts {
   if (t.skills !== undefined) return t.skills;
   return {
     observable: true,
@@ -578,7 +581,7 @@ function skillFactsOf(t: Trace): SkillFacts {
  * harness and why — never "did not fire", which would be a claim about the skill
  * the run has no evidence for.
  */
-export function skill(id: string): Check<Trace> {
+export function skill(id: string): Check<SkillTrace> {
   return {
     kind: "skill",
     eval: (t) => {

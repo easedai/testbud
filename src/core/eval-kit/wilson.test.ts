@@ -12,6 +12,14 @@ describe("wilsonBounds", () => {
     expect(i.lo < 0.9 && 0.9 < i.hi).toBe(true);
   });
 
+  it("matches the closed form for 0 of 10 at 95%", () => {
+    const i = wilsonBounds(0, 10);
+    // Guards: the interval is the Wilson formula, not a rescaled stand-in.
+    expect([i.lo, Math.round(i.hi * 1e4) / 1e4, i.k, i.n]).toEqual([
+      0, 0.2775, 0, 10,
+    ]);
+  });
+
   it("refuses an interval over no run", () => {
     // Guards: [0, 1] over n = 0 would read as a measurement of nothing.
     expect(() => wilsonBounds(0, 0)).toThrow(RangeError);
@@ -26,6 +34,8 @@ describe("wilsonBounds", () => {
         [-1, 3, 0.05],
         [1, 3, 0],
         [1, 3, Number.NaN],
+        [1, 2.5, 0.05],
+        [1, 3, 1],
       ].map(([k = 0, n = 0, a = 0]) => {
         try {
           wilsonBounds(k, n, a);
@@ -34,6 +44,6 @@ describe("wilsonBounds", () => {
           return e instanceof RangeError;
         }
       }),
-    ).toEqual([true, true, true, true, true]);
+    ).toEqual([true, true, true, true, true, true, true]);
   });
 });

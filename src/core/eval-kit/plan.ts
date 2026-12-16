@@ -61,9 +61,7 @@ export function skillNotLoaded(
       requests.flatMap((r) => (r.plugin === undefined ? [] : [r.plugin])),
     ),
   ];
-  const loaded = plugins.flatMap((p) =>
-    io.skillNames(p).map((n) => `${io.pluginName(p)}:${n}`),
-  );
+  const loaded = plugins.flatMap((p) => io.skillIds(p));
   const bad = ids.find((id) => !loaded.includes(id));
   return bad === undefined
     ? undefined

@@ -1,21 +1,21 @@
 /**
- * Tests for the built-in statistics (src/core/eval-statistics.ts): missing
+ * Tests for the built-in statistics (./statistics.ts): missing
  * evidence never becomes a number. An empty set or a wrong-typed value is
  * "cannot tell" (an unmeasured Stat whose `need()` throws), never 0.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { runReport } from "./eval-run-report.js";
+import { runReport } from "./run-report.js";
 import {
   errored,
   runs,
   times,
   untyped,
   usageOf,
-} from "./eval-kit.test-support.js";
-import { rate, usage } from "./eval-statistics.js";
-import type { Stat } from "./eval-kit-types.js";
+} from "./recorded.test-support.js";
+import { rate, usage } from "./statistics.js";
+import type { Stat } from "./stat.js";
 
 const json = (s: Stat<unknown>): Readonly<Record<string, unknown>> =>
   s.toJSON();

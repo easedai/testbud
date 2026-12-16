@@ -9,7 +9,11 @@
 import type { EvalUsage } from "../eval-driver.js";
 import { totalReported } from "../reported.js";
 
-/** Totals over the runs that REPORTED each field, and the count that did not. */
+/**
+ * Totals over the runs that REPORTED each field, and the count that did not.
+ *
+ * @public
+ */
 export interface Bill {
   readonly runs: number;
   readonly totalCostUsd: number;
@@ -23,7 +27,11 @@ export interface Bill {
 
 declare const billBrand: unique symbol;
 
-/** The engine's bill, branded: the report rule lets its own keys through. */
+/**
+ * The engine's bill, branded: the report rule lets its own keys through.
+ *
+ * @public
+ */
 export type UsageSummary = Bill & { readonly [billBrand]: true };
 
 const BILLS = new WeakSet();

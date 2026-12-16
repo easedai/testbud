@@ -7,6 +7,7 @@
  * NaN, ±Infinity or `undefined` anywhere in its result makes the Stat
  * unmeasured, naming the path; a Stat inside the result is refused.
  */
+import type { NonEmpty } from "../harness-evidence.js";
 import * as R from "remeda";
 import { isCannotTell, type Scored } from "./cannot-tell.js";
 import { withMeta, type PieceMeta, type WithMeta } from "./piece.js";
@@ -15,11 +16,11 @@ import {
   isSamples,
   rootOf,
   type Dropped,
-  type EngineSamples,
+  type Samples,
   type ReduceInput,
   type Sample,
 } from "./samples.js";
-import { Stat, STAT_MINT } from "./stat.js";
+import { StatHandle, STAT_MINT, type Stat } from "./stat.js";
 import {
   isStat,
   type CaseLedger,
@@ -28,13 +29,17 @@ import {
   type StatResult,
 } from "./stat-store.js";
 
-/** At least one scored run. */
-export type NonEmpty<T> = readonly [T, ...T[]];
+/** At least one scored run: the core's one non-empty list type. */
+export type { NonEmpty };
 
-/** What a statistic computes from. */
+/**
+ * What a statistic computes from.
+ *
+ * @public
+ */
 export type StatFn<C, V, T> = (
   scored: NonEmpty<Sample<C, V>>,
-  from: EngineSamples<C, V>,
+  from: Samples<C, V>,
   info: ReduceInput,
 ) => Scored<T>;
 
@@ -141,7 +146,7 @@ function refuseNonSamples(of: string, samples: unknown): void {
 
 function compute<C, V, T>(
   piece: Piece<C, V, T>,
-  s: EngineSamples<C, V>,
+  s: Samples<C, V>,
   info: ReduceInput,
 ): Stat<T> {
   refuseNonSamples(piece.of, s);
@@ -150,7 +155,7 @@ function compute<C, V, T>(
   const result: StatResult<T> = R.hasAtLeast(s.scored, 1)
     ? resultOf(piece.of, piece.fn(s.scored, s, info), coverage)
     : { state: "unmeasured", why: noScoreWhy(coverage, s.dropped[0]?.why) };
-  return new Stat(STAT_MINT, {
+  return new StatHandle(STAT_MINT, {
     of: piece.of,
     root: rootOf(s),
     coverage,
@@ -159,14 +164,18 @@ function compute<C, V, T>(
   });
 }
 
-/** The one way to build a statistic; `strata` counts the coverage per stratum too. */
+/**
+ * The one way to build a statistic; `strata` counts the coverage per stratum too.
+ *
+ * @public
+ */
 export function stat<V, T, C = unknown>(
   meta: PieceMeta,
   fn: StatFn<C, V, T>,
   strata?: (c: C) => string,
-): WithMeta<(samples: EngineSamples<C, V>, info: ReduceInput) => Stat<T>> {
+): WithMeta<(samples: Samples<C, V>, info: ReduceInput) => Stat<T>> {
   const of = meta.id ?? "a statistic";
-  return withMeta(meta, (samples: EngineSamples<C, V>, info: ReduceInput) =>
+  return withMeta(meta, (samples: Samples<C, V>, info: ReduceInput) =>
     compute({ of, strata, fn }, samples, info),
   );
 }

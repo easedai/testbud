@@ -13,18 +13,19 @@ import {
   type LiteralSkill,
   type SkillIdOf,
   type TriggerCase,
-  type TriggerRequest,
 } from "./eval-trigger-rate.js";
-import { cannotTell } from "./core/eval-kit.js";
-import type {
-  EvalParts,
-  EvalUsage,
-  InputReader,
-  ReduceInput,
-  UsageSummary,
-} from "./core/eval-kit-types.js";
-import { engineSamples } from "./core/eval-samples.js";
-import type { Trace } from "./core/eval-driver.js";
+import type { EvalUsage } from "./core/eval-driver.js";
+import { billOf } from "./core/eval-kit/bill.js";
+import { cannotTell } from "./core/eval-kit/cannot-tell.js";
+import { fakeRun, paidUsage } from "./core/eval-kit/fake-run.test-support.js";
+import type { EvalParts } from "./core/eval-kit/pieces.js";
+import { verdict } from "./core/eval-kit/recorded.test-support.js";
+import type { Run } from "./core/eval-kit/run.js";
+import {
+  makeSamples,
+  type InputReader,
+  type ReduceInput,
+} from "./core/eval-kit/samples.js";
 import type { SkillFacts } from "./core/harness-driver.js";
 
 /** One harness's view of the same plugin: its skills as each fires there. */
@@ -56,36 +57,18 @@ const BARE: Spelling = {
 };
 const SPELLINGS = [NAMESPACED, BARE] as const;
 
-const USAGE: EvalUsage = {
-  costUsd: { state: "reported", value: 0.01 },
-  durationMs: 500,
-  tokens: { state: "reported", value: { input: 1, output: 1 } },
-};
+const USAGE: EvalUsage = paidUsage(0.01, 500);
+/** The plan every report here is reduced from: a claim is judged against it. */
+const ROOT = {};
 const infoOf = (io: InputReader): ReduceInput => ({
   trials: 1,
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the engine's branded bill: only the engine makes one, and no report here reads it
-  usage: {} as UsageSummary,
+  usage: billOf([]),
   io,
   cannotTell,
 });
 /** A run in which `fired` fired, or one whose firing the adapter cannot observe. */
-const runWith = (skills: SkillFacts): Trace => ({
-  replies: { observable: true, items: [] },
-  toolCalls: [],
-  hooks: {
-    observable: false,
-    declared: [],
-    harness: "h",
-    why: "this run reports no hook events",
-  },
-  skills,
-  output: "",
-  modelRequests: [],
-  turns: 0,
-  subagents: [],
-  file: () => null,
-});
-const fired = (...ids: string[]): Trace =>
+const runWith = (skills: SkillFacts): Run => ({ ...fakeRun(""), skills });
+const fired = (...ids: string[]): Run =>
   runWith({
     observable: true,
     fired: ids.map((id) => ({ id, isError: false, resultText: "" })),
@@ -95,12 +78,7 @@ const UNOBSERVABLE = runWith({
   harness: "h",
   why: "the run was not streamed",
 });
-const ctx = (c: TriggerCase) => ({
-  case: c,
-  trial: 0,
-  cannotTell,
-  judge: () => Promise.resolve(0),
-});
+const ctx = (c: TriggerCase) => ({ case: c, trial: 0, cannotTell });
 /** A statistic's state as its JSON form reports it: measured, partial or unmeasured. */
 const stateOf = (s: unknown): unknown => {
   const json: unknown = JSON.parse(JSON.stringify(s) ?? "null");
@@ -116,9 +94,9 @@ const at = (x: unknown, k: string): unknown =>
 
 /** Score every case with the battery's own scorer over the run `runOf` gives it, then reduce. */
 async function measured<R>(
-  parts: EvalParts<TriggerCase, TriggerRequest, boolean, R, Trace>,
+  parts: EvalParts<TriggerCase, boolean, R>,
   io: InputReader,
-  runOf: (c: TriggerCase) => Trace,
+  runOf: (c: TriggerCase) => Run,
 ) {
   const runs = await Promise.all(
     parts.cases(io).map(async (c, index) => ({
@@ -145,7 +123,7 @@ async function measured<R>(
           },
         ],
   );
-  return parts.report(engineSamples(scored, dropped), infoOf(io));
+  return parts.report(makeSamples(scored, dropped, ROOT), infoOf(io));
 }
 const valid = (h: Spelling) => ({
   plugin: ".",
@@ -223,6 +201,14 @@ describe.each(SPELLINGS)("on $name", (h) => {
     expect(r.precision.need()).toBe(1);
     expect(r.competitors).toEqual([h.other]);
     expect(r.namespace).toBe("demo");
+    // Guards: a gate reads the same report through claims the engine judges.
+    expect(
+      [
+        r.rate.atLeast(1, (v) => v.rate),
+        r.falsePositiveRate.atMost(0, (v) => v.rate),
+        r.precision.atLeast(1),
+      ].map((c) => verdict(c, ROOT)),
+    ).toEqual(["true", "true", "true"]);
   });
 
   test("a skill that names none of the plugin's is refused at cases(io), listing them", () => {
@@ -233,7 +219,7 @@ describe.each(SPELLINGS)("on $name", (h) => {
 
   test("the report resolves the skill again, so a replaced cases() cannot skip it", () => {
     const parts = triggerRate({ ...valid(h), skill: `${h.greet}x` });
-    const s = engineSamples<TriggerCase, boolean>(
+    const s = makeSamples<TriggerCase, boolean>(
       [
         {
           case: { set: "irrelevant", prompt: "y" },
@@ -244,11 +230,14 @@ describe.each(SPELLINGS)("on $name", (h) => {
         },
       ],
       [],
+      ROOT,
     );
     // Guards: V-trig-report, B16b.
     expect(() => parts.report(s, infoOf(h.io))).toThrow(h.other);
   });
+});
 
+describe.each(SPELLINGS)("on $name, with no evidence", (h) => {
   test("a run whose firing the adapter cannot observe is cannot-tell, never 'did not fire'", async () => {
     const parts = triggerRate(valid(h));
     const r = await measured(parts, h.io, () => UNOBSERVABLE);
@@ -256,6 +245,13 @@ describe.each(SPELLINGS)("on $name", (h) => {
     expect(stateOf(r.rate)).toBe("unmeasured");
     expect(stateOf(r.falsePositiveRate)).toBe("unmeasured");
     expect(stateOf(r.precision)).toBe("unmeasured");
+    // Guards: a should-not-fire gate over no evidence is UNKNOWN, never a pass.
+    expect(
+      [
+        r.falsePositiveRate.atMost(0, (v) => v.rate),
+        r.rate.atLeast(0, (v) => v.rate),
+      ].map((c) => verdict(c, ROOT)),
+    ).toEqual(["unknown", "unknown"]);
   });
 });
 

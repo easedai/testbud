@@ -10,4 +10,4 @@
  * The name follows the `@angular/core/testing` convention: "X and its tests"
  * is a second level under X.
  */
-export { runReport } from "../../core/eval-run-report.js";
+export { runReport } from "../../core/eval-kit/run-report.js";

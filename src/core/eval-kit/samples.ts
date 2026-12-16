@@ -21,7 +21,11 @@ import type { UsageSummary } from "./bill.js";
 import { isCannotTell, type CannotTell, type Scored } from "./cannot-tell.js";
 import { isStat } from "./stat-store.js";
 
-/** One scored run. */
+/**
+ * One scored run.
+ *
+ * @public
+ */
 export interface Sample<C, V> {
   readonly case: C;
   /** Index of the case in `cases()`. */
@@ -31,10 +35,18 @@ export interface Sample<C, V> {
   readonly usage: EvalUsage;
 }
 
-/** Why a planned run produced no sample. */
+/**
+ * Why a planned run produced no sample.
+ *
+ * @public
+ */
 export type DropReason = "cannot-tell" | "errored" | "excluded";
 
-/** A planned run with no sample: out of the numerator and the denominator, never out of sight. */
+/**
+ * A planned run with no sample: out of the numerator and the denominator, never out of sight.
+ *
+ * @public
+ */
 export interface Dropped<C> {
   readonly case: C;
   readonly index: number;
@@ -43,7 +55,11 @@ export interface Dropped<C> {
   readonly why: string;
 }
 
-/** Declared inputs, read at plan or reduce time. */
+/**
+ * Declared inputs, read at plan or reduce time.
+ *
+ * @public
+ */
 export interface InputReader {
   /** Skill names under a plugin dir, as the eval's harness adapter lays them out. */
   skillNames(pluginDir: string): readonly string[];
@@ -51,9 +67,21 @@ export interface InputReader {
   pluginName(pluginDir: string): string;
   /** A declared file's text. */
   read(path: string): string;
+  /**
+   * The plugin's skills, each spelled as it FIRES on the eval's harness, read
+   * through its adapter: `<plugin>:<skill>` on Claude Code, the skill's
+   * directory name on Codex. A check that spelled the id itself would
+   * hard-code one harness, and on the other a skill that exists would never
+   * match, so every run would read "did not fire".
+   */
+  skillIds(pluginDir: string): readonly string[];
 }
 
-/** What an aggregator gets beside the samples. */
+/**
+ * What an aggregator gets beside the samples.
+ *
+ * @public
+ */
 export interface ReduceInput {
   readonly trials: number;
   /** What every run spent, errored ones included: totals only. */
@@ -114,8 +142,29 @@ const lost = <C, V>(
 const unusable = (v: unknown): string | undefined =>
   v === undefined ? "the score is undefined" : badLeaf(v, "the score");
 
-/** The engine's planned runs. Built only by {@link makeSamples}. */
-export class EngineSamples<C, V> {
+/**
+ * The planned runs of one aggregate: scored and dropped together. Every way
+ * to narrow returns another Samples, and a statistic refuses anything else.
+ *
+ * @public
+ */
+export interface Samples<C, V> {
+  /** The scored runs. */
+  readonly scored: readonly Sample<C, V>[];
+  /** The planned runs with no sample, each with its reason. */
+  readonly dropped: readonly Dropped<C>[];
+  /** Narrow the plan by case. */
+  where(keep: (c: C) => boolean): Samples<C, V>;
+  /** Narrow the runs; the removed ones stay planned, as `excluded`. */
+  filter(keep: (x: Sample<C, V>) => boolean, why?: string): Samples<C, V>;
+  /** Project each value; "cannot tell" or a non-finite value drops the run. */
+  map<W>(f: (value: V, x: Sample<C, V>) => Scored<W>): Samples<C, W>;
+  /** One group per planned case, in case order. */
+  byCase(): readonly CaseSamples<C, V>[];
+}
+
+/** The handle behind {@link Samples}. Built only by {@link makeSamples}. */
+class SamplesHandle<C, V> implements Samples<C, V> {
   /** The scored runs. */
   readonly scored: readonly Sample<C, V>[];
   /** The planned runs with no sample, each with its reason. */
@@ -134,7 +183,7 @@ export class EngineSamples<C, V> {
   }
 
   /** Narrow the plan by case. */
-  where(keep: (c: C) => boolean): EngineSamples<C, V> {
+  where(keep: (c: C) => boolean): Samples<C, V> {
     return makeSamples(
       this.scored.filter((x) => keep(x.case)),
       this.dropped.filter((x) => keep(x.case)),
@@ -146,14 +195,14 @@ export class EngineSamples<C, V> {
   filter(
     keep: (x: Sample<C, V>) => boolean,
     why = "removed by samples.filter",
-  ): EngineSamples<C, V> {
+  ): Samples<C, V> {
     const [kept, removed] = R.partition(this.scored, keep);
     const excluded = removed.map((x) => lost(x, "excluded", why));
     return makeSamples(kept, [...this.dropped, ...excluded], rootOf(this));
   }
 
   /** Project each value; "cannot tell" or a non-finite value drops the run. */
-  map<W>(f: (value: V, x: Sample<C, V>) => Scored<W>): EngineSamples<C, W> {
+  map<W>(f: (value: V, x: Sample<C, V>) => Scored<W>): Samples<C, W> {
     const projected = this.scored.map((x) => ({ x, v: f(x.value, x) }));
     const kept = projected.flatMap(({ x, v }) =>
       isCannotTell(v) ? [] : [{ ...x, value: v }],
@@ -176,7 +225,7 @@ export class EngineSamples<C, V> {
     });
   }
 
-  private ofCase(index: number): EngineSamples<C, V> {
+  private ofCase(index: number): Samples<C, V> {
     return makeSamples(
       this.scored.filter((x) => x.index === index),
       this.dropped.filter((x) => x.index === index),
@@ -185,16 +234,20 @@ export class EngineSamples<C, V> {
   }
 }
 
-/** One case's runs. */
+/**
+ * One case's runs.
+ *
+ * @public
+ */
 export interface CaseSamples<C, V> {
   readonly case: C;
   readonly index: number;
-  readonly samples: EngineSamples<C, V>;
+  readonly samples: Samples<C, V>;
 }
 
 /** Whether `x` is the engine's Samples (never a copy). */
-export const isSamples = (x: unknown): x is EngineSamples<unknown, unknown> =>
-  x instanceof EngineSamples && ROOTS.has(x);
+export const isSamples = (x: unknown): x is Samples<unknown, unknown> =>
+  x instanceof SamplesHandle && ROOTS.has(x);
 
 /** The plan `samples` came from. */
 export const rootOf = (samples: object): object | undefined =>
@@ -208,7 +261,7 @@ export function makeSamples<C, V>(
   scored: readonly Sample<C, V>[],
   dropped: readonly Dropped<C>[],
   root: object | undefined,
-): EngineSamples<C, V> {
+): Samples<C, V> {
   scored.forEach((x) => {
     deepFreeze(x);
   });
@@ -217,7 +270,7 @@ export function makeSamples<C, V>(
     why === undefined ? [] : [lost(x, "errored", `${why}: not evidence`)],
   );
   const usable = bad.flatMap(({ x, why }) => (why === undefined ? [x] : []));
-  const self = new EngineSamples(ENGINE, {
+  const self = new SamplesHandle(ENGINE, {
     scored: usable,
     dropped: [...dropped, ...errored],
   });

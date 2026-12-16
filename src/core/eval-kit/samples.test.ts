@@ -6,13 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { cannotTell } from "./cannot-tell.js";
 import { paidUsage } from "./fake-run.test-support.js";
-import {
-  EngineSamples,
-  isSamples,
-  makeSamples,
-  rootOf,
-  type Sample,
-} from "./samples.js";
+import { isSamples, makeSamples, rootOf, type Sample } from "./samples.js";
 
 interface Case {
   readonly tier: string;
@@ -57,10 +51,15 @@ describe("makeSamples", () => {
   it("is built by the engine only", () => {
     // Guards: a hand-made Samples cannot carry a coverage the engine did not count.
     expect(() => {
-      Reflect.construct(EngineSamples, [
-        Symbol("engine"),
-        { scored: [], dropped: [] },
-      ]);
+      const handle: unknown = Object.getPrototypeOf(
+        makeSamples([], [], undefined),
+      );
+      const ctor: unknown =
+        typeof handle === "object" && handle !== null
+          ? Reflect.get(handle, "constructor")
+          : undefined;
+      if (typeof ctor !== "function") throw new Error("no constructor");
+      Reflect.construct(ctor, [Symbol("engine"), { scored: [], dropped: [] }]);
     }).toThrow(TypeError);
   });
 

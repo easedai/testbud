@@ -16,11 +16,11 @@
  * Nothing here runs a model or spends money; it reads runs that already
  * happened.
  */
-export { abDelta } from "../../core/eval-ab-delta.js";
+export { abDelta } from "../../core/eval-kit/ab-delta.js";
 // The value types a statistic returns (`AbDeltaValue`, `RateValue`, …) are
 // exported from `testbud/eval`, beside `Stat`, `Scorer` and `Aggregator`: a
 // name has one home, and the kit's types live there.
-export type { AbDeltaOptions } from "../../core/eval-ab-delta.js";
+export type { AbDeltaOptions } from "../../core/eval-kit/ab-delta.js";
 export {
   cross,
   groupBy,
@@ -28,7 +28,8 @@ export {
   passes,
   summary,
   where,
-} from "../../core/eval-pieces.js";
-export { cost, whichSkill } from "../../core/eval-scorers.js";
-export { rate, usage } from "../../core/eval-statistics.js";
-export { welch, wilson } from "../../core/eval-stats.js";
+} from "../../core/eval-kit/pieces.js";
+export { cost, whichSkill } from "../../core/eval-kit/scorers.js";
+export { rate, usage } from "../../core/eval-kit/statistics.js";
+export { welch } from "../../core/eval-kit/welch.js";
+export { wilsonBounds as wilson } from "../../core/eval-kit/wilson.js";

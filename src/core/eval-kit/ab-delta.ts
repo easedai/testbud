@@ -11,20 +11,17 @@
  */
 import { Effect, Schema } from "effect";
 import { hasAtLeast } from "remeda";
-import { aggregator, parsedMeta } from "./eval-kit.js";
-import { stat } from "./eval-stat.js";
-import { welch, wilson } from "./eval-stats.js";
-import { isNumOrBool, metric, num, only } from "./eval-statistics.js";
-import type { MetricValue } from "./eval-statistics.js";
-import type {
-  Aggregator,
-  Interval,
-  NonEmpty,
-  ReduceInput,
-  Sample,
-  Scored,
-  Stat,
-} from "./eval-kit-types.js";
+import type { Interval } from "../evidence.js";
+import type { Scored } from "./cannot-tell.js";
+import { aggregator, type Aggregator } from "./def.js";
+import { parsedMeta } from "./piece.js";
+import type { ReduceInput, Sample } from "./samples.js";
+import { stat, type NonEmpty } from "./stat-build.js";
+import type { Stat } from "./stat.js";
+import { isNumOrBool, metric, num, only } from "./statistics.js";
+import type { MetricValue } from "./statistics.js";
+import { welch } from "./welch.js";
+import { wilsonBounds } from "./wilson.js";
 
 /**
  * Which way is an improvement. Required: a cost that falls is "better" only because the eval says so.
@@ -114,8 +111,8 @@ function signal<C>(
   if (bm.successes !== undefined && tm.successes !== undefined)
     return {
       signal: disjoint(
-        wilson(tm.successes, tm.n, o.alpha),
-        wilson(bm.successes, bm.n, o.alpha),
+        wilsonBounds(tm.successes, tm.n, o.alpha),
+        wilsonBounds(bm.successes, bm.n, o.alpha),
       ),
       how: `the Wilson intervals at alpha ${String(o.alpha)} overlap (${ratio(o.baseline, bm)}, ${ratio(o.treatment, tm)})`,
     };

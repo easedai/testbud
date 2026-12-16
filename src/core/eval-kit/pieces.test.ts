@@ -1,30 +1,29 @@
 /**
- * Tests for the combinators (src/core/eval-pieces.ts): each builds one piece
+ * Tests for the combinators (./pieces.ts): each builds one piece
  * from others, passes "cannot tell" through rather than into a value, and
  * folds its members' data (ids, keys, capabilities) into its own meta.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { isCannotTell, scorer } from "./eval-kit.js";
-import { context as ctx, field, untyped } from "./eval-kit.test-support.js";
-import {
-  cross,
-  groupBy,
-  onCase,
-  passes,
-  summary,
-  where,
-} from "./eval-pieces.js";
-import { runReport } from "./eval-run-report.js";
-import { rate } from "./eval-statistics.js";
-import type { Check, Sample, Stat } from "./eval-kit-types.js";
+import { isCannotTell } from "./cannot-tell.js";
+import { scorer } from "./def.js";
+import { context as ctx, field, untyped } from "./recorded.test-support.js";
+import { cross, groupBy, onCase, passes, summary, where } from "./pieces.js";
+import { runReport } from "./run-report.js";
+import { rate } from "./statistics.js";
+import type { EvalUsage } from "../eval-driver.js";
+import { reported, unreported } from "../reported.js";
+import type { PassCheck } from "./pieces.js";
+import type { Sample } from "./samples.js";
+import type { Stat } from "./stat.js";
 
-const U = {
-  costUsd: { state: "reported", value: 0 },
+const U: EvalUsage = {
+  costUsd: reported(0),
   durationMs: 1,
-  tokens: { state: "unreported", why: "x" },
-} as const;
+  tokens: unreported("h", "x"),
+  cacheTokens: unreported("h", "x"),
+};
 const sample = <C, V>(c: C, index: number, value: V): Sample<C, V> => ({
   case: c,
   index,
@@ -40,13 +39,11 @@ const io = {
   skillIds: () => [],
 };
 
-const check = (verdict: "pass" | "fail" | "unknown"): Check<unknown> => ({
+const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<unknown> => ({
   kind: "t",
   requires: ["skillFiring"],
   eval: () =>
-    verdict === "unknown"
-      ? { verdict, message: "", harness: "h", why: "cannot observe" }
-      : { verdict, score: verdict === "pass" ? 1 : 0, message: "" },
+    verdict === "unknown" ? { verdict, why: "cannot observe" } : { verdict },
   toJSON: () => ({ kind: "t", verdict }),
 });
 
@@ -80,7 +77,7 @@ test("summary folds its members' ids and capabilities into its meta", () => {
 });
 
 test("onCase: the inner scorer sees the narrow case, and keeps cannotTell", () => {
-  const inner = scorer<string, unknown, { readonly p: string }>(
+  const inner = scorer<string, { readonly p: string }, unknown>(
     { id: "me:p" },
     (_r, c) => c.case.p,
   );
@@ -90,7 +87,9 @@ test("onCase: the inner scorer sees the narrow case, and keeps cannotTell", () =
   );
   assert.equal(wide({}, ctx({ case: { p: "hi" } })), "hi");
   const ct = onCase(
-    scorer({ id: "me:ct" }, (_r, c) => c.cannotTell("no")),
+    scorer<string, number, unknown>({ id: "me:ct" }, (_r, c) =>
+      c.cannotTell("no"),
+    ),
     (d: number) => d,
   );
   assert.ok(isCannotTell(ct({}, ctx(1))));

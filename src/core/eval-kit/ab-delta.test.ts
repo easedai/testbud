@@ -1,15 +1,15 @@
 /**
- * Tests for `abDelta` (src/core/eval-ab-delta.ts): one run per arm, an arm
+ * Tests for `abDelta` (./ab-delta.ts): one run per arm, an arm
  * with no scored run and no A/B signal are each "cannot tell", never a
  * verdict, and the coverage is counted per arm.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { runReport } from "./eval-run-report.js";
-import { errored, runs, times, untyped } from "./eval-kit.test-support.js";
-import { abDelta } from "./eval-ab-delta.js";
-import type { Stat } from "./eval-kit-types.js";
+import { runReport } from "./run-report.js";
+import { errored, runs, times, untyped } from "./recorded.test-support.js";
+import { abDelta } from "./ab-delta.js";
+import type { Stat } from "./stat.js";
 
 const json = (s: Stat<unknown>): Readonly<Record<string, unknown>> =>
   s.toJSON();

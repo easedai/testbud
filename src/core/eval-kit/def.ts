@@ -13,10 +13,14 @@ import type { CannotTell, Scored } from "./cannot-tell.js";
 import type { Claims, GateView } from "./gate-types.js";
 import { withMeta, type ParsedMeta, type PieceMeta } from "./piece.js";
 import type { RunRequest, Run } from "./run.js";
-import type { EngineSamples, InputReader, ReduceInput } from "./samples.js";
+import type { Samples, InputReader, ReduceInput } from "./samples.js";
 import { inertWhy, Share } from "./share.js";
 
-/** What a scorer gets beside the run. */
+/**
+ * What a scorer gets beside the run.
+ *
+ * @public
+ */
 export interface ScoreContext<C> {
   readonly case: C;
   readonly trial: number;
@@ -24,17 +28,27 @@ export interface ScoreContext<C> {
   cannotTell(why: string): CannotTell;
 }
 
-/** SCORER: one run → one value, or "cannot tell". */
-export type Scorer<V, C = unknown> = ((
-  run: Run,
+/**
+ * SCORER: one run → one value, or "cannot tell". `In` is the part of the run
+ * it reads (a built-in reads `Pick<Run, "skills">`), so it fits any run that
+ * has it.
+ *
+ * @public
+ */
+export type Scorer<V, C = unknown, In = Run> = ((
+  run: In,
   ctx: ScoreContext<C>,
 ) => Scored<V> | Promise<Scored<V>>) & {
   readonly meta?: ParsedMeta;
 };
 
-/** AGGREGATOR: every sample → the report. */
+/**
+ * AGGREGATOR: every sample → the report.
+ *
+ * @public
+ */
 export type Aggregator<V, R, C = unknown> = ((
-  samples: EngineSamples<C, V>,
+  samples: Samples<C, V>,
   info: ReduceInput,
 ) => R) & {
   readonly meta?: ParsedMeta;
@@ -138,14 +152,22 @@ export function parseDef(def: unknown): void {
   PARSED.add(def);
 }
 
-/** Attach data to a scorer; its options are parsed now, when it is built. */
-export const scorer = <V, C = unknown>(
+/**
+ * Attach data to a scorer; its options are parsed now, when it is built.
+ *
+ * @public
+ */
+export const scorer = <V, C = unknown, In = Run>(
   meta: PieceMeta,
-  f: (run: Run, ctx: ScoreContext<C>) => Scored<V> | Promise<Scored<V>>,
-): Scorer<V, C> => withMeta(meta, f);
+  f: (run: In, ctx: ScoreContext<C>) => Scored<V> | Promise<Scored<V>>,
+): Scorer<V, C, In> => withMeta(meta, f);
 
-/** Attach data to an aggregator; its options are parsed now, when it is built. */
+/**
+ * Attach data to an aggregator; its options are parsed now, when it is built.
+ *
+ * @public
+ */
 export const aggregator = <V, R, C = unknown>(
   meta: PieceMeta,
-  f: (samples: EngineSamples<C, V>, info: ReduceInput) => R,
+  f: (samples: Samples<C, V>, info: ReduceInput) => R,
 ): Aggregator<V, R, C> => withMeta(meta, f);

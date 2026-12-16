@@ -12,7 +12,11 @@ import { parseShare } from "./share.js";
 
 export { unknownK3, type ClaimCtx, type K3 } from "./evidence.js";
 
-/** Per claim: the share of a statistic's runs an aggregator may exclude. */
+/**
+ * Per claim: the share of a statistic's runs an aggregator may exclude.
+ *
+ * @public
+ */
 export interface ClaimOptions {
   readonly excluded?: number;
 }
@@ -21,8 +25,18 @@ const MINT = Symbol("claim");
 const JUDGES = new WeakMap<object, (ctx: ClaimCtx) => K3>();
 const TRUE: K3 = { v: "true", why: "" };
 
-/** A statement the engine judges. Made only by a Stat's methods and `every`. */
-export class Claim {
+/**
+ * A statement the engine judges, made only by a Stat's methods and `every`.
+ *
+ * @public
+ */
+export interface Claim {
+  /** What the claim states, for a reader. */
+  readonly text: string;
+}
+
+/** The one implementation of {@link Claim}; no door exports it. */
+class ClaimHandle implements Claim {
   readonly text: string;
   readonly #claim = true;
 
@@ -35,19 +49,19 @@ export class Claim {
 
   /** Whether `x` is a claim. */
   static is(x: unknown): x is Claim {
-    return x instanceof Claim && x.#claim;
+    return x instanceof ClaimHandle && x.#claim;
   }
 }
 
 /** A claim that `judge` decides. */
 export function makeClaim(text: string, judge: (ctx: ClaimCtx) => K3): Claim {
-  const c = new Claim(MINT, text);
+  const c = new ClaimHandle(MINT, text);
   JUDGES.set(c, judge);
   return c;
 }
 
 /** Whether `x` is a claim. */
-export const isClaim = (x: unknown): x is Claim => Claim.is(x);
+export const isClaim = (x: unknown): x is Claim => ClaimHandle.is(x);
 
 /** Judge `c`. */
 export function judgeClaim(c: Claim, ctx: ClaimCtx): K3 {

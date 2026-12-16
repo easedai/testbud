@@ -27,25 +27,29 @@
  */
 import { Schema } from "effect";
 import { skill as skillCheck } from "./check.js";
-import type { Trace } from "./core/eval-driver.js";
-import { aggregator, frozenCopy } from "./core/eval-kit.js";
+import { aggregator, type Aggregator } from "./core/eval-kit/def.js";
+import { frozenCopy } from "./core/eval-kit/piece.js";
+import {
+  passes,
+  summary,
+  where,
+  type EvalParts,
+  type PassCheck,
+} from "./core/eval-kit/pieces.js";
+import type { Run, RunRequest } from "./core/eval-kit/run.js";
 import type {
-  Aggregator,
-  Check,
-  EvalParts,
+  Samples,
   InputReader,
   ReduceInput,
-  RunRequest,
-  Samples,
-} from "./core/eval-kit-types.js";
-import { passes, summary, where } from "./core/eval-pieces.js";
-import { stat, type Stat } from "./core/eval-stat.js";
+} from "./core/eval-kit/samples.js";
+import { stat } from "./core/eval-kit/stat-build.js";
+import type { Stat } from "./core/eval-kit/stat.js";
 import {
   rate,
   usage,
   type RateValue,
   type UsageValue,
-} from "./core/eval-statistics.js";
+} from "./core/eval-kit/statistics.js";
 
 /**
  * Filled by `testbud generate types`: the generated module augments this
@@ -304,7 +308,7 @@ const reportOf =
   };
 
 /** `check.skill`, with the capability it needs named. */
-const firing = (id: string): Check<Trace> => {
+const firing = (id: string): PassCheck<Pick<Run, "skills" | "toolCalls">> => {
   const c = skillCheck(id);
   return {
     kind: c.kind,
@@ -345,7 +349,7 @@ const casesOf =
  */
 export function triggerRate<const S extends string>(
   o: TriggerRateOptions<S> & { readonly irrelevant: readonly string[] },
-): EvalParts<TriggerCase, TriggerRequest, boolean, TriggerWithFprReport, Trace>;
+): EvalParts<TriggerCase, boolean, TriggerWithFprReport>;
 /**
  * Measure how often a skill fires on the prompts that should fire it.
  *
@@ -356,20 +360,22 @@ export function triggerRate<const S extends string>(
  */
 export function triggerRate<const S extends string>(
   o: TriggerRateOptions<S> & { readonly irrelevant?: undefined },
-): EvalParts<TriggerCase, TriggerRequest, boolean, TriggerReport, Trace>;
+): EvalParts<TriggerCase, boolean, TriggerReport>;
 export function triggerRate(
   raw: TriggerRateOptions,
-): EvalParts<TriggerCase, TriggerRequest, boolean, TriggerReport, Trace> {
+): EvalParts<TriggerCase, boolean, TriggerReport> {
   const o = parseOptions(raw);
   return {
     cases: casesOf(o),
-    task: (c) => ({
+    task: (c): TriggerRequest => ({
       prompt: c.prompt,
       plugin: o.plugin,
       ...(o.tools === undefined ? {} : { tools: o.tools }),
       stubSkillBodies: true,
     }),
-    score: passes<Trace, TriggerCase>(firing(o.skill)),
+    score: passes<Pick<Run, "skills" | "toolCalls">, TriggerCase>(
+      firing(o.skill),
+    ),
     report: aggregator<boolean, TriggerWithFprReport, TriggerCase>(
       { id: "testbud:triggerRate", key: raw, schema: OptionsStandard },
       reportOf(o),

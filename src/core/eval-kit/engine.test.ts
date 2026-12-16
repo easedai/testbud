@@ -14,7 +14,7 @@ import {
   silentUsage,
 } from "./fake-run.test-support.js";
 import type { Run, RunRequest } from "./run.js";
-import type { EngineSamples, ReduceInput } from "./samples.js";
+import type { Samples, ReduceInput } from "./samples.js";
 import { stat } from "./stat-build.js";
 import type { Stat } from "./stat.js";
 
@@ -30,7 +30,7 @@ const rate = stat<number, number, Case>(
   (xs) => xs.filter((x) => x.value === 1).length / xs.length,
 );
 
-const report = (s: EngineSamples<Case, number>, i: ReduceInput): Report => ({
+const report = (s: Samples<Case, number>, i: ReduceInput): Report => ({
   rate: rate(s, i),
 });
 

@@ -6,7 +6,17 @@
  */
 import { wilson, type Interval } from "../evidence.js";
 
-/** The Wilson score interval of `k` successes in `n` runs at level 1 - alpha. */
+/**
+ * The Wilson score interval for `k` successes in `n >= 1` runs at confidence
+ * 1 - alpha. Refuses n = 0, k outside 0..n, a fraction and an alpha outside
+ * (0, 1).
+ *
+ * @param k - successes, a whole number 0 <= k <= n
+ * @param n - runs, a whole number >= 1
+ * @param alpha - 1 - confidence, in (0, 1); 0.05 by default
+ *
+ * @beta
+ */
 export function wilsonBounds(k: number, n: number, alpha = 0.05): Interval {
   if (!Number.isInteger(n) || n < 1 || !Number.isInteger(k) || k < 0 || k > n)
     throw new RangeError(

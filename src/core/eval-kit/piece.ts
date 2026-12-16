@@ -13,18 +13,30 @@
  * cannot have. Pure, apart from the freeze.
  */
 
-/** A Standard Schema v1 issue, the part a builder reads. */
+/**
+ * A Standard Schema v1 issue, the part a builder reads.
+ *
+ * @public
+ */
 export interface KeyIssue {
   readonly message: string;
   readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[];
 }
 
-/** What a Standard Schema v1 validator answers. */
+/**
+ * What a Standard Schema v1 validator answers.
+ *
+ * @public
+ */
 export type KeyResult =
   | { readonly value: unknown; readonly issues?: undefined }
   | { readonly issues: readonly KeyIssue[] };
 
-/** Standard Schema v1 (standardschema.dev), the part a piece's builder calls. */
+/**
+ * Standard Schema v1 (standardschema.dev), the part a piece's builder calls.
+ *
+ * @public
+ */
 export interface KeySchema {
   readonly "~standard": {
     readonly version: 1;
@@ -33,7 +45,11 @@ export interface KeySchema {
   };
 }
 
-/** Lock-key data: what a piece's `key` may hold. */
+/**
+ * Lock-key data: what a piece's `key` may hold.
+ *
+ * @public
+ */
 export type KeyData =
   | string
   | number
@@ -43,7 +59,11 @@ export type KeyData =
   | readonly KeyData[]
   | { readonly [k: string]: KeyData };
 
-/** What every piece carries: a label and the capabilities it needs. */
+/**
+ * What every piece carries: a label and the capabilities it needs.
+ *
+ * @public
+ */
 export interface PieceLabel {
   /** `testbud:<x>` for built-ins, `<pkg>:<x>` for third parties; the report label. */
   readonly id?: string;
@@ -51,7 +71,11 @@ export interface PieceLabel {
   readonly requires?: readonly string[];
 }
 
-/** A piece with no options, or its options with the parse that checks them. */
+/**
+ * A piece with no options, or its options with the parse that checks them.
+ *
+ * @public
+ */
 export type PieceMeta = PieceLabel &
   (
     | { readonly key?: undefined; readonly schema?: undefined }
@@ -76,6 +100,28 @@ const isPlain = (x: object): boolean => {
   const proto: unknown = Object.getPrototypeOf(x);
   return proto === Object.prototype || proto === null;
 };
+
+const isScalar = (x: unknown): boolean =>
+  x === null ||
+  x === undefined ||
+  typeof x === "string" ||
+  typeof x === "number" ||
+  typeof x === "boolean";
+
+const isList = (x: unknown): x is readonly unknown[] => Array.isArray(x);
+
+const childrenOf = (x: object): readonly unknown[] | undefined => {
+  if (isList(x)) return x;
+  return isPlain(x) ? Object.values(x) : undefined;
+};
+
+/** Whether `x` is lock-key data: scalars, lists and plain records of them. */
+export function isKeyData(x: unknown, depth = 0): x is KeyData {
+  if (isScalar(x)) return true;
+  if (typeof x !== "object" || x === null || depth > 16) return false;
+  const items = childrenOf(x);
+  return items !== undefined && items.every((v) => isKeyData(v, depth + 1));
+}
 
 /**
  * A frozen deep COPY of plain data, made every time (an already-frozen object
@@ -157,7 +203,11 @@ function unpaired(id: string, meta: PieceMeta): string | undefined {
     : `${id}: meta.schema is set and meta.key is not: there is nothing to parse (a typo for key?)`;
 }
 
-/** A piece's meta after its parse: `key` is the schema's output, frozen. */
+/**
+ * A piece's meta after its parse: `key` is the schema's output, frozen.
+ *
+ * @public
+ */
 export type ParsedMeta = PieceLabel & {
   readonly key?: unknown;
   readonly schema?: KeySchema;
@@ -177,7 +227,11 @@ export const parsedMeta = (meta: PieceMeta): ParsedMeta => {
   return Object.freeze({ ...meta, ...requires, ...key });
 };
 
-/** A function carrying its parsed `meta`. */
+/**
+ * A function carrying its parsed `meta`.
+ *
+ * @public
+ */
 export type WithMeta<F> = F & { readonly meta: ParsedMeta };
 
 /**
