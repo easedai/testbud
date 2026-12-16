@@ -64,7 +64,7 @@ describe("lockEntryOf", () => {
         report: {
           label: "plain",
           rate: {
-            $stat: {
+            $$stat: {
               of: "t:mean",
               own: true,
               result: { state: "measured", value: 0.5 },
@@ -99,6 +99,39 @@ describe("lockEntryOf", () => {
   ] as const)("records no measurement for a $kind run", (outcome) => {
     // Guards: a lock claims a measurement; a run that measured nothing writes none.
     expect(lockEntryOf(outcome, root).kind).toBe("unrecorded");
+  });
+});
+
+describe("a report's own `$` keys", () => {
+  it("refuses a report whose own key is the statistic marker, and restores other `$` keys as written", () => {
+    const spoof = lockEntryOf(
+      {
+        kind: "passed",
+        bill,
+        claims: 1,
+        report: { ...reportOver(1, root), x: { $stat: { of: "t:mean" } } },
+      },
+      root,
+    );
+    // Guards (P2): a key of the report's own never comes back as a statistic.
+    expect(spoof.kind).toBe("unrecorded");
+    const entry = lockEntryOf(
+      {
+        kind: "passed",
+        bill,
+        claims: 1,
+        report: {
+          ...reportOver(1, root),
+          meta: { $schema: "s", $regexp: ["a", ""], $$stat: 1 },
+        },
+      },
+      root,
+    );
+    const back = restoredReport(roundTrip(entry).report, {});
+    // Guards: a report's `$` keys replay as the report had them.
+    expect(back).toMatchObject({
+      meta: { $schema: "s", $regexp: ["a", ""], $$stat: 1 },
+    });
   });
 });
 

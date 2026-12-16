@@ -2,8 +2,10 @@
  * The eval lock as the ENGINE sees it: a port the runner wires. The engine
  * hands it the plan before any run; it answers with a fresh run it started
  * and recorded, or with a recorded run, whose statistics the engine judges
- * the eval's CURRENT `assert` over (`./record.ts`), so a changed bar is a
- * valid replay with no run.
+ * the eval's CURRENT `assert` over (`./record.ts`) rather than a recorded
+ * verdict. Which edits reach a replay rather than going stale is the lock's
+ * call, not the engine's: the runner's lock (`src/eval-kit-lock.ts`) lets an
+ * inline edit of `assert` replay and stales every other one.
  *
  * Pure.
  */

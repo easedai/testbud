@@ -14,7 +14,7 @@
  * - The eval LOCK, when wired, decides after the plan and before any run: it
  *   hashes the plan, fails stale, or runs the plan and records its report and
  *   bill (`./record.ts`); on replay the engine judges the CURRENT `assert`
- *   over the recorded statistics, so a changed bar needs no run. Both the hash
+ *   over the recorded statistics, not a recorded verdict. Both the hash
  *   and the record go through the lock's one value encoder
  *   (`../spec-encode.ts`).
  */

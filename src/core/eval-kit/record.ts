@@ -8,12 +8,18 @@
  * encoder (`../spec-encode.ts`). A function, a class instance (a Date
  * included), a cycle or a non-finite number is refused by its path, because
  * JSON would write each as something else and `--check` would judge a
- * report that never was. A run whose report does not
- * exist (lost evidence, a refusal, a report that broke the report rule) is
- * not recorded: a lock claims its numbers are a measurement.
+ * report that never was. A run whose report does not exist (lost evidence, a
+ * refusal, a report that broke the report rule) is not recorded: a lock claims
+ * its numbers are a measurement. Nor is a report with a key of its own named
+ * `$stat`, the marker a statistic is recorded under: it would come back as one.
  *
- * `--check` restores the statistics and the engine judges the eval's CURRENT
- * `assert` over them: a changed bar is a valid replay with no run.
+ * `--check` restores the statistics, and the engine judges the eval's CURRENT
+ * `assert` over them rather than a recorded verdict. Whether a changed bar
+ * reaches `--check` at all is the lock's call (`src/eval-kit-lock.ts`): it
+ * leaves `assert` out of what it hashes and cuts it out of the eval file's
+ * tracked code, so a bar edited inline in `defineEval({ … })` replays with no
+ * run, while one read from elsewhere (a constant, an import) is tracked code
+ * and goes stale.
  *
  * Pure.
  */
@@ -27,6 +33,7 @@ import {
   type SpecIO,
 } from "../spec-encode.js";
 import { refusalAt } from "../spec-field.js";
+import { unescapedKey } from "../spec-key.js";
 import { restoredBill, type UsageSummary } from "./bill.js";
 import type { KitOutcome } from "./outcome.js";
 import { restoreStat } from "./stat.js";
@@ -43,7 +50,7 @@ const KitRecordSchema = Schema.Struct({
     totalOutputTokens: Schema.Number,
     tokensUnreportedRuns: Schema.Number,
   }),
-  /** The report, each statistic as `{ $stat: … }` (see {@link restoredReport}). */
+  /** The report, each statistic marked `$stat`, escaped as every key is (see {@link restoredReport}). */
   report: Schema.Unknown,
 });
 
@@ -94,12 +101,35 @@ function marked(x: unknown, root: object): unknown {
     };
   if (Array.isArray(x)) return x.map((v: unknown) => marked(v, root));
   if (!isPlainObject(x)) return x;
+  if (Object.hasOwn(x, STAT_KEY)) throw new OwnStatKey();
   return Object.fromEntries(
     Object.entries(x).map(([k, v]): readonly [string, unknown] => [
       k,
       marked(v, root),
     ]),
   );
+}
+
+/** A report that spells the statistic marker as a key of its own. */
+class OwnStatKey extends Error {
+  constructor() {
+    super(
+      `the report has a key named \`${STAT_KEY}\`, which the lock reserves for a statistic; rename it`,
+    );
+  }
+}
+
+/** What marking a report gave: the marked report, or why it cannot be marked. */
+type Marking = { readonly report: unknown } | { readonly why: string };
+
+/** `report` marked, or why not: a key of its own would read as a statistic. */
+function markedOrWhy(report: unknown, root: object): Marking {
+  try {
+    return { report: marked(report, root) };
+  } catch (e) {
+    if (e instanceof OwnStatKey) return { why: e.message };
+    throw e;
+  }
 }
 
 const UNMEASURED = "the run measured nothing, so there is no result to record";
@@ -115,11 +145,11 @@ export function lockEntryOf(
   switch (outcome.kind) {
     case "passed":
     case "measured":
-      return recorded(outcome.bill, marked(outcome.report, root));
+      return recorded(outcome.bill, markedOrWhy(outcome.report, root));
     case "failed":
       return outcome.report === undefined
         ? { kind: "unrecorded", why: `${UNMEASURED}: ${outcome.why}` }
-        : recorded(outcome.bill, marked(outcome.report, root));
+        : recorded(outcome.bill, markedOrWhy(outcome.report, root));
     case "incomplete":
     case "refused":
     case "skipped":
@@ -127,10 +157,12 @@ export function lockEntryOf(
   }
 }
 
-function recorded(bill: UsageSummary, report: unknown): LockEntry {
+function recorded(bill: UsageSummary, marking: Marking): LockEntry {
+  if ("why" in marking) return { kind: "unrecorded", why: marking.why };
   return Result.match(
-    Result.mapError(encodeSpecValue(vocab.data(), report, NO_DIRS), (r) =>
-      refusalAt(r, "report"),
+    Result.mapError(
+      encodeSpecValue(vocab.data(), marking.report, NO_DIRS),
+      (r) => refusalAt(r, "report"),
     ),
     {
       onSuccess: (json): LockEntry => ({
@@ -220,12 +252,18 @@ export function restoredReport(
     );
   if (typeof json !== "object" || json === null) return json;
   const keys = Object.keys(json);
-  if (keys.length === 1 && keys[0] === STAT_KEY)
-    return statOf(Reflect.get(json, STAT_KEY), root, path);
+  // The marker went through the encoder's key escape like every key; a report
+  // key of that name was refused at record time, so this is a statistic.
+  const marker =
+    keys.length === 1
+      ? keys.find((k) => unescapedKey(k) === STAT_KEY)
+      : undefined;
+  if (marker !== undefined)
+    return statOf(Reflect.get(json, marker), root, path);
   return Object.fromEntries(
     keys.map((k): readonly [string, unknown] => [
-      k,
-      restoredReport(Reflect.get(json, k), root, `${path}.${k}`),
+      unescapedKey(k),
+      restoredReport(Reflect.get(json, k), root, `${path}.${unescapedKey(k)}`),
     ]),
   );
 }

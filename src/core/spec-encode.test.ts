@@ -223,6 +223,26 @@ describe("encodes each value so two different values never hash alike", () => {
   });
 });
 
+describe("a key of the caller's own never reads as a tag the encoder writes", () => {
+  test("a plain object spelled like a tag the encoder writes is not that tag", () => {
+    const f = v.struct({ m: v.data() });
+    const io: SpecIO = { dirHash: () => "abc" };
+    // Guards: a caller's `{ $regexp: [...] }` is data, never the RegExp it spells.
+    expect(hash(f, { m: { $regexp: ["^a", "i"] } })).not.toBe(
+      hash(f, { m: /^a/i }),
+    );
+    // Guards: nor a directory or a function, each of which the encoder writes as one `$` key.
+    expect(
+      hash(v.struct({ m: v.data() }), { m: { $dir: "abc" } }, io),
+    ).not.toBe(hash(v.struct({ m: v.dir() }), { m: "./p" }, io));
+    expect(hash(f, { m: { $code: "function" } })).not.toBe(
+      hash(v.struct({ m: v.code() }), { m: () => 1 }),
+    );
+    // Guards: the escape is one-to-one, so `$x` and `$$x` stay two values.
+    expect(hash(f, { m: { $x: 1 } })).not.toBe(hash(f, { m: { $$x: 1 } }));
+  });
+});
+
 describe("encodes a declared value by what it is, not by its form", () => {
   test("an adapter by its name", () => {
     const f = v.struct({ adapter: v.optional(v.harness()) });

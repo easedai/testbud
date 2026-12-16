@@ -19,6 +19,7 @@ import * as R from "remeda";
 
 import { sha256short, type SHA256Hash } from "./hash.js";
 import type { Json, SpecField, SpecIO, SpecRefusal } from "./spec-field.js";
+import { escapedKey, segment } from "./spec-key.js";
 
 export {
   specRefusalText,
@@ -43,15 +44,8 @@ interface At {
 
 type Each = (value: unknown, at: At) => Encoded;
 
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 /** Salted into the hash, so a change to the encoding moves every hash. */
 const SPEC_HASH_DOMAIN = "testbud-spec/1";
-
-/** One path segment: `.key`, `["a b"]` or `[2]`. */
-function segment(key: string | number): string {
-  if (typeof key === "number") return `[${String(key)}]`;
-  return IDENTIFIER.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`;
-}
 
 const child = (at: At, key: string | number): At => ({
   ...at,
@@ -120,7 +114,7 @@ function fields(obj: object, at: At, each: Each): Encoded {
       const value: unknown = Reflect.get(obj, key);
       return value === undefined
         ? []
-        : [keyed(key, each(value, child(at, key)))];
+        : [keyed(escapedKey(key), each(value, child(at, key)))];
     }),
   );
 }
