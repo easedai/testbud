@@ -30,8 +30,10 @@ const IO = { dirHash: (p: string) => `dir:${p}` };
 
 /** The spec hash of `value` under `field`, or the refusal's path. */
 function hashOf(field: SpecField, value: unknown): string {
-  const r = specHashOf(field, value, IO);
-  return Result.isSuccess(r) ? r.success : `refused at ${r.failure.path}`;
+  return Result.match(specHashOf(field, value, IO), {
+    onSuccess: (h): string => h,
+    onFailure: (r) => `refused at ${r.path}`,
+  });
 }
 
 /** Each edit must move the hash (`moves`) or must not (`stays`). */
@@ -154,7 +156,7 @@ describe("selection matrix", () => {
       prompts: [{ a: { prompts: ["do A"] } }, "moves"],
       model: [MODEL, "moves"],
       effort: [2, "moves"],
-      adapter: [{ name: "codex" }, "moves"],
+      adapter: [{ name: "another-harness" }, "moves"],
       trials: [3, "stays"],
       concurrency: [3, "stays"],
       sandbox: ["strict", "stays"],
@@ -292,10 +294,14 @@ test("outcome: a spec the encoder refuses is refused before the first run", asyn
   const rec = skillRunner("x");
   await expect(
     runEvalWith(
-      outcomeSpec("update", { settings: { limit: Number.NaN } }),
+      outcomeSpec("update", {
+        arms: { run: { settings: { limit: Number.NaN } } },
+      }),
       rec.run,
     ),
-  ).rejects.toMatchObject({ refusal: { path: "spec.settings.limit" } });
+  ).rejects.toMatchObject({
+    refusal: { path: "spec.arms.run.settings.limit" },
+  });
   expect(rec.calls).toEqual([]);
   expect(readLock(join(dir, "locks"), "outcome")).toBeNull();
 });

@@ -8,7 +8,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
+import {
+  evalLockName,
+  measureSelectionMatrixLocked,
+} from "./eval-selection-lock.js";
 import { readLock, writeLock, buildLock } from "./eval-lock.js";
 import { diskView } from "./host/disk-view.io.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
@@ -74,13 +77,15 @@ const spec = (pluginDir: string): SelectionMatrixSpec => ({
 async function run(
   s: SelectionMatrixSpec,
   mode: "check" | "update",
-  m = counting(),
-  lockName: string | undefined = NAME,
+  how: {
+    readonly m?: ReturnType<typeof counting>;
+    readonly lockName?: string;
+  } = {},
 ): Promise<SelectionReport> {
   return measureSelectionMatrixLocked(s, {
-    lockName,
+    lockName: "lockName" in how ? how.lockName : NAME,
     viewOf: diskView,
-    measure: m.measure,
+    measure: (how.m ?? counting()).measure,
     lock: { mode, dir: join(dir, "locks") },
   });
 }
@@ -88,13 +93,13 @@ async function run(
 test("--update records a lock, --check replays it without measuring", async () => {
   const s = spec(twoSkillPlugin());
   const rec = counting();
-  await run(s, "update", rec);
+  await run(s, "update", { m: rec });
   expect(rec.calls).toHaveLength(1);
   // Guards: the matrix now has a lock, keyed by the eval file, with a spec hash.
   expect(readLock(join(dir, "locks"), NAME)?.specHash).toBeDefined();
 
   const chk = counting();
-  const replayed = await run(s, "check", chk);
+  const replayed = await run(s, "check", { m: chk });
   // Guards: #1239 — `--check` never reaches the harness run path.
   expect(chk.calls).toEqual([]);
   expect(replayed).toEqual(REPORT);
@@ -117,14 +122,14 @@ test("--check with no lock for this eval refuses without measuring", async () =>
     }),
   );
   const chk = counting();
-  await expect(run(s, "check", chk)).rejects.toThrow();
+  await expect(run(s, "check", { m: chk })).rejects.toThrow();
   expect(chk.calls).toEqual([]);
 });
 
 test("--check of an eval with no file to key it refuses without measuring", async () => {
   const chk = counting();
   await expect(
-    run(spec(twoSkillPlugin()), "check", chk, undefined),
+    run(spec(twoSkillPlugin()), "check", { m: chk, lockName: undefined }),
   ).rejects.toThrow();
   expect(chk.calls).toEqual([]);
 });
@@ -140,7 +145,7 @@ test.each<[string, (s: SelectionMatrixSpec) => SelectionMatrixSpec]>([
   const s = spec(twoSkillPlugin());
   await run(s, "update");
   const chk = counting();
-  await expect(run(edit(s), "check", chk)).rejects.toThrow();
+  await expect(run(edit(s), "check", { m: chk })).rejects.toThrow();
   expect(chk.calls).toEqual([]);
 });
 
@@ -149,7 +154,7 @@ test("a skill description edit goes stale", async () => {
   await run(s, "update");
   twoSkillPlugin("does a, differently");
   const chk = counting();
-  await expect(run(s, "check", chk)).rejects.toThrow();
+  await expect(run(s, "check", { m: chk })).rejects.toThrow();
   expect(chk.calls).toEqual([]);
 });
 
@@ -157,17 +162,26 @@ test("a knob (trials, concurrency) replays", async () => {
   const s = spec(twoSkillPlugin());
   await run(s, "update");
   const chk = counting();
-  await run({ ...s, trials: 9, concurrency: 4 }, "check", chk);
+  await run({ ...s, trials: 9, concurrency: 4 }, "check", { m: chk });
   expect(chk.calls).toEqual([]);
 });
 
 test("an unavailable matrix is not recorded", async () => {
   const s = spec(twoSkillPlugin());
-  await run(
-    s,
-    "update",
-    counting({ ...REPORT, available: false, note: "no harness" }),
-  );
+  await run(s, "update", {
+    m: counting({ ...REPORT, available: false, note: "no harness" }),
+  });
   // Guards: a lock claims a measurement; "could not run" is not one.
   expect(readLock(join(dir, "locks"), NAME)).toBeNull();
+});
+
+test("evalLockName is the eval file's POSIX path from the working folder", () => {
+  const cwd = join(dir, "repo");
+  // Guards: one file keys one lock, whether named relative or absolute.
+  expect(evalLockName(cwd, join(cwd, "evals", "a.eval.mjs"))).toBe(
+    "evals/a.eval.mjs",
+  );
+  expect(evalLockName(cwd, join("evals", "a.eval.mjs"))).toBe(
+    "evals/a.eval.mjs",
+  );
 });

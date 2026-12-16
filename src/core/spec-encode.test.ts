@@ -25,31 +25,35 @@ const NO_DIRS: SpecIO = {
 
 const DATA = v.struct({ settings: v.optional(v.data()) });
 
+/** Throws `why`; for a `Result.match` branch that must not be taken. */
+const fail = (why: string): never => {
+  throw new Error(why);
+};
+
 /** The refusal, or a failure when the value encoded. */
-function refusal(field: SpecField, value: unknown, io = NO_DIRS): SpecRefusal {
-  const r = encodeSpecValue(field, value, io);
-  if (Result.isSuccess(r))
-    throw new Error(`expected a refusal, got ${JSON.stringify(r.success)}`);
-  return r.failure;
-}
+const refusal = (field: SpecField, value: unknown, io = NO_DIRS): SpecRefusal =>
+  Result.match(encodeSpecValue(field, value, io), {
+    onSuccess: (j) => fail(`expected a refusal, got ${JSON.stringify(j)}`),
+    onFailure: (r) => r,
+  });
 
 /** The path a refusal names. */
 const refusedAt = (field: SpecField, value: unknown, io = NO_DIRS): string =>
   refusal(field, value, io).path;
 
 /** The hash, or a failure naming the refusal. */
-function hash(field: SpecField, value: unknown, io = NO_DIRS): string {
-  const r = specHashOf(field, value, io);
-  if (Result.isFailure(r)) throw new Error(specRefusalText(r.failure));
-  return r.success;
-}
+const hash = (field: SpecField, value: unknown, io = NO_DIRS): string =>
+  Result.match(specHashOf(field, value, io), {
+    onSuccess: (h): string => h,
+    onFailure: (r) => fail(specRefusalText(r)),
+  });
 
 /** The encoded value, or a failure naming the refusal. */
-function encoded(field: SpecField, value: unknown, io = NO_DIRS): unknown {
-  const r = encodeSpecValue(field, value, io);
-  if (Result.isFailure(r)) throw new Error(specRefusalText(r.failure));
-  return r.success;
-}
+const encoded = (field: SpecField, value: unknown, io = NO_DIRS): unknown =>
+  Result.match(encodeSpecValue(field, value, io), {
+    onSuccess: (j): unknown => j,
+    onFailure: (r) => fail(specRefusalText(r)),
+  });
 
 /** A check-shaped value, as `src/check.ts` builds one. */
 const skillCheck = (id: string) => ({
@@ -106,7 +110,9 @@ describe("refuses what it cannot encode, naming the path", () => {
   ])("%s", (_label, value) => {
     expect(refusedAt(DATA, { settings: { x: value } })).toBe("spec.settings.x");
   });
+});
 
+describe("refuses a value the declaration does not allow, naming the path", () => {
   test("a list with a hole or an undefined item", () => {
     const holed = [1, , 3]; // eslint-disable-line no-sparse-arrays
     expect(refusedAt(DATA, { settings: { xs: holed } })).toBe(
@@ -138,7 +144,9 @@ describe("refuses what it cannot encode, naming the path", () => {
       'spec.fixture["a b.txt"]',
     );
   });
+});
 
+describe("refuses a check or a directory it cannot read, naming the path", () => {
   test("a check whose toJSON throws", () => {
     const f = v.struct({ fired: v.check() });
     const broken = {
@@ -212,7 +220,9 @@ describe("encodes each value so two different values never hash alike", () => {
       hash(f, { plugin: "./p" }, io("abd")),
     );
   });
+});
 
+describe("encodes a declared value by what it is, not by its form", () => {
   test("an adapter by its name", () => {
     const f = v.struct({ adapter: v.optional(v.harness()) });
     expect(encoded(f, { adapter: { name: "x", run: () => 1 } })).toEqual({
@@ -242,7 +252,7 @@ describe("encodes each value so two different values never hash alike", () => {
   });
 
   test("a null-prototype object is plain data", () => {
-    const bag = Object.assign(Object.create(null) as object, { k: 1 });
+    const bag: unknown = Object.setPrototypeOf({ k: 1 }, null);
     expect(encoded(DATA, { settings: bag })).toEqual({ settings: { k: 1 } });
   });
 });

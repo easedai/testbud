@@ -26,7 +26,6 @@ import {
 import { EVAL_DEFINITION } from "./eval-define.js";
 import { diskView } from "./host/disk-view.io.js";
 import {
-  evalLockName,
   exitCodeOf,
   publicExitCodeOf,
   runDefinition,
@@ -147,7 +146,11 @@ const MODEL = "claude-sonnet-4-6-20260101";
  */
 async function inScratchRepo(
   mode: "check" | "update",
-  body: (repo: { dir: string; started: () => boolean }) => Promise<void>,
+  body: (repo: {
+    dir: string;
+    started: () => boolean;
+    forget: () => void;
+  }) => Promise<void>,
 ): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "tb-eval-run-"));
   const bin = join(dir, "bin");
@@ -167,7 +170,13 @@ async function inScratchRepo(
   process.env["PATH"] = `${bin}${delimiter}${saved.env["PATH"] ?? ""}`;
   process.env["TESTBUD_EVAL_LOCK"] = mode;
   try {
-    await body({ dir, started: () => existsSync(marker) });
+    await body({
+      dir,
+      started: () => existsSync(marker),
+      forget: () => {
+        rmSync(marker, { force: true });
+      },
+    });
   } finally {
     process.chdir(saved.cwd);
     process.env = saved.env;
@@ -239,13 +248,15 @@ test("--check replays a recorded selection matrix without starting the harness",
     collisionRate: 0,
     n: 2,
   };
-  await inScratchRepo("check", async ({ dir, started }) => {
+  await inScratchRepo("check", async ({ dir, started, forget }) => {
     await measureSelectionMatrixLocked(SELECTION, {
       lockName: "evals/sel.eval.mjs",
       viewOf: diskView,
       measure: () => Promise.resolve(recorded),
       lock: { mode: "update", dir: join(dir, DEFAULT_LOCK_DIR) },
     });
+    // Recording asks the harness for its version; only the check is watched.
+    forget();
     const outcome = await runIn("measureSelectionMatrix", "evals/sel.eval.mjs");
     assert.equal(outcome.kind, "measured");
     assert.deepEqual(
@@ -254,12 +265,4 @@ test("--check replays a recorded selection matrix without starting the harness",
     );
     assert.equal(started(), false);
   });
-});
-
-test("evalLockName is the eval file's POSIX path from the working folder", () => {
-  assert.equal(
-    evalLockName(join("/r"), join("/r", "evals", "a.eval.mjs")),
-    "evals/a.eval.mjs",
-  );
-  assert.equal(evalLockName("/r", "evals/a.eval.mjs"), "evals/a.eval.mjs");
 });

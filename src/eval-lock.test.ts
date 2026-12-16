@@ -1,5 +1,5 @@
 /**
- * Eval-lock unit suite (vitest): evalInputsHash stable/order-independent + sensitive to every model-affecting field, the harness version is NOT in the hash, lockSlug fs-safe, buildLock/writeLock/readLock round-trip + corrupt/bad-version THROWS (not a silent 'no lock'), decideLock run/replay/stale, diffReportNumbers walks numeric leaves across report shapes, formatLockUpdate new/unchanged/moved, the env readers, a tracked (version 2) lock round-trips and a malformed `tracked` throws
+ * Eval-lock unit suite (vitest): evalInputsHash stable/order-independent + sensitive to every model-affecting field, the harness version is NOT in the hash, lockSlug fs-safe, buildLock/writeLock/readLock round-trip + corrupt/bad-version THROWS (not a silent 'no lock'), decideLock run/replay/stale, diffReportNumbers walks numeric leaves across report shapes, formatLockUpdate new/unchanged/moved, the env readers, a tracked lock round-trips and a malformed `tracked` throws, an older lock is read without a `specHash` and version 3 requires one
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -24,6 +24,7 @@ import {
   evalLockNudge,
   LOCK_VERSION,
   TRACKED_LOCK_VERSION,
+  SPEC_LOCK_VERSION,
   type EvalLock,
 } from "./eval-lock.js";
 import type { TrackedInputs } from "./core/eval-tracked.js";
@@ -86,6 +87,7 @@ test("buildLock + writeLock + readLock round-trip", () => {
     const lock = buildLock({
       name: "my eval",
       inputsHash: evalInputsHash(BASE),
+      specHash: "S",
       model: BASE.model,
       harnessVersionKey: "2.1", // provenance on the lock, not a hash input
       evalApiVersion: BASE.evalApiVersion,
@@ -95,7 +97,7 @@ test("buildLock + writeLock + readLock round-trip", () => {
     writeLock(dir, lock);
     const read = readLock(dir, "my eval");
     assert.deepEqual(read, lock);
-    assert.equal(read?.version, LOCK_VERSION);
+    assert.equal(read?.version, SPEC_LOCK_VERSION);
     // pretty-printed for a reviewable diff
     assert.ok(readFileSync(lockPath(dir, "my eval"), "utf-8").includes("\n  "));
   } finally {
@@ -125,6 +127,7 @@ test("readLock returns null on a slug COLLISION (a different eval's lock, not th
       buildLock({
         name: "foo bar",
         inputsHash: "h",
+        specHash: "S",
         model: "m",
         harnessVersionKey: "",
         evalApiVersion: 1,
@@ -188,6 +191,7 @@ test("anyLocksCommitted: false for an absent/empty dir, true once a lock exists"
       buildLock({
         name: "e",
         inputsHash: "h",
+        specHash: "S",
         model: "m",
         harnessVersionKey: "",
         evalApiVersion: 1,
@@ -229,6 +233,7 @@ test("evalLockNudge: self-gated on a committed lock + an eval-input edit", () =>
       buildLock({
         name: "e",
         inputsHash: "h",
+        specHash: "S",
         model: "m",
         harnessVersionKey: "",
         evalApiVersion: 1,
@@ -346,6 +351,7 @@ function trackedLock(): EvalLock {
   return buildLock({
     name: "t",
     inputsHash: "H",
+    specHash: "S",
     model: BASE.model,
     harnessVersionKey: "2.1",
     evalApiVersion: 1,
@@ -355,11 +361,11 @@ function trackedLock(): EvalLock {
   });
 }
 
-test("a tracked lock is version 2 and round-trips; a malformed `tracked` throws", () => {
+test("a tracked lock round-trips; a malformed `tracked` throws", () => {
   const dir = tmp();
   try {
     const lock = trackedLock();
-    assert.equal(lock.version, TRACKED_LOCK_VERSION);
+    assert.equal(lock.version, SPEC_LOCK_VERSION);
     writeLock(dir, lock);
     assert.deepEqual(readLock(dir, "t"), lock);
     writeFileSync(
@@ -368,6 +374,62 @@ test("a tracked lock is version 2 and round-trips; a malformed `tracked` throws"
     );
     // Guards: a lock whose tracked inputs cannot be read never replays.
     assert.throws(() => readLock(dir, "t"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A lock as an older testbud wrote it, at `version`, plus `extra`. */
+function writeRawLock(
+  dir: string,
+  version: number,
+  extra: Readonly<Record<string, unknown>> = {},
+): void {
+  writeFileSync(
+    lockPath(dir, "old"),
+    JSON.stringify({
+      version,
+      name: "old",
+      inputsHash: "h",
+      model: "m",
+      harnessVersionKey: "",
+      evalApiVersion: 1,
+      builtAt: "2026-01-01T00:00:00Z",
+      report: {},
+      ...extra,
+    }),
+  );
+}
+
+test("a lock written before the spec hash is still read, without one", () => {
+  const dir = tmp();
+  try {
+    writeRawLock(dir, LOCK_VERSION);
+    assert.equal(readLock(dir, "old")?.specHash, undefined);
+    writeRawLock(dir, TRACKED_LOCK_VERSION, { tracked: TRACKED });
+    assert.deepEqual(readLock(dir, "old")?.tracked, TRACKED);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a specHash is read only on version 3, and version 3 requires one", () => {
+  const dir = tmp();
+  try {
+    writeRawLock(dir, SPEC_LOCK_VERSION, { specHash: "S" });
+    assert.equal(readLock(dir, "old")?.specHash, "S");
+    // Guards: a lock that cannot say which spec it measured never replays.
+    writeRawLock(dir, SPEC_LOCK_VERSION);
+    assert.throws(() => readLock(dir, "old"));
+    writeRawLock(dir, SPEC_LOCK_VERSION, { specHash: 7 });
+    assert.throws(() => readLock(dir, "old"));
+    writeRawLock(dir, LOCK_VERSION, { specHash: "S" });
+    assert.throws(() => readLock(dir, "old"));
+    writeRawLock(dir, TRACKED_LOCK_VERSION, {
+      specHash: "S",
+      tracked: TRACKED,
+    });
+    assert.throws(() => readLock(dir, "old"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
