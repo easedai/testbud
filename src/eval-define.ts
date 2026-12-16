@@ -101,9 +101,18 @@ export interface EvalMeasurements {
    * A task over N trials, one configuration or several arms, scored by
    * `checks` or `measure(ctx)` — `paid_runEval`. Since v55 also what the
    * removed `measure` and `measureArms` keys declared.
+   *
+   * @deprecated Describe the eval as its parts instead:
+   * `defineEval({ cases, trials, task, score, report, assert })`, with `abTest`
+   * from `testbud/eval` for arms. Deleted at the next major.
    */
   readonly runEval?: EvalSpec;
-  /** Does a skill's description actually fire — the trigger-rate runner. */
+  /**
+   * Does a skill's description actually fire — the trigger-rate runner.
+   *
+   * @deprecated Spread `triggerRate({ plugin, skill, prompts, irrelevant })`
+   * from `testbud/eval` into `defineEval`. Deleted at the next major.
+   */
   readonly measureTriggerRate?: TriggerRateSpec;
   /**
    * The N×N skill-selection collision matrix — `measureSelectionMatrix` from

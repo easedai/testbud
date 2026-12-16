@@ -69,6 +69,17 @@ export const SURFACES = [
       "assertRates",
       // Builds the arms a paid eval runs; its one proving run uses the scripted model.
       "experimental_outputStyleArms",
+      // The eval kit: each builds a description or a piece of one, and runs nothing.
+      "defineEval",
+      "scorer",
+      "aggregator",
+      "stat",
+      "abTest",
+      "triggerRate",
+      // The engine's statistic class, exported with `export type`: it cannot be
+      // constructed from this door, so it runs nothing. The checker sees the
+      // class behind the alias and would otherwise count it as a value.
+      "Stat",
     ],
   },
 ];

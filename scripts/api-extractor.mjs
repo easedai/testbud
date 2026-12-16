@@ -33,6 +33,16 @@ const ENTRIES = [
   { key: "./spec", name: "testbud-spec", dts: "dist/entries/spec.d.ts" },
   { key: "./eval", name: "testbud-eval", dts: "dist/entries/eval.d.ts" }, // spends money
   {
+    key: "./eval/score",
+    name: "testbud-eval-score",
+    dts: "dist/entries/eval/score.d.ts",
+  },
+  {
+    key: "./eval/testing",
+    name: "testbud-eval-testing",
+    dts: "dist/entries/eval/testing.d.ts",
+  },
+  {
     key: "./rule-proof",
     name: "testbud-rule-proof",
     dts: "dist/entries/rule-proof.d.ts",

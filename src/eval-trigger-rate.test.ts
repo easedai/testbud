@@ -1,0 +1,325 @@
+/**
+ * triggerRate (vitest): every option is parsed when `triggerRate(...)` is
+ * called; the skill is spelled as it fires on the eval's harness and is
+ * resolved against that harness's spelling both when `cases(io)` runs and when
+ * the report runs; and a run with no evidence of firing is never read as
+ * "did not fire". Run on both spellings a harness uses: the plugin-namespaced
+ * id (`<plugin>:<skill>`) and the bare skill name.
+ */
+import { describe, expect, test } from "vitest";
+
+import {
+  triggerRate,
+  type LiteralSkill,
+  type SkillIdOf,
+  type TriggerCase,
+  type TriggerRequest,
+} from "./eval-trigger-rate.js";
+import { cannotTell } from "./core/eval-kit.js";
+import type {
+  EvalParts,
+  EvalUsage,
+  InputReader,
+  ReduceInput,
+  UsageSummary,
+} from "./core/eval-kit-types.js";
+import { engineSamples } from "./core/eval-samples.js";
+import type { Trace } from "./core/eval-driver.js";
+import type { SkillFacts } from "./core/harness-driver.js";
+
+/** One harness's view of the same plugin: its skills as each fires there. */
+interface Spelling {
+  readonly name: string;
+  readonly io: InputReader;
+  readonly greet: string;
+  readonly other: string;
+}
+const reader = (ids: readonly string[]): InputReader => ({
+  skillNames: () => ["greet", "other"],
+  pluginName: () => "demo",
+  read: () => "",
+  skillIds: () => ids,
+});
+// A harness that namespaces a plugin's skill as `<plugin>:<skill>`.
+const NAMESPACED: Spelling = {
+  name: "a namespaced spelling",
+  io: reader(["demo:greet", "demo:other"]),
+  greet: "demo:greet",
+  other: "demo:other",
+};
+// A harness that fires a skill under its directory name.
+const BARE: Spelling = {
+  name: "a bare spelling",
+  io: reader(["greet", "other"]),
+  greet: "greet",
+  other: "other",
+};
+const SPELLINGS = [NAMESPACED, BARE] as const;
+
+const USAGE: EvalUsage = {
+  costUsd: { state: "reported", value: 0.01 },
+  durationMs: 500,
+  tokens: { state: "reported", value: { input: 1, output: 1 } },
+};
+const infoOf = (io: InputReader): ReduceInput => ({
+  trials: 1,
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the engine's branded bill: only the engine makes one, and no report here reads it
+  usage: {} as UsageSummary,
+  io,
+  cannotTell,
+});
+/** A run in which `fired` fired, or one whose firing the adapter cannot observe. */
+const runWith = (skills: SkillFacts): Trace => ({
+  replies: { observable: true, items: [] },
+  toolCalls: [],
+  hooks: {
+    observable: false,
+    declared: [],
+    harness: "h",
+    why: "this run reports no hook events",
+  },
+  skills,
+  output: "",
+  modelRequests: [],
+  turns: 0,
+  subagents: [],
+  file: () => null,
+});
+const fired = (...ids: string[]): Trace =>
+  runWith({
+    observable: true,
+    fired: ids.map((id) => ({ id, isError: false, resultText: "" })),
+  });
+const UNOBSERVABLE = runWith({
+  observable: false,
+  harness: "h",
+  why: "the run was not streamed",
+});
+const ctx = (c: TriggerCase) => ({
+  case: c,
+  trial: 0,
+  cannotTell,
+  judge: () => Promise.resolve(0),
+});
+/** A statistic's state as its JSON form reports it: measured, partial or unmeasured. */
+const stateOf = (s: unknown): unknown => {
+  const json: unknown = JSON.parse(JSON.stringify(s) ?? "null");
+  return typeof json === "object" && json !== null && "state" in json
+    ? json.state
+    : undefined;
+};
+/** `x[k]` when `x` is an object that has `k`. */
+const at = (x: unknown, k: string): unknown =>
+  typeof x === "object" && x !== null && Object.hasOwn(x, k)
+    ? Object.getOwnPropertyDescriptor(x, k)?.value
+    : undefined;
+
+/** Score every case with the battery's own scorer over the run `runOf` gives it, then reduce. */
+async function measured<R>(
+  parts: EvalParts<TriggerCase, TriggerRequest, boolean, R, Trace>,
+  io: InputReader,
+  runOf: (c: TriggerCase) => Trace,
+) {
+  const runs = await Promise.all(
+    parts.cases(io).map(async (c, index) => ({
+      c,
+      index,
+      value: await parts.score(runOf(c), ctx(c)),
+    })),
+  );
+  const scored = runs.flatMap(({ c, index, value }) =>
+    typeof value === "boolean"
+      ? [{ case: c, index, trial: 0, value, usage: USAGE }]
+      : [],
+  );
+  const dropped = runs.flatMap(({ c, index, value }) =>
+    typeof value === "boolean"
+      ? []
+      : [
+          {
+            case: c,
+            index,
+            trial: 0,
+            reason: "cannot-tell" as const,
+            why: value.why,
+          },
+        ],
+  );
+  return parts.report(engineSamples(scored, dropped), infoOf(io));
+}
+const valid = (h: Spelling) => ({
+  plugin: ".",
+  skill: h.greet,
+  prompts: ["say hi"],
+  irrelevant: ["sum 2 and 3"],
+});
+
+describe("triggerRate parses every option when it is called", () => {
+  test.each<[string, Readonly<Record<string, unknown>>, RegExp]>([
+    // Guards: J-empty-prompts, a plan that holds no case.
+    ["no prompt", { prompts: [] }, /prompts/],
+    // Guards: J-empty-irrelevant and P0-trig-*, an empty should-not-fire side.
+    ["an empty irrelevant side", { irrelevant: [] }, /irrelevant/],
+    // Guards: P1-trig-irrelevant-typo, the should-not-fire side silently absent.
+    [
+      "a typo for irrelevant",
+      { irrelevant: undefined, irelevant: ["sum"] },
+      /irelevant/,
+    ],
+    ["an option it does not know", { tool: ["Read"] }, /tool/],
+    // Guards: P2-trig-proto-key, a key named like a prototype member.
+    ["an own key named constructor", { constructor: 1 }, /constructor/],
+    ["an own key named toString", { toString: ["x"] }, /toString/],
+    // Guards: P2-trig-same-prompt, a prompt that must fire and must not.
+    ["a prompt on both sides", { irrelevant: ["say hi"] }, /say hi/],
+    ["a prompt twice", { prompts: ["say hi", "say hi"] }, /say hi/],
+    ["a blank prompt", { prompts: [" "] }, /prompts/],
+    ["no plugin", { plugin: undefined }, /plugin/],
+    ["a skill that is not a string", { skill: 3 }, /skill/],
+  ])("%s is refused", (_, over, message) => {
+    // As a JavaScript caller calls it: `over` may hold anything.
+    const call = (): unknown =>
+      Reflect.apply(triggerRate, undefined, [
+        { ...valid(NAMESPACED), ...over },
+      ]);
+    // Guards: the battery's own parse refuses it, not a piece built later.
+    expect(call).toThrow(/^triggerRate: /);
+    expect(call).toThrow(message);
+  });
+
+  test("editing the caller's options after the call changes no part", () => {
+    const o = {
+      plugin: ".",
+      skill: NAMESPACED.greet,
+      prompts: ["a"],
+      irrelevant: ["b"],
+    };
+    const parts = triggerRate(o);
+    o.prompts.push("c");
+    o.irrelevant.length = 0;
+    o.skill = NAMESPACED.other;
+    o.plugin = "elsewhere";
+    const cases = parts.cases(NAMESPACED.io);
+    // Guards: V-options-frozen, the parts read the caller's live object.
+    expect(cases).toEqual([
+      { set: "relevant", prompt: "a" },
+      { set: "irrelevant", prompt: "b" },
+    ]);
+    expect(
+      parts.task({ set: "relevant", prompt: "a" }, NAMESPACED.io).plugin,
+    ).toBe(".");
+    expect(JSON.stringify(parts.score.meta?.key)).toContain(NAMESPACED.greet);
+  });
+});
+
+describe.each(SPELLINGS)("on $name", (h) => {
+  test("the skill as it fires resolves, and the report measures both sides", async () => {
+    const parts = triggerRate(valid(h));
+    const r = await measured(parts, h.io, (c) =>
+      c.set === "relevant" ? fired(h.greet) : fired(),
+    );
+    expect(r.rate.need()).toMatchObject({ rate: 1, k: 1, n: 1 });
+    expect(r.falsePositiveRate.need()).toMatchObject({ rate: 0, n: 1 });
+    expect(r.precision.need()).toBe(1);
+    expect(r.competitors).toEqual([h.other]);
+    expect(r.namespace).toBe("demo");
+  });
+
+  test("a skill that names none of the plugin's is refused at cases(io), listing them", () => {
+    const parts = triggerRate({ ...valid(h), skill: `${h.greet}x` });
+    // Guards: B10, a typo never matched, so every run read "did not fire" and fpr read 0.
+    expect(() => parts.cases(h.io)).toThrow(h.other);
+  });
+
+  test("the report resolves the skill again, so a replaced cases() cannot skip it", () => {
+    const parts = triggerRate({ ...valid(h), skill: `${h.greet}x` });
+    const s = engineSamples<TriggerCase, boolean>(
+      [
+        {
+          case: { set: "irrelevant", prompt: "y" },
+          index: 0,
+          trial: 0,
+          value: false,
+          usage: USAGE,
+        },
+      ],
+      [],
+    );
+    // Guards: V-trig-report, B16b.
+    expect(() => parts.report(s, infoOf(h.io))).toThrow(h.other);
+  });
+
+  test("a run whose firing the adapter cannot observe is cannot-tell, never 'did not fire'", async () => {
+    const parts = triggerRate(valid(h));
+    const r = await measured(parts, h.io, () => UNOBSERVABLE);
+    // Guards: a should-not-fire gate passing over runs with no evidence.
+    expect(stateOf(r.rate)).toBe("unmeasured");
+    expect(stateOf(r.falsePositiveRate)).toBe("unmeasured");
+    expect(stateOf(r.precision)).toBe("unmeasured");
+  });
+});
+
+test("the other harness's spelling is refused: it would never match a fire", () => {
+  // The namespaced spelling on a bare-name harness, and the bare name on a namespacing one (B18b).
+  expect(() => triggerRate(valid(NAMESPACED)).cases(BARE.io)).toThrow(
+    BARE.greet,
+  );
+  expect(() => triggerRate(valid(BARE)).cases(NAMESPACED.io)).toThrow(
+    NAMESPACED.greet,
+  );
+});
+
+describe("without irrelevant prompts", () => {
+  test("the false-positive side and precision are unmeasured, never a vacuous 0 or 1", async () => {
+    const parts = triggerRate({
+      plugin: ".",
+      skill: NAMESPACED.greet,
+      prompts: ["say hi"],
+    });
+    const r = await measured(parts, NAMESPACED.io, () =>
+      fired(NAMESPACED.greet),
+    );
+    // Guards: J-trig-fpr, J-trig-precision.
+    expect(stateOf(at(r, "falsePositiveRate"))).toBe("unmeasured");
+    expect(stateOf(at(r, "precision"))).toBe("unmeasured");
+    expect(stateOf(r.rate)).toBe("measured");
+  });
+});
+
+test("the request carries the prompt and the plugin, and tools only when given", () => {
+  const plain = triggerRate(valid(NAMESPACED));
+  const c: TriggerCase = { set: "relevant", prompt: "say hi" };
+  expect(plain.task(c, NAMESPACED.io)).toEqual({
+    prompt: "say hi",
+    plugin: ".",
+    stubSkillBodies: true,
+  });
+  const tooled = triggerRate({
+    ...valid(NAMESPACED),
+    tools: ["Read", "Skill"],
+  });
+  expect(tooled.task(c, NAMESPACED.io).tools).toEqual(["Read", "Skill"]);
+});
+
+test("the score declares that it needs skill firing", () => {
+  // Guards: V-meta, an adapter that cannot observe firing running the eval anyway.
+  expect(triggerRate(valid(NAMESPACED)).score.meta?.requires).toContain(
+    "skillFiring",
+  );
+});
+
+test("a generated skill list types the skill; a computed one is left to run time", () => {
+  type Ids = SkillIdOf<{ readonly skills: "demo:greet" | "demo:other" }>;
+  const ok: Ids = "demo:greet";
+  // Guards: the generated union admits a typo; `tsc --noEmit` fails if this compiles.
+  // @ts-expect-error -- not a skill of the project
+  const typo: Ids = "demo:gret";
+  const computed: LiteralSkill<string> = `${ok}x`;
+  // Before `generate types` has run, any string is an id, checked at run time.
+  const unfilled: SkillIdOf<object> = typo;
+  expect([ok, computed, unfilled]).toEqual([
+    "demo:greet",
+    "demo:greetx",
+    "demo:gret",
+  ]);
+});

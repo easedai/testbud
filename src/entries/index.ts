@@ -294,10 +294,9 @@ export { readSkillContract } from "../skill-contract.js";
 export type { SkillContract, SkillContractOptions } from "../skill-contract.js";
 
 // --- declaring an eval (free: a description cannot spend) ---
-// `defineEval` is on the FREE barrel and not on `testbud/eval`, and that is the
-// point rather than an oversight: after this shape an eval file needs nothing
-// that bills. It describes the run; `testbud eval` performs it. The paid runners
-// moved out of an eval author's vocabulary entirely.
+// `defineEval` is on the FREE barrel: a description cannot spend, so an eval
+// file needs nothing that bills. It describes the run; `testbud eval` performs
+// it. `testbud/eval` re-exports the same function beside the eval kit's pieces.
 export { defineEval } from "../eval-define.js";
 export type {
   EvalDefinition,

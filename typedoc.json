@@ -4,6 +4,8 @@
   "entryPoints": [
     "src/entries/index.ts",
     "src/entries/eval.ts",
+    "src/entries/eval/score.ts",
+    "src/entries/eval/testing.ts",
     "src/entries/spec.ts",
     "src/entries/hook.ts",
     "src/entries/hook/testing.ts",

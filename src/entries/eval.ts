@@ -63,7 +63,19 @@
  * report of `paid_runEval` whichever way it was scored. They replaced eleven narrower helpers
  * (v50), and `assertTriggerRate` / `readBaseline` / `writeBaseline` folded into them (v52).
  *
- * The report TYPES are not here: they are declared in core and exported from
+ * ## The eval kit, and what it replaces
+ *
+ * An eval is also described as its parts — `defineEval({ cases, trials, task,
+ * score, report, assert })` — built from `scorer`, `aggregator` and `stat`, or
+ * spread from a battery: `abTest` (two arms, field by field) and `triggerRate`
+ * (does a skill fire). Every number in such a report is a `Stat`, which is
+ * unmeasured rather than 0 when no run was scored. The kit is free: it builds
+ * a description, and only `testbud eval` or `paid_runEval` runs it. It
+ * replaces the `runEval` and `measureTriggerRate` keys, `paid_judge` and
+ * `paid_judged` (a scorer grades through `ctx.judge`) and the four readers;
+ * those keep working, are `@deprecated`, and are deleted at the next major.
+ *
+ * The old report TYPES are not here: they are declared in core and exported from
  * the root, because `defineEval` and `testbudMatchers` speak them too, and one
  * name has one door. Import `type { EvalReport } from "testbud"`.
  *
@@ -81,6 +93,23 @@ import {
 } from "../eval-run.js";
 import { evalHost } from "../host/workspace-host.io.js";
 import { diskView } from "../host/disk-view.io.js";
+import { judge, type JudgeOptions, type JudgeResult } from "../judge.js";
+import { judged, type Check, type JudgeFn } from "../check.js";
+import type { Trace } from "../core/eval-driver.js";
+import type { EvalReport, TriggerRateReport } from "../core/eval-report.js";
+import {
+  compare as compareReports,
+  assertNoRegression as noRegression,
+  type ArmComparison,
+  type RegressionGate,
+  type TriggerDiff,
+  type TriggerRateGate,
+} from "../eval-readers.js";
+import {
+  assertImproves as improves,
+  type ImprovesGate,
+} from "../eval-improves.js";
+import { assertRates as rates, type ArmRateGate } from "../eval-rate-gate.js";
 
 // --- the runner: the programmatic door to what `testbud eval` runs ---
 
@@ -140,14 +169,23 @@ function notADescription(why: string): string {
   );
 }
 
+// The old names below are declared here, not re-exported, because a
+// `@deprecated` tag on a re-export reaches no editor and no linter: only a
+// declaration carries it. Each type is the old signature, checked against the
+// function it names, so the two cannot drift.
+
 /**
  * The model-graded judge (harness-agnostic — grades text against a rubric).
  * Shells out to the `claude` CLI synchronously; needs model auth. Spends money.
  *
  * ⚠️ Unlike the others this one has no injection seam — it always calls a model,
  * so here `paid_` is exact.
+ *
+ * @deprecated Grade inside a `scorer`, through the `ctx.judge` the engine hands
+ * it. Deleted at the next major.
+ * @public
  */
-export { judge as paid_judge } from "../judge.js";
+export const paid_judge: (opts: JudgeOptions) => JudgeResult = judge;
 export type { JudgeOptions, JudgeResult } from "../judge.js";
 
 /**
@@ -158,8 +196,15 @@ export type { JudgeOptions, JudgeResult } from "../judge.js";
  * ⚠️ The `paid_` prefix overstates slightly, and this is the symbol it overstates
  * most: `paid_judged(rubric, { judge: myFn })` calls YOUR function and spends
  * nothing. Only `paid_judged(rubric)` — the default — bills.
+ *
+ * @deprecated Grade inside a `scorer`, through the `ctx.judge` the engine hands
+ * it. Deleted at the next major.
+ * @public
  */
-export { judged as paid_judged } from "../check.js";
+export const paid_judged: (
+  rubric: string,
+  opts?: { readonly min?: number; readonly judge?: JudgeFn },
+) => Check<Trace> = judged;
 
 /**
  * The Claude-Code eval driver: the transport `paid_runEval` and friends use by
@@ -173,7 +218,40 @@ export type { EvalOutcome } from "../eval-run.js";
 export type { AnyReport } from "../eval-entry.js";
 
 // --- reading the report: free, so unprefixed ---
-export { compare, assertNoRegression } from "../eval-readers.js";
+
+/**
+ * How far apart two arms of one report are, per metric, and whether the gap is
+ * beyond the noise; or, given two trigger-rate reports, which prompts a change
+ * gained and lost.
+ *
+ * @deprecated Read the `Stat`s a `defineEval` report holds (`abTest` puts the
+ * per-metric verdict in `report.deltas`). Deleted at the next major.
+ * @public
+ */
+export const compare: {
+  (
+    report: EvalReport,
+    baseline: string,
+    arm: string,
+    opts?: {
+      readonly alpha?: number;
+      readonly lowerIsBetter?: readonly string[];
+    },
+  ): Readonly<Record<string, ArmComparison>>;
+  (before: TriggerRateReport, after: TriggerRateReport): TriggerDiff;
+} = compareReports;
+
+/**
+ * Gate a report against a committed baseline file; `update: true` records it.
+ *
+ * @deprecated Gate in the `assert` of a `defineEval`, on the report's `Stat`s.
+ * Deleted at the next major.
+ * @public
+ */
+export const assertNoRegression: (
+  current: EvalReport | readonly EvalReport[],
+  gate: RegressionGate,
+) => void = noRegression;
 export type {
   ArmComparison,
   TriggerDiff,
@@ -182,9 +260,29 @@ export type {
 } from "../eval-readers.js";
 export type { PowerGate } from "../eval-regression.js";
 export type { RateBound } from "../eval-rate-bound.js";
-export { assertImproves } from "../eval-improves.js";
+/**
+ * Gate one arm improving on another on a metric.
+ *
+ * @deprecated Gate in the `assert` of a `defineEval`: `abTest` puts the
+ * verdict per metric in `report.deltas`. Deleted at the next major.
+ * @public
+ */
+export const assertImproves: (report: EvalReport, opts: ImprovesGate) => void =
+  improves;
 export type { ImprovesGate } from "../eval-improves.js";
-export { assertRates } from "../eval-rate-gate.js";
+
+/**
+ * Gate an arm's checks, or a trigger-rate report's firing, on a rate.
+ *
+ * @deprecated Gate in the `assert` of a `defineEval`, on the rate `Stat`s its
+ * report holds (`triggerRate` puts the firing rate in `report.rate`). Deleted
+ * at the next major.
+ * @public
+ */
+export const assertRates: {
+  (report: EvalReport, opts: ArmRateGate): void;
+  (report: TriggerRateReport, opts: TriggerRateGate): void;
+} = rates;
 export type { RateGate, ArmRateGate } from "../eval-rate-gate.js";
 export type { BaselineFile, DiffOptions } from "../eval-baseline.js";
 // `compare`'s verdict and the interval a 0/1 metric is judged by.
@@ -220,3 +318,75 @@ export function experimental_outputStyleArms(
   return outputStyleArmsWith(path, defaultAdapter, worldHost);
 }
 export type { OutputStyleArms } from "../output-style-arms.js";
+
+// --- the eval kit: describe an eval as cases, a task, a scorer and a report ---
+// The shape that replaces the kind keys (`runEval`, `measureTriggerRate`) and
+// the report readers above. Free: each piece builds a value, and only
+// `testbud eval` (or `paid_runEval`) spends.
+
+/**
+ * The same `defineEval` as the root's, here beside the pieces it takes, so an
+ * eval file built from them imports from one door. It accepts both shapes.
+ */
+export { defineEval } from "../eval-define.js";
+export { scorer, aggregator } from "../core/eval-kit.js";
+export { stat } from "../core/eval-stat.js";
+export type {
+  AgentText,
+  Aggregator,
+  Bill,
+  CannotTell,
+  Capability,
+  CaseSamples,
+  Coverage,
+  Dropped,
+  EvalParts,
+  InputReader,
+  KeyData,
+  KeySchema,
+  Observed,
+  ObservedHost,
+  PieceLabel,
+  PieceMeta,
+  ReadAStatInAClaim,
+  ReduceInput,
+  Run,
+  RunOf,
+  RunRequest,
+  Sample,
+  Samples,
+  ScoreContext,
+  Scored,
+  Scorer,
+  ShResult,
+  Stat,
+  TestReport,
+  UsageSummary,
+} from "../core/eval-kit-types.js";
+export type { AbDeltaValue, Better } from "../core/eval-ab-delta.js";
+export type {
+  MeanValue,
+  MetricValue,
+  RateValue,
+  UsageValue,
+} from "../core/eval-statistics.js";
+export { abTest } from "../core/eval-ab-test.js";
+export type {
+  AbArm,
+  AbReport,
+  AbTestOptions,
+  ArmedCase,
+  Field,
+} from "../core/eval-ab-test.js";
+export { triggerRate } from "../eval-trigger-rate.js";
+export type {
+  LiteralSkill,
+  Register,
+  SkillId,
+  SkillIdOf,
+  TriggerCase,
+  TriggerReport,
+  TriggerRequest,
+  TriggerRateOptions,
+  TriggerWithFprReport,
+} from "../eval-trigger-rate.js";

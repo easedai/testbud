@@ -7316,12 +7316,6 @@
     }
   },
   "src/stats.ts": {
-    "functional/no-let": {
-      "count": 5
-    },
-    "functional/no-loop-statements": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -7329,9 +7323,6 @@
       "count": 2
     },
     "max-statements": {
-      "count": 2
-    },
-    "sonarjs/arguments-order": {
       "count": 1
     }
   },
