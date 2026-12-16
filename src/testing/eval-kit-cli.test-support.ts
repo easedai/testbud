@@ -130,6 +130,10 @@ export function kitCliCases(fake: KitCliFake): void {
     const r = runCli(fake, { score: SAID_YES, reply: "yes" });
     // Guards: the new form runs through `testbud eval`, and a TRUE claim passes.
     expect(r.status, r.out).toBe(0);
+    // Guards: each judged claim is a check, so the summary counts a pass, never
+    // the "0 checks" line of a file that verified nothing.
+    expect(r.out).not.toMatch(/\b0 checks\b/i);
+    expect(r.out).toMatch(/^1 passed\.$/m);
   });
 
   it("a claim that does not hold exits non-zero", () => {

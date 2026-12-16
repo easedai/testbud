@@ -22,13 +22,24 @@ export type KitOutcome<R> =
       readonly why: string;
       readonly bill: UsageSummary;
       readonly report?: R;
+      /** The claims the gate judged: 0 when it never reached one. */
+      readonly claims: number;
       /** Judged over what the eval lock recorded: nothing ran. */
       readonly replayed?: true;
     }
   | {
-      readonly kind: "measured" | "passed";
+      readonly kind: "measured";
       readonly bill: UsageSummary;
       readonly report: R;
+      /** Judged over what the eval lock recorded: nothing ran. */
+      readonly replayed?: true;
+    }
+  | {
+      readonly kind: "passed";
+      readonly bill: UsageSummary;
+      readonly report: R;
+      /** The claims the gate judged, each TRUE. */
+      readonly claims: number;
       /** Judged over what the eval lock recorded: nothing ran. */
       readonly replayed?: true;
     };
@@ -45,7 +56,14 @@ export function gated<R>(
 ): Extract<KitOutcome<R>, { readonly kind: "measured" | "passed" | "failed" }> {
   if (gate === undefined) return { kind: "measured", bill: ctx.bill, report };
   const v = judgeGate(gate, report, { root: ctx.root, missing: ctx.missing });
+  const { claims } = v;
   return v.verdict === "pass"
-    ? { kind: "passed", bill: ctx.bill, report }
-    : { kind: "failed", why: `${v.truth}: ${v.why}`, bill: ctx.bill, report };
+    ? { kind: "passed", bill: ctx.bill, report, claims }
+    : {
+        kind: "failed",
+        why: `${v.truth}: ${v.why}`,
+        bill: ctx.bill,
+        report,
+        claims,
+      };
 }

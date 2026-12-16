@@ -243,15 +243,27 @@ const kitVerdictCases = (adapter: HarnessAdapter): void => {
 
 test("a replayed six-concept outcome prints no bill: nothing ran", () => {
   const bill = billOf([paidUsage(1)]);
-  const ran = kitVerdict({ kind: "passed", bill, report: {} }, "x");
+  const ran = kitVerdict({ kind: "passed", bill, claims: 1, report: {} }, "x");
   const replayed = kitVerdict(
-    { kind: "passed", bill, report: {}, replayed: true },
+    { kind: "passed", bill, claims: 1, report: {}, replayed: true },
     "x",
   );
   // Guards: --check never reports the recorded spend as if it had just run.
   assert.deepEqual(ran.lines, [billLine(bill)]);
   assert.equal(replayed.lines.includes(billLine(bill)), false);
   assert.equal(replayed.outcome.kind, "passed");
+});
+
+test("a six-concept outcome counts each claim its gate judged as a check", () => {
+  const bill = billOf([paidUsage(1)]);
+  const checks = [
+    kitVerdict({ kind: "passed", bill, claims: 2, report: {} }, "x"),
+    kitVerdict({ kind: "failed", why: "f", bill, claims: 3 }, "x"),
+    kitVerdict({ kind: "measured", bill, report: {} }, "x"),
+    kitVerdict({ kind: "incomplete", why: "lost", bill }, "x"),
+  ].map((v) => v.checks);
+  // Guards: a gated pass reads as checks made; no gate or no report makes none.
+  assert.deepEqual(checks, [2, 3, 0, 0]);
 });
 
 const kitRunCases = (adapter: HarnessAdapter): void => {

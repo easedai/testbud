@@ -39,7 +39,7 @@ const passing = (v: { readonly one: Stat<number> }): Claim => v.one.atLeast(1);
 describe("judgeGate", () => {
   it("passes when every claim is TRUE", () => {
     // Guards: a true claim over a measured statistic is the one way to pass.
-    expect(verdict(passing)).toEqual({ verdict: "pass" });
+    expect(verdict(passing)).toEqual({ verdict: "pass", claims: 1 });
   });
 
   it("fails on a promise, nothing, an empty list or a non-claim", () => {
@@ -150,5 +150,17 @@ describe("the gate's view", () => {
   it("refuses a report key named every", () => {
     // Guards: a statistic named `every` cannot shadow the gate's claim.
     expect(() => gateView({ every: one }, "report")).toThrow(TypeError);
+  });
+});
+
+describe("judgeGate's claim count", () => {
+  it("counts each claim it judged, so a pass is never a gate that checked nothing", () => {
+    const two = (v: { readonly one: Stat<number> }): readonly Claim[] => [
+      v.one.atLeast(1),
+      v.one.atMost(1),
+    ];
+    // Guards: the runner counts these as the file's checks.
+    expect(verdict(two)).toEqual({ verdict: "pass", claims: 2 });
+    expect(verdict(() => undefined)).toMatchObject({ claims: 0 });
   });
 });

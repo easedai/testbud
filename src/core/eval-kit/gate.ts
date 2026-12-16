@@ -88,13 +88,17 @@ export function gateView(x: unknown, path: string): unknown {
   );
 }
 
-/** How a gate ended. */
+/**
+ * How a gate ended, and how many claims it returned: each is a check the run
+ * made, so a passing gate is told apart from a file that checked nothing.
+ */
 export type GateVerdict =
-  | { readonly verdict: "pass" }
+  | { readonly verdict: "pass"; readonly claims: number }
   | {
       readonly verdict: "fail";
       readonly truth: "false" | "unknown" | "refused";
       readonly why: string;
+      readonly claims: number;
     };
 
 const shown = (x: unknown): string =>
@@ -104,6 +108,7 @@ const refused = (why: string): GateVerdict => ({
   verdict: "fail",
   truth: "refused",
   why,
+  claims: 0,
 });
 
 const isThenable = (x: unknown): x is PromiseLike<unknown> =>
@@ -139,9 +144,10 @@ function judged(
 ): GateVerdict {
   if ("verdict" in claims) return claims;
   const r = judgeClaim(and(claims, "the gate"), ctx);
+  const n = claims.length;
   return r.v === "true"
-    ? { verdict: "pass" }
-    : { verdict: "fail", truth: r.v, why: r.why };
+    ? { verdict: "pass", claims: n }
+    : { verdict: "fail", truth: r.v, why: r.why, claims: n };
 }
 
 /** Run the gate over the report's view and judge its claims, Kleene AND. */

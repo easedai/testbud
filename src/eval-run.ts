@@ -59,7 +59,7 @@ import {
 } from "./eval.js";
 import { reportText, ungatedLine } from "./eval-print.js";
 import type { Paint } from "./term-render.js";
-import { recordUngated } from "./check-count.js";
+import { recordCheck, recordUngated } from "./check-count.js";
 import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
@@ -300,6 +300,8 @@ async function runKit(
 ): Promise<EvalOutcome<unknown>> {
   const v = await runKitForm(def, o);
   v.lines.forEach(say);
+  // Each claim the gate judged is a check the file made.
+  recordCheck(v.checks);
   if (v.outcome.kind === "measured") recordUngated();
   if (v.outcome.kind === "refused") return refused(v.outcome.message);
   if (v.outcome.kind !== "failed") return v.outcome;

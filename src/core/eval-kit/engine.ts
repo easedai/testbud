@@ -265,7 +265,8 @@ function reduceAndGate<C, V, R>(
   missing: number,
 ): KitOutcome<R> {
   const r = reduce(def, run);
-  if ("why" in r) return { kind: "failed", why: r.why, bill: run.bill };
+  if ("why" in r)
+    return { kind: "failed", why: r.why, bill: run.bill, claims: 0 };
   return gated(def.assert, r.report, {
     bill: run.bill,
     root: run.root,

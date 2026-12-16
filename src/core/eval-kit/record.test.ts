@@ -52,7 +52,7 @@ const roundTrip = (entry: ReturnType<typeof lockEntryOf>) =>
 describe("lockEntryOf", () => {
   it("records each statistic as what a claim reads of it, and the rest as JSON", () => {
     const entry = lockEntryOf(
-      { kind: "passed", bill, report: reportOver(0.5, root) },
+      { kind: "passed", bill, claims: 1, report: reportOver(0.5, root) },
       root,
     );
     // Guards: --check re-judges claims, so the record keeps the result, the
@@ -79,7 +79,12 @@ describe("lockEntryOf", () => {
 
   it("refuses to record a report value JSON would write lossily, naming its path", () => {
     const entry = lockEntryOf(
-      { kind: "passed", bill, report: { ...reportOver(1, root), at: () => 1 } },
+      {
+        kind: "passed",
+        bill,
+        claims: 1,
+        report: { ...reportOver(1, root), at: () => 1 },
+      },
       root,
     );
     // Guards (P0): JSON drops a function, so --check would judge a report that never was.
@@ -90,7 +95,7 @@ describe("lockEntryOf", () => {
   it.each([
     { kind: "incomplete", why: "no evidence", bill },
     { kind: "refused", why: "no sandbox" },
-    { kind: "failed", why: "report threw", bill },
+    { kind: "failed", why: "report threw", bill, claims: 0 },
   ] as const)("records no measurement for a $kind run", (outcome) => {
     // Guards: a lock claims a measurement; a run that measured nothing writes none.
     expect(lockEntryOf(outcome, root).kind).toBe("unrecorded");
@@ -100,7 +105,7 @@ describe("lockEntryOf", () => {
 describe("restoredReport", () => {
   it("restores statistics a claim judges as it judged the run's", () => {
     const entry = lockEntryOf(
-      { kind: "passed", bill, report: reportOver(0.5, root) },
+      { kind: "passed", bill, claims: 1, report: reportOver(0.5, root) },
       root,
     );
     const fresh = {};
@@ -121,7 +126,7 @@ describe("restoredReport", () => {
 
   it("restores a statistic of another plan as foreign, so a claim on it is UNKNOWN", () => {
     const entry = lockEntryOf(
-      { kind: "passed", bill, report: reportOver(1, {}) },
+      { kind: "passed", bill, claims: 1, report: reportOver(1, {}) },
       root,
     );
     const fresh = {};

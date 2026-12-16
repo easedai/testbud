@@ -41,10 +41,15 @@ export interface KitWiring {
   readonly lockName?: string;
 }
 
-/** How the run ended, and the lines it prints to stdout before its verdict. */
+/**
+ * How the run ended, the lines it prints to stdout before its verdict, and the
+ * checks it made: each claim its gate judged, so the runner's summary tells a
+ * gated pass from a file that checked nothing.
+ */
 export interface KitVerdict {
   readonly outcome: EvalOutcome<unknown>;
   readonly lines: readonly string[];
+  readonly checks: number;
 }
 
 const UNWIRED =
@@ -81,6 +86,16 @@ export function kitVerdict(
   outcome: KitOutcome<unknown>,
   label: string,
 ): KitVerdict {
+  const checks =
+    outcome.kind === "passed" || outcome.kind === "failed" ? outcome.claims : 0;
+  return { ...endOf(outcome, label), checks };
+}
+
+/** The outcome and lines of how the engine's run ended. */
+function endOf(
+  outcome: KitOutcome<unknown>,
+  label: string,
+): Omit<KitVerdict, "checks"> {
   switch (outcome.kind) {
     case "skipped":
       return {
@@ -113,7 +128,7 @@ const spentLine = (o: {
 /** A run that measured: `passed` under its gate, `measured` with none. */
 function ran(
   o: Extract<KitOutcome<unknown>, { readonly kind: "measured" | "passed" }>,
-): KitVerdict {
+): Omit<KitVerdict, "checks"> {
   const bill = spentLine(o);
   return {
     outcome: { kind: o.kind, report: o.report },
@@ -126,7 +141,7 @@ function lost(
   spent: { readonly bill: UsageSummary; readonly replayed?: true },
   message: string,
   report?: unknown,
-): KitVerdict {
+): Omit<KitVerdict, "checks"> {
   return {
     outcome: { kind: "failed", code: 1, message, report },
     lines: [spentLine(spent)],
