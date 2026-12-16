@@ -3331,6 +3331,31 @@ test("a legacy ctx.usage passes a plain-number parser's own durationMs through",
   assert.equal(legacyUsage(out, engine, reportedOnly).durationMs, 99);
 });
 
+test("legacyUsage: a parser that reports no usage reads as the engine's numbers", () => {
+  const engine: RunUsage = {
+    costUsd: { state: "reported", value: 0.5 },
+    durationMs: 99,
+    tokens: { state: "reported", value: { input: 1, output: 2 } },
+    cacheTokens: { state: "reported", value: { creation: 0, read: 0 } },
+  };
+  const out = { code: 0, stdout: "" };
+  // A JavaScript parser can leave `usage` out, which the type forbids.
+  const noUsage: ModelOutputParser = (o) => {
+    const run = { ...parseClaudeRun(o) };
+    Reflect.deleteProperty(run, "usage");
+    return run;
+  };
+  // Guards: no usage at all reads as the engine's numbers, not as zeros.
+  assert.deepEqual(legacyUsage(out, engine, noUsage), {
+    costUsd: 0.5,
+    durationMs: 99,
+    inputTokens: 1,
+    outputTokens: 2,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 0,
+  });
+});
+
 test("closedRun: a signal is not a clean exit, and the timeout is named", () => {
   const killed = closedRun({
     code: null,
