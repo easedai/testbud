@@ -58,6 +58,13 @@ export type Aggregator<V, R, C = unknown> = ((
 export interface EvalDef<C, V, R> {
   /** Names the lock file. */
   readonly name?: string;
+  /**
+   * The eval lock's settings: `env` names each environment variable the
+   * result depends on (a value read in `task` or `score`), so `--check` goes
+   * stale when one changes. Never name a secret: a hash of a short value can
+   * be guessed.
+   */
+  readonly lock?: { readonly env?: readonly string[] };
   readonly cases: (io: InputReader) => readonly C[];
   /** Repetitions per case: required, a whole number >= 1. */
   readonly trials: number;
@@ -104,6 +111,9 @@ const Reason = Schema.String.check(
 
 const DefSchema = Schema.Struct({
   name: Schema.optional(Schema.String),
+  lock: Schema.optional(
+    Schema.Struct({ env: Schema.optional(Schema.Array(Schema.String)) }),
+  ),
   cases: fn("cases"),
   task: fn("task"),
   score: fn("score"),

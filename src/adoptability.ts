@@ -33,6 +33,7 @@ import type {
 import type { EvalHost } from "./core/eval-host.js";
 import { confinedOrRefused } from "./scan-behavioral.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
+import { lostBecause } from "./core/run-loss.js";
 
 /**
  * The harness CLI did not run, as distinct from running and finding nothing.
@@ -253,9 +254,10 @@ async function draftIn(
  * machine-verifiable references found" — a valid-looking answer to a question
  * nothing ever asked (found on review of #265). Thrown rather than returned
  * empty, because "the run failed" and "the model found nothing" are different
- * answers and the caller has to be able to say which. `runError` is the
- * driver's own reader for a failure the exit code does not carry — a refusal
- * or a turn error inside a zero-exit run.
+ * answers and the caller has to be able to say which. `lostBecause` decides
+ * it as every scored run is decided: the exit code and the timeout first,
+ * then the driver's own reader for a failure the exit code does not carry — a
+ * refusal or a turn error inside a zero-exit run.
  */
 function readDraft(
   out: Readonly<RunOut>,
@@ -266,8 +268,8 @@ function readDraft(
       `the harness CLI exited ${String(out.code)}${out.stderr ? `: ${out.stderr.trim().slice(0, 200)}` : " with no output"}`,
     );
   }
-  const driverError = reader.runError?.(out) ?? null;
-  if (driverError !== null) throw new DraftRunFailed(driverError);
+  const lost = lostBecause(out, reader);
+  if (lost !== null) throw new DraftRunFailed(lost);
   return parseDraftJson(reader.parse(out).output);
 }
 

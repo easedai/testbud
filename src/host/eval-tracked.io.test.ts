@@ -23,7 +23,7 @@ import { pathToFileURL } from "node:url";
 import { keyOfUrl } from "./eval-code-files.io.js";
 import { lockTrackingFor, type ResolverFor } from "./eval-tracked.io.js";
 import { RECORDER_SLOT } from "../core/eval-recorder-slot.js";
-import type { RecordedRun } from "../core/eval-tracked.js";
+import type { LockTracking, RecordedRun } from "../core/eval-tracked.js";
 
 const setRecorded = (run: RecordedRun): void => {
   Reflect.set(globalThis, RECORDER_SLOT, run);
@@ -87,27 +87,36 @@ function recordedRun(dir: string): RecordedRun {
   };
 }
 
-describe("refusal", () => {
-  it("with no recorder loaded, says how to run it", () => {
+/** Why `readiness` is not ready, or "" when it is. */
+const whyOf = (t: {
+  readonly readiness: LockTracking["readiness"];
+}): string => {
+  const r = t.readiness();
+  return r.kind === "ready" ? "" : `${r.kind}: ${r.why}`;
+};
+
+describe("readiness", () => {
+  it("with no recorder loaded, refuses and says how to run it", () => {
     const dir = project(false);
     try {
       assert.match(
-        lockTrackingFor(join(dir, "x.eval.mjs")).refusal() ?? "",
-        /testbud eval --update/,
+        whyOf(lockTrackingFor(join(dir, "x.eval.mjs"))),
+        /^refused: .*testbud eval --update/,
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("on a Node without registerHooks, names the version that has it", () => {
+  it("on a Node without registerHooks, records untracked and names the version that tracks", () => {
     const dir = project(false);
     try {
       setRecorded({ ...recordedRun(dir), hooks: false });
       const t = lockTrackingFor(join(dir, "x.eval.mjs"));
-      assert.match(t.refusal() ?? "", /22\.15/);
+      // Guards (P1): Node 22.12-22.14 is inside engines, so it is untracked, never refused.
+      assert.match(whyOf(t), /^untracked: .*Node 22\.15/);
       setRecorded(recordedRun(dir));
-      assert.equal(t.refusal(), undefined);
+      assert.equal(whyOf(t), "");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

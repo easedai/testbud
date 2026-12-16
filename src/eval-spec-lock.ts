@@ -34,13 +34,13 @@ import type { SkillPrompts } from "./scan-behavioral.js";
 import type { RunRequest } from "./core/eval-kit/run.js";
 import type { LockedPlan } from "./core/eval-kit/engine.js";
 
-const KNOB = v.omit("knob");
-const COVERED = v.omit("covered");
+export const KNOB = v.omit("knob");
+export const COVERED = v.omit("covered");
 const PLACEMENT = v.omit("placement");
-const LOCK_CONFIG = v.omit("lock-config");
+export const LOCK_CONFIG = v.omit("lock-config");
 
 /** A local run env: where the runs execute; its `reason` is prose. */
-const LOCAL_ENV = v.optional(
+export const LOCAL_ENV = v.optional(
   v.struct({
     kind: v.text(),
     inherit: v.optional(v.text()),
@@ -163,7 +163,8 @@ const KIT_REQUEST = v.struct({
   effort: v.optional(v.data()),
   tools: v.optional(v.list(v.text())),
   stubSkillBodies: v.optional(v.bool()),
-  timeoutMs: KNOB,
+  // How long a run may go before it is killed and lost: a tighter one loses runs a looser one scores.
+  timeoutMs: v.optional(v.number()),
 } satisfies FieldsOf<RunRequest>);
 
 /**

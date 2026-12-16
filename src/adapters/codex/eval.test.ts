@@ -27,6 +27,7 @@ import {
   CODEX_TRIGGER_RATE_EXPERIMENTAL,
   codexLiveDriver,
 } from "./eval.js";
+import { readModelRun } from "../../core/parsed-model-run.js";
 
 // Real plain turn.
 const PLAIN = [
@@ -146,9 +147,35 @@ test("installCodexSkills materializes a plugin's skills into <cwd>/.agents/skill
 });
 
 test("paid_codexEvalDriver wires the codex parser + rate-limit detector", () => {
-  assert.equal(paid_codexEvalDriver.parse, parseCodexEvalRun);
   assert.equal(paid_codexEvalDriver.runError, codexRunError);
   assert.equal(typeof paid_codexEvalDriver.runner, "function");
+  const out = { code: 0, stdout: SKILL };
+  // Guards: the engine reads the driver's run through the parser that says
+  // what Codex did not report.
+  assert.deepEqual(
+    readModelRun(paid_codexEvalDriver.parse, out, "codex"),
+    parseCodexEvalRun(out),
+  );
+});
+
+test("paid_codexEvalDriver.parse returns the plain numbers a wrapping adapter reads", () => {
+  const plain = paid_codexEvalDriver.parse({ code: 0, stdout: SKILL });
+  // Guards: the public read keeps the shape it had before `Reported`, so an
+  // adapter doing arithmetic on it gets numbers, never NaN.
+  assert.equal(plain.turns, 2);
+  assert.deepEqual(plain.usage, {
+    costUsd: 0,
+    durationMs: 0,
+    inputTokens: 23704,
+    outputTokens: 110,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 16640,
+  });
+  assert.equal(plain.costObserved, false);
+  assert.equal(
+    paid_codexEvalDriver.parse({ code: 0, stdout: "" }).usage.inputTokens,
+    0,
+  );
 });
 
 test("paid_codexEvalDriver flags trigger-rate EXPERIMENTAL (Codex-only, not supported)", () => {

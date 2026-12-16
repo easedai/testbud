@@ -11,6 +11,7 @@ import { evalHost } from "./host/workspace-host.io.js";
 import { withTestbudRunner } from "./core/eval-load-phase.js";
 import { foreignRunnerRefusal } from "./core/foreign-runner.js";
 import assert from "node:assert/strict";
+import { readModelRun } from "./core/parsed-model-run.js";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createServer, type Server } from "node:net";
 // eslint-disable-next-line local/harness-scope -- the subject is the harness runEval drives, which is the default
@@ -65,6 +66,7 @@ import {
   type RunOut,
   type ParsedModelRun,
   type ModelOutputParser,
+  legacyUsage,
   spawnAgent,
   closedRun,
   startFailure,
@@ -906,6 +908,41 @@ test("a checks-scored run aggregates usage like any other (the cost source)", as
   // The duration is the engine's own wall clock, never the harness's claim.
   assert.equal(typeof usage?.meanDurationMs, "number");
   assert.equal(usage?.costUnreportedRuns, 0);
+});
+
+test("claudeEvalDriver.parse returns the plain numbers a wrapping adapter reads", () => {
+  const stream = JSON.stringify({
+    type: "result",
+    result: "ok",
+    num_turns: 1,
+    total_cost_usd: 0.02,
+    duration_ms: 1000,
+    usage: {
+      input_tokens: 100,
+      output_tokens: 50,
+      cache_read_input_tokens: 10,
+    },
+  });
+  const out = { code: 0, stdout: stream };
+  const plain = claudeEvalDriver.parse(out);
+  // Guards: the public read keeps the shape it had before `Reported`, so an
+  // adapter doing arithmetic on it gets numbers, never NaN.
+  assert.equal(plain.turns, 1);
+  assert.deepEqual(plain.usage, {
+    costUsd: 0.02,
+    durationMs: 1000,
+    inputTokens: 100,
+    outputTokens: 50,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 10,
+  });
+  assert.equal(plain.costObserved, true);
+  // Guards: the engine still reads the run through the parser that says what
+  // was not reported.
+  assert.deepEqual(
+    readModelRun(claudeEvalDriver.parse, out, "h"),
+    parseClaudeRun(out),
+  );
 });
 
 test("a checks-scored A/B carries each arm's usage", async () => {
@@ -3251,6 +3288,49 @@ test("a legacy measure reads ctx.usage.costUsd and outputTokens as numbers", asy
   assert.equal(report.arms.baseline?.usage.meanCostUsd, 0.01);
 });
 
+test("a legacy ctx.usage passes a plain-number parser's own durationMs through", () => {
+  const facts: Omit<ParsedModelRun, "turns" | "usage"> = {
+    output: "",
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    subagents: [],
+    replies: { observable: true, items: [] },
+  };
+  const own: ModelOutputParser = () => ({
+    ...facts,
+    turns: 1,
+    usage: {
+      costUsd: 0.5,
+      durationMs: 4321,
+      inputTokens: 1,
+      outputTokens: 2,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+    },
+  });
+  const engine: RunUsage = {
+    costUsd: { state: "reported", value: 0.5 },
+    durationMs: 99,
+    tokens: { state: "reported", value: { input: 1, output: 2 } },
+    cacheTokens: { state: "reported", value: { creation: 0, read: 0 } },
+  };
+  const out = { code: 0, stdout: "" };
+  // Guards: a parser in the plain spelling keeps the duration it reported,
+  // as `ctx.usage` always carried it.
+  assert.equal(legacyUsage(out, engine, own).durationMs, 4321);
+  const reportedOnly: ModelOutputParser = () => ({
+    ...facts,
+    turns: { state: "reported", value: 1 },
+    usage: {
+      costUsd: engine.costUsd,
+      tokens: engine.tokens,
+      cacheTokens: engine.cacheTokens,
+    },
+  });
+  // Guards: a parser that reports no duration is timed by the engine.
+  assert.equal(legacyUsage(out, engine, reportedOnly).durationMs, 99);
+});
+
 test("closedRun: a signal is not a clean exit, and the timeout is named", () => {
   const killed = closedRun({
     code: null,
@@ -4370,7 +4450,9 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
       usage: NO_USAGE_RUN,
     }),
     model: "sonnet",
-    runError: (o) => (o.stdout.includes("BOOM") ? "rate limited" : null),
+    loss: {
+      runError: (o) => (o.stdout.includes("BOOM") ? "rate limited" : null),
+    },
   });
   assert.deepEqual(r, { fired: [], errored: true });
 });

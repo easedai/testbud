@@ -31,6 +31,7 @@ import {
   type LockTracking,
   type RecordedRun,
   type TrackedInputs,
+  type TrackingReadiness,
 } from "../core/eval-tracked.js";
 import {
   keyOfUrl,
@@ -78,7 +79,7 @@ export function lockTrackingFor(
       : sha256short(readFileSync(path));
   const at = { entry, root, hashFile };
   return {
-    refusal: () => refusalOf(recorded()),
+    readiness: () => readinessOf(recorded()),
     record: (declaredEnv) =>
       recordRun(recorded() ?? EMPTY_RUN, { ...at, declaredEnv }),
     drift: (tracked, declaredEnv) =>
@@ -89,18 +90,28 @@ export function lockTrackingFor(
   };
 }
 
-function refusalOf(run: RecordedRun | undefined): string | undefined {
+function readinessOf(run: RecordedRun | undefined): TrackingReadiness {
   if (run === undefined)
-    return (
-      "this process did not start under `testbud eval`, which preloads the " +
-      "recorder that names the code an eval runs, so this lock cannot track " +
-      "it. Record the lock with `testbud eval --update`."
-    );
+    return {
+      kind: "refused",
+      why:
+        "this process did not start under `testbud eval`, which preloads the " +
+        "recorder that names the code an eval runs, so this lock cannot track " +
+        "it. Record the lock with `testbud eval --update`.",
+    };
+  // A Node inside the engines range but below 22.15 has no resolve hook: the
+  // lock is still written, tracking nothing, and says how to make it track.
   return run.hooks
-    ? undefined
-    : `recording the code an eval imports needs Node 22.15 or newer ` +
-        `(module.registerHooks); this is Node ${process.versions.node}. ` +
-        `Upgrade Node and run \`testbud eval --update\` again.`;
+    ? { kind: "ready" }
+    : {
+        kind: "untracked",
+        why:
+          `recorded WITHOUT tracking the eval's code: recording the code an ` +
+          `eval imports needs Node 22.15 or newer (module.registerHooks), and ` +
+          `this is Node ${process.versions.node}, so an edit to the eval's code ` +
+          `or a file it reads replays this result. Upgrade to Node 22.15+ and ` +
+          `run \`testbud eval --update\` again to track it.`,
+      };
 }
 
 interface At {

@@ -13,9 +13,11 @@ import * as Result from "effect/Result";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type {
   AgentRunArgs,
+  EvalDriver,
   ModelOutputParser,
   RunOut,
 } from "./core/eval-driver.js";
+import { LostRun } from "./core/eval-kit/execute.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import {
@@ -114,7 +116,8 @@ const earlierShape =
       cacheCreationTokens: 1,
       cacheReadTokens: 2,
     },
-    ...(costObserved === undefined ? {} : { costObserved }),
+    // Absent means true; spelled out, so a built-in parser's own flag is not inherited.
+    costObserved: costObserved ?? true,
   });
 
 const earlierShapeCases = (adapter: HarnessAdapter): void => {
@@ -276,6 +279,62 @@ const placeCases = (adapter: HarnessAdapter): void => {
     expect(scored).toBe(false);
   });
 };
+
+/** A run that did not complete, as a runner hands it back. */
+const UNFINISHED: Readonly<Record<string, RunOut>> = {
+  "a crash with no error event (exit 101)": {
+    code: 101,
+    stdout: "",
+    stderr: "panic: stream closed",
+  },
+  "a run the timeout killed": {
+    code: -1,
+    signal: "SIGKILL",
+    stdout: "",
+    timedOut: true,
+  },
+};
+
+const lossCases = (adapter: HarnessAdapter): void => {
+  for (const [what, out] of Object.entries(UNFINISHED)) {
+    it(`${what} is lost even when the driver's runError calls it clean`, async () => {
+      if (!adapter.harnessTesting) throw new Error("not a live adapter");
+      const live = await adapter.liveDriver();
+      const runner = (): Promise<RunOut> => Promise.resolve(out);
+      const port = await portOf(adapter, runner, {
+        live: {
+          ...live,
+          evalDriver: { ...live.evalDriver, runner, runError: () => null },
+        },
+      });
+      let scored = false;
+      // Guards (P0): a driver's hook can only add a loss, never clear one the process facts decided.
+      await expect(
+        seen(port, { prompt: "p" }, () => {
+          scored = true;
+        }),
+      ).rejects.toBeInstanceOf(LostRun);
+      expect(scored).toBe(false);
+    });
+
+    it(`${what} is lost on a third-party driver with no runError`, async () => {
+      if (!adapter.harnessTesting) throw new Error("not a live adapter");
+      const live = await adapter.liveDriver();
+      const runner = (): Promise<RunOut> => Promise.resolve(out);
+      // A driver written against the port before `runError` existed: a runner and a parser.
+      const thirdParty: EvalDriver = { runner, parse: live.evalDriver.parse };
+      const port = await portOf(adapter, runner, {
+        live: { ...live, evalDriver: thirdParty },
+      });
+      // Guards (P0): loss is decided from facts every run has, not by an optional hook.
+      await expect(seen(port, { prompt: "p" }, () => "scored")).rejects.toThrow(
+        /lost/,
+      );
+    });
+  }
+};
+
+sharedSuite("live run port: a run that did not complete is lost", lossCases);
 
 const refusalCases = (adapter: HarnessAdapter): void => {
   it("refuses stubbed skill bodies on a harness that installs the real ones", async () => {

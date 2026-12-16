@@ -18,15 +18,19 @@
  * - the six-concept eval's run port over that driver hands the scorer the
  *   same: a silent run's `Run` carries no cost, tokens or turns, reads the
  *   file the agent wrote, and runs no `sh` on the host unasked. The runner is
- *   a stand-in that prints nothing, so no binary or model is reached.
+ *   a stand-in that prints nothing, so no binary or model is reached;
+ * - a run that crashed (a non-zero exit) or that the timeout killed is lost
+ *   through that port, never handed to the scorer, whatever the driver's own
+ *   `runError` says of it (`./core/run-loss.ts`): a lost run is not a miss.
  */
 import { join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { DeclaredHook, HarnessTestDriver } from "./core/harness-driver.js";
 import type { ConformanceResult } from "./adapter-conformance.js";
-import type { EvalDriver } from "./core/eval-driver.js";
-import { reportedModelRun } from "./core/parsed-model-run.js";
+import type { EvalDriver, RunOut } from "./core/eval-driver.js";
+import { readModelRun } from "./core/parsed-model-run.js";
+import { LostRun } from "./core/eval-kit/execute.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import type { Run } from "./core/eval-kit/run.js";
 import { liveRunPort } from "./eval-kit-live.js";
@@ -124,8 +128,9 @@ function extensionProblems(driver: HarnessTestDriver): readonly string[] {
  */
 /** A silent run (exit 0, no output) reports no usage and no turn count. */
 function evalProblems(evalDriver: EvalDriver): readonly string[] {
-  const run = reportedModelRun(
-    evalDriver.parse({ code: 0, stdout: "" }),
+  const run = readModelRun(
+    evalDriver.parse,
+    { code: 0, stdout: "" },
     evalDriver.harness ?? "the eval driver",
   );
   const facts = {
@@ -194,6 +199,89 @@ async function kitPortProblems(
   );
 }
 
+/** A crashed and a killed run, each as a stand-in runner returns it. */
+const BROKEN_RUNS = {
+  "a crash (exit 101)": { code: 101, stdout: "", stderr: "panic" },
+  "a run the timeout killed": { code: -1, stdout: "", timedOut: true },
+} as const;
+
+/** Where a run the stand-in runner returned ended up. */
+type RunEnd =
+  | { readonly kind: "scored" }
+  | { readonly kind: "lost" }
+  | { readonly kind: "threw"; readonly why: string };
+
+/** The run port over `live`, its runner returning `out`. */
+function portReturning(
+  harness: string,
+  live: HarnessLiveDriver,
+  out: Readonly<RunOut>,
+) {
+  const runner: HarnessLiveDriver["evalDriver"]["runner"] = () =>
+    Promise.resolve(out);
+  return liveRunPort({
+    harness,
+    live: { ...live, evalDriver: { ...live.evalDriver, runner } },
+    place: {
+      sandbox: { dangerouslyUnsandboxed: "conformance: no agent runs" },
+    },
+    defaults: {},
+    host: undefined,
+    machine: memoryMachine(),
+  });
+}
+
+/** Whether `out` reached the scorer through the run port, or was lost. */
+async function reachedScorer(
+  harness: string,
+  live: HarnessLiveDriver,
+  out: Readonly<RunOut>,
+): Promise<RunEnd> {
+  const port = portReturning(harness, live, out);
+  await port.begin?.(1);
+  try {
+    return await port.run({ prompt: "conformance" }, () =>
+      Promise.resolve({ kind: "scored" } as const),
+    );
+  } catch (e) {
+    return e instanceof LostRun
+      ? { kind: "lost" }
+      : { kind: "threw", why: String(e) };
+  }
+}
+
+/** What a run that should have been lost became instead. */
+function wrongEnd(end: RunEnd): string | undefined {
+  switch (end.kind) {
+    case "lost":
+      return undefined;
+    case "scored":
+      return "handed to the scorer";
+    case "threw":
+      return `neither scored nor lost (${end.why})`;
+  }
+}
+
+/** A crashed or killed run is lost through the run port, never scored. */
+async function lostRunProblems(
+  harness: string,
+  live: HarnessLiveDriver,
+): Promise<readonly string[]> {
+  const seen = await Promise.all(
+    Object.entries(BROKEN_RUNS).map(
+      async ([what, out]) =>
+        [what, wrongEnd(await reachedScorer(harness, live, out))] as const,
+    ),
+  );
+  return seen.flatMap(([what, wrong]) =>
+    wrong === undefined
+      ? []
+      : [
+          `run port: ${what} was ${wrong}; a run that did not complete is lost, never evidence`,
+        ],
+  );
+}
+
 export async function runDriverConformance(
   adapter: HarnessAdapter,
 ): Promise<ConformanceResult> {
@@ -208,6 +296,7 @@ export async function runDriverConformance(
     ...extensionProblems(driver),
     ...evalProblems(live.evalDriver),
     ...(await kitPortProblems(adapter.name, live)),
+    ...(await lostRunProblems(adapter.name, live)),
   ];
   return { ok: failures.length === 0, failures };
 }

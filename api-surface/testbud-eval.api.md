@@ -385,10 +385,10 @@ export interface OutputStyleArms {
     readonly without: EvalArm;
 }
 
-// Warning: (ae-forgotten-export) The symbol "EvalDriver" needs to be exported by the entry point eval.d.ts
+// Warning: (ae-forgotten-export) The symbol "BuiltInEvalDriver" needs to be exported by the entry point eval.d.ts
 //
 // @public
-export const paid_claudeEvalDriver: EvalDriver;
+export const paid_claudeEvalDriver: BuiltInEvalDriver;
 
 // @public
 export function paid_judge(opts: JudgeOptions): JudgeResult;

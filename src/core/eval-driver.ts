@@ -303,7 +303,10 @@ export interface ParsedModelRun {
 /**
  * A parser's result after the one normalisation testbud applies where it
  * reads it: the turn count and the spend each a {@link Reported} fact. What
- * every internal reader takes; the built-in parsers return it directly.
+ * every internal reader takes; a built-in driver's public `parse` returns the
+ * plain {@link PlainParsedModelRun} and carries this richer read beside it.
+ *
+ * @beta
  */
 export type ReportedModelRun = Omit<
   ParsedModelRun,
@@ -312,6 +315,22 @@ export type ReportedModelRun = Omit<
   readonly turns: Reported<number>;
   readonly usage: Omit<RunUsage, "durationMs">;
 };
+
+/**
+ * A parser's result in the plain-number spelling: `turns` a number and
+ * `usage` an {@link EvalUsage}, 0 where nothing was reported and
+ * `costObserved` false when the cost was not. What a built-in driver's public
+ * `parse` returns, so an adapter that wraps one reads the fields it was
+ * written against.
+ *
+ * @public
+ */
+export interface PlainParsedModelRun extends ParsedModelRun {
+  /** The model turns the harness reported; 0 when it reported none. */
+  readonly turns: number;
+  /** The spend as reported, 0 per field the harness did not report. */
+  readonly usage: EvalUsage;
+}
 
 /**
  * A harness's parser from a real model run's raw output to the common run
@@ -328,14 +347,20 @@ export type ModelOutputParser = (out: RunOut) => ParsedModelRun;
  * own (e.g. `paid_codexEvalDriver` from `testbud/harness/codex`) and passes it as
  * `measureTriggerRate(spec, { evalDriver })` — the eval-tier analog of
  * `runHarnessTest`'s `{ adapter }`. `runError` lets the loop drop an
- * errored/rate-limited turn instead of scoring it as a miss.
+ * errored/rate-limited turn instead of scoring it as a miss; a run the timeout
+ * killed or that exited non-zero is dropped without asking it.
  *
  * @public
  */
 export interface EvalDriver {
   readonly runner: AgentRunner;
   readonly parse: ModelOutputParser;
-  /** Name why a run errored (rate limit, crash), so the trial is dropped instead of scored as a miss; `null` for a clean run. */
+  /**
+   * Name why a run that exited 0 still errored (a rate limit, an error event),
+   * so the trial is dropped instead of scored as a miss; `null` for a clean run.
+   * It can only ADD a reason: a run the timeout killed or that exited non-zero
+   * is lost before this is asked, so returning `null` never makes it evidence.
+   */
   readonly runError?: (out: RunOut) => string | null;
   /**
    * The harness this driver runs (e.g. the adapter's `name`). Folded into a
@@ -359,4 +384,16 @@ export interface EvalDriver {
    * asserts the two agree on every adapter.
    */
   readonly experimental?: string;
+}
+
+/**
+ * A built-in eval driver: its `parse` returns the plain-number spelling
+ * ({@link PlainParsedModelRun}); testbud's own engine reads the run through a
+ * richer parse that says what the harness did not report.
+ *
+ * @public
+ */
+export interface BuiltInEvalDriver extends EvalDriver {
+  /** The run's fields in the plain spelling an adapter that wraps it reads. */
+  readonly parse: (out: Readonly<RunOut>) => PlainParsedModelRun;
 }

@@ -122,8 +122,25 @@ test("--check with no lock for this eval refuses without measuring", async () =>
     }),
   );
   const chk = counting();
-  await expect(run(s, "check", { m: chk })).rejects.toThrow();
+  // Guards: a matrix that passed when --check still ran it live has no lock;
+  // the refusal names the one command that migrates it.
+  await expect(run(s, "check", { m: chk })).rejects.toThrow(
+    `testbud eval ${NAME} --update`,
+  );
   expect(chk.calls).toEqual([]);
+});
+
+test("--check of a changed matrix says it is stale, without the migration hint", async () => {
+  const before = spec(twoSkillPlugin());
+  await run(before, "update");
+  const moved = {
+    ...before,
+    prompts: { a: { prompts: ["do A"] }, b: { prompts: ["do b"] } },
+  };
+  const err: unknown = await run(moved, "check").catch((e: unknown) => e);
+  // Guards: the hint is for a lock that was never written, not a stale one.
+  expect(String(err)).toMatch(/STALE/);
+  expect(String(err)).not.toContain(`testbud eval ${NAME} --update`);
 });
 
 test("--check of an eval with no file to key it refuses without measuring", async () => {

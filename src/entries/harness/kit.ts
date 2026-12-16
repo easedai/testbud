@@ -215,6 +215,17 @@ export {
   type ResponsesOutput,
 } from "../../core/responses-wire.js";
 
+/**
+ * A driver whose public `parse` keeps the plain-number spelling hands the
+ * engine its `Reported` read here, as the built-in Codex driver does.
+ */
+export { experimental_withReportedRead } from "../../core/parsed-model-run.js";
+export type {
+  BuiltInEvalDriver,
+  PlainParsedModelRun,
+  ReportedModelRun,
+} from "../../core/eval-driver.js";
+
 // The layout helpers: `layouts.surfaceDirs`, `layouts.executableSourceDirs`
 // and `layouts.claims`, the helper every shipped adapter's `claims` uses.
 export {

@@ -70,6 +70,7 @@ export async function runKitForm(
     machine: w.machine,
   });
   const lock = kitLock({
+    def,
     name: def.name ?? w.lockName,
     harness: w.adapter.name,
     model: def.model ?? KIT_DEFAULT_MODEL,

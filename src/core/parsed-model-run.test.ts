@@ -61,3 +61,37 @@ test("the `Reported` spelling passes through, `costObserved: false` still unrepo
   expect(blind.usage.costUsd.state).toBe("unreported");
   expect(blind.usage.cacheTokens).toEqual(facts.cacheTokens);
 });
+
+test("each field is read by its own tag: a JavaScript adapter's partial usage", () => {
+  // A JavaScript adapter is not held to the type: it reports what it has.
+  const partial: unknown = { costUsd: 0.5, durationMs: 10 };
+  const run = reportedModelRun(
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the shape a JavaScript caller hands in, which the type refuses.
+    { ...rest, turns: 1, usage: partial as EvalUsage },
+    "h",
+  );
+  // Guards (P0): a cost the parser gave is reported, and a count it left out is
+  // unreported, never an object passed through as if it were a fact.
+  expect(run.usage.costUsd).toEqual(reported(0.5));
+  expect(run.usage.tokens.state).toBe("unreported");
+  expect(run.usage.cacheTokens.state).toBe("unreported");
+  expect(
+    run.usage.costUsd.state === "reported" && run.usage.costUsd.value * 2,
+  ).toBe(1);
+});
+
+test("the two spellings mix field by field", () => {
+  const mixed: unknown = {
+    costUsd: reported(0.5),
+    inputTokens: 1,
+    outputTokens: 2,
+  };
+  const run = reportedModelRun(
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a mix neither declared spelling allows.
+    { ...rest, turns: 1, usage: mixed as EvalUsage },
+    "h",
+  );
+  // Guards: a `Reported` cost beside plain token counts reads both.
+  expect(run.usage.costUsd).toEqual(reported(0.5));
+  expect(run.usage.tokens).toEqual(reported({ input: 1, output: 2 }));
+});

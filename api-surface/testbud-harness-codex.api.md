@@ -53,10 +53,10 @@ export type CodexTurn = {
     readonly input: Readonly<Record<string, unknown>>;
 };
 
-// Warning: (ae-forgotten-export) The symbol "EvalDriver" needs to be exported by the entry point codex.d.ts
+// Warning: (ae-forgotten-export) The symbol "BuiltInEvalDriver" needs to be exported by the entry point codex.d.ts
 //
 // @public
-export const paid_codexEvalDriver: EvalDriver;
+export const paid_codexEvalDriver: BuiltInEvalDriver;
 
 // @public
 export function startCodexMock(script: readonly CodexTurn[], opts?: {

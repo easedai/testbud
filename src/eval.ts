@@ -120,14 +120,20 @@ import {
 import type {
   AgentRunArgs,
   AgentRunner,
+  BuiltInEvalDriver,
   EvalDriver,
   EvalUsage,
   ModelOutputParser,
+  PlainParsedModelRun,
   ReportedModelRun,
   RunOut,
   RunUsage,
 } from "./core/eval-driver.js";
-import { reportedModelRun } from "./core/parsed-model-run.js";
+import {
+  experimental_withReportedRead as withReportedRead,
+  readModelRun,
+} from "./core/parsed-model-run.js";
+import { lostBecause, type LossReader } from "./core/run-loss.js";
 import {
   reported,
   reportedNumber,
@@ -141,10 +147,12 @@ import {
 export type {
   AgentRunArgs,
   AgentRunner,
+  BuiltInEvalDriver,
   EvalDriver,
   EvalUsage,
   ModelOutputParser,
   ParsedModelRun,
+  PlainParsedModelRun,
   ReportedModelRun,
   RunOut,
   RunUsage,
@@ -1268,30 +1276,48 @@ function streamUsage(stdout: string): EvalUsage {
 const orZero = <T>(r: Reported<T>, zero: T): T =>
   r.state === "reported" ? r.value : zero;
 
+/** A parser's own `usage`, when it is written in the plain-number spelling. */
+function plainUsageOf(
+  parse: ModelOutputParser,
+  out: Readonly<RunOut>,
+): Readonly<Record<string, unknown>> | undefined {
+  const u: unknown = parse(out).usage;
+  if (!isRecord(u)) return undefined;
+  const cost = u.costUsd;
+  return isRecord(cost) ? undefined : u;
+}
+
 /**
  * `ctx.usage` as `runEval` has always shaped it: plain numbers, 0 where
  * nothing was reported. A Claude Code run reads its stream as it always did
- * (the `result` event, or the assistant events' floor for a run with none);
- * another harness's parser is read off what it reported, timed by the engine.
+ * (the `result` event, or the assistant events' floor for a run with none).
+ * A parser in the plain-number spelling has its own numbers passed through,
+ * its own `durationMs` included, as they always were; a parser in the
+ * `Reported` spelling is read off what it reported, timed by the engine.
  */
 export function legacyUsage(
   out: Readonly<RunOut>,
   usage: RunUsage,
   parse: ModelOutputParser,
 ): EvalUsage {
-  if (parse === parseClaudeRun) {
+  if (parse === parseClaudeRun || parse === parseClaudeRunPlain) {
     const result = parseResultEvent(out.stdout);
     return result === null ? streamUsage(out.stdout) : legacyUsageFrom(result);
   }
+  const plain = plainUsageOf(parse, out);
+  const num = (k: string, fallback: number): number => {
+    const v = plain?.[k];
+    return typeof v === "number" ? v : fallback;
+  };
   const tokens = orZero(usage.tokens, { input: 0, output: 0 });
   const cache = orZero(usage.cacheTokens, { creation: 0, read: 0 });
   return {
-    costUsd: orZero(usage.costUsd, 0),
-    durationMs: usage.durationMs,
-    inputTokens: tokens.input,
-    outputTokens: tokens.output,
-    cacheCreationTokens: cache.creation,
-    cacheReadTokens: cache.read,
+    costUsd: num("costUsd", orZero(usage.costUsd, 0)),
+    durationMs: num("durationMs", usage.durationMs),
+    inputTokens: num("inputTokens", tokens.input),
+    outputTokens: num("outputTokens", tokens.output),
+    cacheCreationTokens: num("cacheCreationTokens", cache.creation),
+    cacheReadTokens: num("cacheReadTokens", cache.read),
   };
 }
 
@@ -1318,6 +1344,34 @@ export function parseClaudeRun(out: RunOut): ReportedModelRun {
     usage: usageFrom(result),
   };
 }
+
+/**
+ * Claude Code's stream-json in the plain-number spelling: what
+ * `paid_claudeEvalDriver.parse` returns, field for field as it always did
+ * (`turns` and every count 0 when the run reported none, `costObserved`
+ * false when it reported no cost), so an adapter that wraps it keeps reading
+ * numbers. testbud's own engine reads the run through {@link parseClaudeRun},
+ * which says what was not reported.
+ */
+export const parseClaudeRunPlain = withReportedRead(
+  (out: RunOut): PlainParsedModelRun => {
+    const result = parseResultEvent(out.stdout);
+    const run = parseClaudeRun(out);
+    return {
+      output: run.output,
+      toolCalls: run.toolCalls,
+      ...(run.skills === undefined ? {} : { skills: run.skills }),
+      hooks: run.hooks,
+      subagents: run.subagents,
+      replies: run.replies,
+      turns: typeof result?.num_turns === "number" ? result.num_turns : 0,
+      usage:
+        result === null ? streamUsage(out.stdout) : legacyUsageFrom(result),
+      costObserved: typeof result?.total_cost_usd === "number",
+    };
+  },
+  parseClaudeRun,
+);
 
 /** A run's output and the engine's own wall clock around it. */
 export interface TimedOut {
@@ -1352,7 +1406,7 @@ export function parsedRun(
   parse: ModelOutputParser,
   harness: string = PARSER_HARNESS,
 ): ReportedModelRun {
-  const p = reportedModelRun(parse(out), harness);
+  const p = readModelRun(parse, out, harness);
   probeTrace({
     toolCalls: p.toolCalls,
     hooks: p.hooks.observable ? p.hooks.fired : [],
@@ -1531,7 +1585,8 @@ export async function runSkillSelectionTrial(args: {
   readonly tools?: readonly string[];
   readonly timeoutMs?: number;
   readonly fixture?: Record<string, string>;
-  readonly runError?: (out: RunOut) => string | null;
+  /** The driver's own reasons a run is lost, beside the ones every run has. */
+  readonly loss?: LossReader;
 }): Promise<SelectionTrialResult> {
   const cwd = makeTmpDir("selection");
   try {
@@ -1545,7 +1600,8 @@ export async function runSkillSelectionTrial(args: {
       pluginDirs: [args.pluginDir],
       timeoutMs: args.timeoutMs ?? 240000,
     });
-    if (args.runError?.(run.out)) return { fired: [], errored: true };
+    if (lostBecause(run.out, args.loss ?? {}) !== null)
+      return { fired: [], errored: true };
     const trace = makeContext(cwd, run, args.parse ?? parseClaudeRun);
     return { fired: whichSkillsFired(trace), errored: false };
   } finally {
@@ -2783,43 +2839,69 @@ function replayLock(
   return report;
 }
 
+/** How `--update` records what the result depends on: through `tracking`, or not, and why. */
+type Recording =
+  | { readonly kind: "tracked"; readonly tracking: LockTracking }
+  | { readonly kind: "untracked"; readonly why: string };
+
+const NOT_UNDER_TESTBUD_EVAL =
+  "recorded without tracking the eval's code (it did not run under " +
+  "`testbud eval`): an edit to its code or a file it reads will replay this result.";
+
 /**
- * Refused BEFORE the first paid run: a lock that cannot name the code it
- * depends on would replay a stale result after the next edit.
+ * How `--update` records, decided BEFORE the first paid run: a lock that
+ * cannot name the code it depends on is refused, or written untracked with
+ * the reason, never written over a tracked one.
  */
-function refuseUntrackable(
+function recordingOf(
   mode: LockMode,
   tracking: LockTracking | undefined,
   existing: EvalLock | null,
-): void {
-  const untrackable = tracking?.refusal();
-  if (untrackable !== undefined)
-    throw new Error(`eval lock mode "${mode}": ${untrackable}`);
-  // An untracked run would write version 1 over a tracked lock, and every
-  // later --check would replay it with only a warning.
-  if (tracking === undefined && existing?.tracked !== undefined)
+): Recording {
+  if (tracking === undefined)
+    return untracked(mode, NOT_UNDER_TESTBUD_EVAL, existing);
+  const ready = tracking.readiness();
+  switch (ready.kind) {
+    case "refused":
+      throw new Error(`eval lock mode "${mode}": ${ready.why}`);
+    case "ready":
+      return { kind: "tracked", tracking };
+    case "untracked":
+      return untracked(mode, ready.why, existing);
+  }
+}
+
+/**
+ * An untracked recording, refused over a tracked lock: it would write version
+ * 1 over it, and every later `--check` would replay it with only a warning.
+ */
+function untracked(
+  mode: LockMode,
+  why: string,
+  existing: EvalLock | null,
+): Recording {
+  if (existing?.tracked !== undefined)
     throw new Error(
       `eval lock mode "${mode}": the committed lock tracks the eval's code, ` +
         `reads and env, and this run cannot record them, so it would overwrite ` +
-        `it with a lock that tracks nothing. Record it with \`testbud eval --update\`.`,
+        `it with a lock that tracks nothing (${why}). Record it with \`testbud eval --update\`.`,
     );
+  return { kind: "untracked", why };
 }
 
 /** `--update`'s tracked inputs, recorded after the run, with their notes printed. */
 function recordTracked(
   name: string,
-  tracking: LockTracking | undefined,
+  recording: Recording,
   env: readonly string[],
 ): TrackedInputs | undefined {
-  const recorded = tracking?.record(env);
-  emitLockNotes(
-    recorded?.notes.map((n) => `eval lock "${name}": ${n}`) ?? [
-      `eval lock "${name}" recorded without tracking the eval's code (it ` +
-        `did not run under \`testbud eval\`): an edit to its code or a file it ` +
-        `reads will replay this result.`,
-    ],
-  );
-  return recorded?.tracked;
+  if (recording.kind === "untracked") {
+    emitLockNotes([`eval lock "${name}" ${recording.why}`]);
+    return undefined;
+  }
+  const recorded = recording.tracking.record(env);
+  emitLockNotes(recorded.notes.map((n) => `eval lock "${name}": ${n}`));
+  return recorded.tracked;
 }
 
 /** What `--check` says to an eval with no lock name: `unnamed`, or the spec's `name`. */
@@ -2839,6 +2921,14 @@ function unnamedInCheck(unnamed: string | undefined): string {
  * run path — never on a clean `check`, which is what keeps the CI gate binary-free.
  * A lock-on run with no `name` is a LOUD skip (the lock needs a name to key the file).
  */
+/** Why `--check` stopped, with the migration hint when there was no lock at all. */
+const staleText = (
+  reason: string,
+  existing: EvalLock | null,
+  missing: string | undefined,
+): string =>
+  existing === null && missing !== undefined ? `${reason} ${missing}` : reason;
+
 export async function withEvalLock<R>(
   args: {
     readonly name: string | undefined;
@@ -2860,6 +2950,8 @@ export async function withEvalLock<R>(
      * stub call nobody scripted is not one, so `--update` writes nothing.
      */
     readonly refuse?: (report: R) => string | undefined;
+    /** Appended when `--check` finds no lock: how an eval that never had one migrates. */
+    readonly missing?: string;
   },
   produce: () => Promise<R>,
 ): Promise<R> {
@@ -2910,10 +3002,11 @@ export async function withEvalLock<R>(
     args.name,
     () => trackedDrift(existing, tracking, lock.env),
   );
-  if (decision.kind === "stale") throw new Error(decision.reason);
+  if (decision.kind === "stale")
+    throw new Error(staleText(decision.reason, existing, args.missing));
   if (decision.kind === "replay")
     return replayLock(args.name, existing, decision.report) as R;
-  refuseUntrackable(lock.mode, tracking, existing);
+  const recording = recordingOf(lock.mode, tracking, existing);
   const report = await produce();
   const refusal = args.refuse?.(report);
   if (refusal !== undefined) {
@@ -2923,7 +3016,7 @@ export async function withEvalLock<R>(
     );
     return report;
   }
-  const tracked = recordTracked(args.name, tracking, lock.env);
+  const tracked = recordTracked(args.name, recording, lock.env);
   const builtLock = buildLock({
     name: args.name,
     inputsHash,
@@ -4172,9 +4265,9 @@ export interface TriggerRateSpec {
  *
  * @public
  */
-export const claudeEvalDriver: EvalDriver = {
+export const claudeEvalDriver: BuiltInEvalDriver = {
   runner: spawnAgent,
-  parse: parseClaudeRun,
+  parse: parseClaudeRunPlain,
   runError: claudeRunError,
   harness: "claude-code",
 };
@@ -4613,8 +4706,8 @@ interface TriggerRunConfig {
   readonly concurrency: number;
   /** How to parse the runner's stdout into a trace (default Claude stream-json). */
   readonly parse: ModelOutputParser;
-  /** Detect an errored/rate-limited turn (excluded from the rate, not a miss). */
-  readonly runError?: (out: RunOut) => string | null;
+  /** The driver's reasons a turn is lost (excluded from the rate, not a miss). */
+  readonly loss: LossReader;
 }
 
 /** Run one prompt set × trials through `runner`, aggregating fired counts. */
@@ -4641,7 +4734,9 @@ async function runTriggerTrial(
     const { ctx, usage } = contextOf(cwd, run, cfg.parse);
     // An errored/rate-limited turn is NOT a "skill didn't fire" miss — it's
     // excluded from the rate, so e.g. a Codex usage limit can't read as recall 0.
-    const fired = cfg.runError?.(run.out) ? "unknown" : cfg.fired(ctx);
+    // A run the timeout killed or that crashed is lost too, whatever the driver says.
+    const fired =
+      lostBecause(run.out, cfg.loss) === null ? cfg.fired(ctx) : "unknown";
     // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
     if (fired === "unknown") return { fired: 0, errored: true, usage };
     return { fired: fired ? 1 : 0, errored: false, usage };
@@ -4737,11 +4832,16 @@ function assertTriggerDiversity(spec: TriggerRateSpec): void {
   }
 }
 
+/** The driver's own loss reasons, whether passed as a driver or as its `runError`. */
+const lossReaderOf = (loss: LossReader | LossReader["runError"]): LossReader =>
+  typeof loss === "function" ? { runError: loss } : (loss ?? {});
+
 export async function measureTriggerRateWith(
   spec: TriggerRateSpec,
   runner: AgentRunner,
   parse: ModelOutputParser = parseClaudeRun,
-  runError?: (out: RunOut) => string | null,
+  /** The driver (or its `runError`): its own reasons a run is lost. */
+  loss: LossReader | LossReader["runError"] = {},
   harness = "claude-code",
   /** The machine's sandbox port; the `testbud/eval` entry and the audit wire it. */
   host?: EvalHost,
@@ -4787,7 +4887,7 @@ export async function measureTriggerRateWith(
     fixture: spec.fixture,
     concurrency: Math.max(1, spec.concurrency ?? 1),
     parse,
-    runError,
+    loss: lossReaderOf(loss),
   };
 
   const lock = resolveLock(spec.lock);
@@ -4888,7 +4988,7 @@ export async function measureTriggerRate(
     spec,
     d.runner,
     d.parse,
-    d.runError,
+    d,
     d.harness ?? "claude-code",
     opts.host,
   );

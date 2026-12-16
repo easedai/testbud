@@ -43,7 +43,7 @@ function trackedLock(): EvalLock {
 }
 
 const tracking = (drift: readonly string[]): LockTracking => ({
-  refusal: () => undefined,
+  readiness: () => ({ kind: "ready" }),
   record: () => ({ tracked: TRACKED, notes: [] }),
   drift: () => drift,
 });

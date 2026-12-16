@@ -52,11 +52,29 @@ const UNNAMED =
   "testbud eval --check: a selection matrix is locked by the eval file " +
   "that declares it; run it as `testbud eval <file> --check`.";
 
+/**
+ * What `--check` adds when a selection matrix has no lock: before the lock
+ * covered it, `--check` ran it live, so an eval that passed then has none.
+ */
+const migrateHint = (name: string | undefined): string | undefined =>
+  name === undefined
+    ? undefined
+    : `A selection matrix is replayed from a committed lock like every other eval ` +
+      `(it used to run live under --check, so one that passed then has no lock): ` +
+      `run \`testbud eval ${name} --update\` once and commit the lock it writes.`;
+
 /** Why a report is not a measurement, so `--update` writes no lock for it. */
 const unmeasured = (report: SelectionReport): string | undefined =>
   report.available
     ? undefined
     : `the harness could not run here (${report.note ?? "unavailable"}), so nothing was measured.`;
+
+/** The matrix spec as the lock hashes it: a plugin dir by its contents. */
+const lockedSpec = (spec: SelectionMatrixSpec, run: SelectionLockRun) => ({
+  field: SELECTION_MATRIX_LOCK_SPEC,
+  value: spec,
+  io: { dirHash: (dir: string) => hashDir(run.viewOf(dir).root) },
+});
 
 /** A selection matrix measured, replayed or refused by the eval lock. */
 export async function measureSelectionMatrixLocked(
@@ -72,15 +90,12 @@ export async function measureSelectionMatrixLocked(
       unnamed: UNNAMED,
       // Everything is in the spec hash; the view names the measurement.
       inputs: { measurement: "measureSelectionMatrix" },
-      spec: {
-        field: SELECTION_MATRIX_LOCK_SPEC,
-        value: spec,
-        io: { dirHash: (dir) => hashDir(run.viewOf(dir).root) },
-      },
+      spec: lockedSpec(spec, run),
       model: spec.model ?? "sonnet",
       effort: spec.effort,
       lock: resolveLock(run.lock),
       refuse: unmeasured,
+      missing: migrateHint(run.lockName),
     },
     () => measure(run.viewOf(pluginDir), opts),
   );

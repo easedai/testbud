@@ -39,15 +39,15 @@ import {
 import { dirname, join } from "node:path";
 import type { HarnessLiveDriver } from "../../core/live-driver.js";
 
-import type {
-  ReportedModelRun,
-  AgentRunArgs,
-  RunOut,
-  EvalDriver,
-} from "../../eval.js";
+import type { ReportedModelRun, AgentRunArgs, RunOut } from "../../eval.js";
+import {
+  experimental_withReportedRead as withReportedRead,
+  type BuiltInEvalDriver,
+} from "../../entries/harness/kit.js";
 import type { SkillFacts, ToolCall } from "../../core/harness-driver.js";
 import { codexShell, codexSkillFires } from "./command-facts.js";
 import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
+import { plainCodexRun } from "./eval-plain.js";
 
 /** A line of `codex exec --json` output. */
 interface CodexEvent {
@@ -177,6 +177,13 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
     usage: metered === undefined ? SILENT_USAGE : usageFrom(metered),
   };
 }
+
+/** What `paid_codexEvalDriver.parse` returns (`./eval-plain.ts`); the engine reads {@link parseCodexEvalRun}. */
+export const parseCodexEvalRunPlain = withReportedRead(
+  (out: Readonly<RunOut>) =>
+    plainCodexRun(parseCodexEvalRun(out), parseLines(out.stdout)),
+  parseCodexEvalRun,
+);
 
 /**
  * The error message if the run errored or was rate-limited (an `error` /
@@ -313,9 +320,9 @@ export const CODEX_TRIGGER_RATE_EXPERIMENTAL =
  *
  * @public
  */
-export const paid_codexEvalDriver: EvalDriver = {
+export const paid_codexEvalDriver: BuiltInEvalDriver = {
   runner: codexEvalAgentRunner,
-  parse: parseCodexEvalRun,
+  parse: parseCodexEvalRunPlain,
   runError: codexRunError,
   // The harness identity → folded into the trigger-rate lock hash, so a report
   // recorded on Claude Code is STALE if the eval is switched to Codex (and v.v.).
@@ -391,7 +398,7 @@ export function codexEvalRunner(args: {
   task: string;
   cwd: string;
   timeoutMs: number;
-}): { code: number; stdout: string } {
+}): RunOut {
   // The DOCUMENTED alternative to the default Claude runner, and the one the
   // untested-skill nudge now recommends — so it is exactly as able to be
   // collected by a stray `npx vitest run`, and exactly as expensive.
@@ -418,6 +425,16 @@ export function codexEvalRunner(args: {
       maxBuffer: 64 * 1024 * 1024,
     },
   );
-  return { code: r.status ?? 1, stdout: r.stdout ?? "" };
+  // A kill leaves no status: -1 plus the signal, and `timedOut` when the
+  // timeout sent it, so the run reads as lost for the reason it was.
+  const timedOut =
+    r.error !== undefined && "code" in r.error && r.error.code === "ETIMEDOUT";
+  return {
+    code: r.status ?? -1,
+    stdout: r.stdout ?? "",
+    stderr: r.stderr ?? "",
+    ...(r.signal === null ? {} : { signal: r.signal }),
+    ...(timedOut ? { timedOut: true } : {}),
+  };
 }
 /* v8 ignore stop */

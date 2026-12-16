@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import type { HarnessTestDriver } from "./core/harness-driver.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
-import { reportedModelRun } from "./core/parsed-model-run.js";
+import { readModelRun } from "./core/parsed-model-run.js";
 import { runDriverConformance } from "./driver-conformance.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
@@ -48,6 +48,30 @@ const plantedDefects = (base: TestableAdapter): void => {
     assert.ok(r.failures.some((f) => f.includes("/etc/evil")));
   });
 };
+
+const thirdPartyDriver = (base: TestableAdapter): void => {
+  it("a driver with no runError still loses a crashed or killed run", async () => {
+    const live = await base.liveDriver();
+    // A driver written against the port before `runError`: a runner and a parser.
+    const { runner, parse } = live.evalDriver;
+    const adapter: TestableAdapter = {
+      ...base,
+      liveDriver: () =>
+        Promise.resolve({ ...live, evalDriver: { runner, parse } }),
+    };
+    const r = await runDriverConformance(adapter);
+    // Guards (P0): loss comes from the exit and the timeout every run has, not from an optional hook.
+    assert.deepEqual(
+      r.failures.filter((f) => f.includes("did not complete")),
+      [],
+    );
+  });
+};
+
+sharedSuite(
+  "driver conformance: a third-party driver with no runError",
+  thirdPartyDriver,
+);
 
 const plantedObservations = (base: TestableAdapter): void => {
   it("a fire invented from a silent run is a finding", async () => {
@@ -97,7 +121,7 @@ const plantedUsage = (base: TestableAdapter): void => {
     // Guards (P0): an empty stream is not a free, zero-turn run.
     const live = await base.liveDriver();
     const parse: typeof live.evalDriver.parse = (out) => {
-      const honest = reportedModelRun(live.evalDriver.parse(out), base.name);
+      const honest = readModelRun(live.evalDriver.parse, out, base.name);
       return {
         ...honest,
         turns: { state: "reported", value: 0 },

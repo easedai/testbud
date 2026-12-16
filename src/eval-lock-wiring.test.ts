@@ -1073,7 +1073,7 @@ function fakeTracking(
 ): LockTracking & { readonly declared: () => readonly string[][] } {
   const declared: string[][] = [];
   return {
-    refusal: () => undefined,
+    readiness: () => ({ kind: "ready" }),
     record: (env) => {
       declared.push([...env]);
       return { tracked: TRACKED, notes: ["tracks data.json"] };
@@ -1112,17 +1112,72 @@ test("tracked update that cannot record refuses BEFORE the first run", async () 
   const dir = tmp();
   try {
     const r = countingRunner();
-    const t = fakeTracking({ refusal: () => "needs Node 22.15" });
+    const t = fakeTracking({
+      readiness: () => ({ kind: "refused", why: "no recorder loaded" }),
+    });
     await assert.rejects(
       () =>
         withLockTracking(t, () =>
           runEvalWith(trackedSpec(dir, "update"), r.run),
         ),
-      /needs Node 22\.15/,
+      /no recorder loaded/,
     );
     // Guards: no paid run for a lock that could not be written honestly.
     assert.equal(r.calls(), 0);
     assert.equal(readLock(dir, "wiring eval"), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an update that can only record untracked (Node below 22.15) writes an untracked lock and says why once", async () => {
+  const dir = tmp();
+  const warned: string[] = [];
+  const warn = console.warn;
+  console.warn = (m: unknown) => {
+    warned.push(String(m));
+  };
+  try {
+    const why = "recorded WITHOUT tracking: needs Node 22.15";
+    const t = fakeTracking({ readiness: () => ({ kind: "untracked", why }) });
+    await withLockTracking(t, () =>
+      runEvalWith(trackedSpec(dir, "update"), countingRunner().run),
+    );
+    const lock = readLock(dir, "wiring eval");
+    // Guards (P1): a Node inside the engines range is never refused: the lock is written, tracking nothing.
+    assert.notEqual(lock, null);
+    assert.equal(lock?.tracked, undefined);
+    // Guards: one loud line names the cure, and no generic note repeats it.
+    assert.deepEqual(
+      warned.filter((w) => w.includes("eval lock")),
+      [`eval lock "wiring eval" ${why}`],
+    );
+  } finally {
+    console.warn = warn;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an untracked update on an old Node never overwrites a tracked lock", async () => {
+  const dir = tmp();
+  try {
+    await withLockTracking(fakeTracking(), () =>
+      runEvalWith(trackedSpec(dir, "update"), countingRunner().run),
+    );
+    const r = countingRunner();
+    const t = fakeTracking({
+      readiness: () => ({ kind: "untracked", why: "needs Node 22.15" }),
+    });
+    await assert.rejects(
+      () =>
+        withLockTracking(t, () =>
+          runEvalWith(trackedSpec(dir, "update"), r.run),
+        ),
+      /tracks nothing \(needs Node 22\.15\)/,
+    );
+    // Guards: the downgrade is refused before a paid run, and the tracked lock stays.
+    assert.equal(r.calls(), 0);
+    assert.deepEqual(readLock(dir, "wiring eval")?.tracked, TRACKED);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

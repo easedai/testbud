@@ -33,8 +33,9 @@
  *    reach a lock.
  *
  * It imports nothing but Node built-ins: it runs before testbud is loaded and
- * must not load it. `module.registerHooks` is Node ≥ 22.15; on an older Node it
- * records `hooks: false` and `--update` refuses with the fix.
+ * must not load it. `module.registerHooks` is Node ≥ 22.15; on an older Node
+ * it records `hooks: false`, and `--update` writes an untracked lock with one
+ * line naming Node 22.15 as the cure.
  */
 import nodeFs from "node:fs";
 import nodeModule from "node:module";

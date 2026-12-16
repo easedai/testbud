@@ -66,6 +66,11 @@ export interface AgentRunArgs {
 export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
 
 // @public
+export interface BuiltInEvalDriver extends EvalDriver {
+    readonly parse: (out: Readonly<RunOut>) => PlainParsedModelRun;
+}
+
+// @public
 export interface CanaryContext {
     readonly scratchFile: string;
     readonly startDir: string;
@@ -168,6 +173,9 @@ export function experimental_responsesCallOutputs(body: string): ReadonlyMap<str
 
 // @beta
 export function experimental_runCapabilityProbe(adapter: HarnessAdapter, key: CapabilityKey, runner: CapabilityRunner): Promise<CapabilityProbeResult>;
+
+// @beta
+export function experimental_withReportedRead<P extends ModelOutputParser>(parse: P, read: (out: Readonly<RunOut>) => ReportedModelRun): P;
 
 // @public
 export type FileRead = (relPath: string) => string | undefined;
@@ -813,6 +821,12 @@ export interface PatternFrom {
 }
 
 // @public
+export interface PlainParsedModelRun extends ParsedModelRun {
+    readonly turns: number;
+    readonly usage: EvalUsage;
+}
+
+// @public
 export interface PluginLayout {
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly folderInstructionFiles?: readonly string[];
@@ -856,6 +870,12 @@ export type PreparedWorld = {
     readonly harness: string;
     readonly why: string;
     readonly cure: string;
+};
+
+// @beta
+export type ReportedModelRun = Omit<ParsedModelRun, "turns" | "usage" | "costObserved"> & {
+    readonly turns: Reported<number>;
+    readonly usage: Omit<RunUsage, "durationMs">;
 };
 
 // @public

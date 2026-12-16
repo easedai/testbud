@@ -27,7 +27,8 @@ import {
 import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
-import { reportedModelRun } from "./core/parsed-model-run.js";
+import { readModelRun } from "./core/parsed-model-run.js";
+import { lostBecause } from "./core/run-loss.js";
 import {
   fileIn,
   KIT_CALLER,
@@ -152,10 +153,11 @@ function runOf(
 }
 
 /**
- * Run `request` in `at`; a turn the harness says errored is lost, never
- * scored, and billed what it reported. It is not retried: the eval's
- * `missing` share is the declared room for a lost run, and a rate-limited one
- * left out of it makes the eval incomplete, never passed.
+ * Run `request` in `at`; a lost run (killed, crashed, or a turn the harness
+ * says errored: `lostBecause`) is never scored, and billed what it reported.
+ * It is not retried: the eval's `missing` share is the declared room for a
+ * lost run, and a rate-limited one left out of it makes the eval incomplete,
+ * never passed.
  */
 async function runIn(
   o: LivePortOptions,
@@ -163,10 +165,10 @@ async function runIn(
   at: Slot,
 ): Promise<Run> {
   const timed = await started(o, request, at);
-  const why = o.live.evalDriver.runError?.(timed.out) ?? null;
+  const why = lostBecause(timed.out, o.live.evalDriver);
   if (why !== null)
-    throw new LostRun(`the ${o.harness} run errored: ${why}`, {
-      ...reportedModelRun(o.live.evalDriver.parse(timed.out), o.harness).usage,
+    throw new LostRun(`the ${o.harness} run was lost: ${why}`, {
+      ...readModelRun(o.live.evalDriver.parse, timed.out, o.harness).usage,
       durationMs: timed.wallMs,
     });
   const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;

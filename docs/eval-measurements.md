@@ -789,9 +789,19 @@ npx testbud eval --check    # CI: re-hash the inputs, replay the gate
 `--check` judges your current `assert` against the recorded statistics, so
 **changing a bar in `assert` is a valid replay with no model call**, while
 changing a case, a prompt, a skill or a piece's options is stale and needs
-`--update`. A piece's
+`--update`. Edit the bar inside `defineEval({ … })`: a threshold kept in a
+constant or another module is code the lock tracks, so changing it is stale. A piece's
 `key` is how its options reach the lock: put every option your piece reads into
-it.
+it. A value on the definition that steers a run (`model`, `effort`,
+`maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`) is
+stale too. If `task` or `score` reads an environment variable, name it in
+`lock: { env: ["MY_VAR"] }` so a changed value is stale rather than replayed.
+
+**Upgrading a selection matrix.** `measureSelectionMatrix` used to run live
+under `--check`. It is now replayed from a lock like every other eval. A matrix
+that passed `--check` before has no lock yet, so `--check` fails with "eval lock
+missing". Run `npx testbud eval <file> --update` once on your machine and commit
+the lock it writes.
 
 The lock proves your saved numbers match your current inputs, not that they
 reflect today's model. Re-run `--update` when you want fresh numbers. What the
