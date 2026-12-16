@@ -5,17 +5,18 @@
 >
 > - **I want a number for my skill.** Start with the [batteries](#the-batteries): trigger rate first.
 > - **Can I measure X?** [What is possible and what is not](#what-is-possible-and-what-is-not).
-> - **How do I measure something new?** [Build your own with today's API](#build-your-own-with-todays-api).
+> - **How do I measure something new?** [Build your own](#build-your-own).
 >
-> The code on this page is written for the eval API as it is being built:
-> `defineEval` and the batteries come from `testbud/eval`, the built-in pieces
-> from `testbud/eval/score`, and the test helper from `testbud/eval/testing`.
+> `defineEval`, the batteries and the kit's builders come from `testbud/eval`,
+> the built-in pieces from `testbud/eval/score`, and the test helper from
+> `testbud/eval/testing`. Signatures: [`testbud/eval`](api/eval.md) and
+> [`testbud/eval/score`](api/eval-score.md).
 
 ## Contents
 
 - [What an eval is](#what-an-eval-is)
 - [The batteries](#the-batteries)
-- [Build your own with today's API](#build-your-own-with-todays-api)
+- [Build your own](#build-your-own)
 - [The claims in `assert`](#the-claims-in-assert)
 - [What testbud promises about missing runs](#what-testbud-promises-about-missing-runs)
 - [What is possible and what is not](#what-is-possible-and-what-is-not)
@@ -39,18 +40,17 @@ and `defineEval` only declares it: nothing runs until `testbud eval` does.
 
 | Part           | What it is                                                                      | Written as                                                 |
 | -------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| **case**       | one input you care about: a prompt, a repository, an issue                      | `cases: () => [...]`                                       |
+| **case**       | one input you care about: a prompt, a fixture project                           | `cases: () => [...]`                                       |
 | **task**       | turns a case into the request for one agent run                                 | `task: (c) => ({ prompt: c.prompt, ... })`                 |
-| **scorer**     | reads one finished run and returns one value: a boolean, a number, a label      | `score: passes(check.skill("my-plugin:greet"))`            |
+| **scorer**     | reads one finished run and returns one value: a boolean, a number, a record     | `score: (run, ctx) => ...`                                 |
 | **aggregator** | reads every scored run and returns the report                                   | `report: summary({ rate: rate() })`                        |
 | **eval**       | the object that holds the parts, plus `trials` (repetitions per case, required) | `defineEval({ ... })`                                      |
 | **assert**     | the claims the report must satisfy for the eval to pass                         | `assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo)` |
 
 The slot for `score` holds **one** scorer and the slot for `report` holds
-**one** aggregator. To score several things on the same run, combine scorers
-with `scores({ ... })`, which returns one scorer under the names you chose
-([an example](#two-scores-on-one-run)). The report works the same way with
-`summary({ ... })`.
+**one** aggregator. To score several things on the same run, return a record
+from your scorer ([an example](#two-scores-on-one-run)). To report several
+statistics, gather them with `summary({ ... })`.
 
 Four words recur below:
 
@@ -63,20 +63,39 @@ Four words recur below:
 - A **lock** is a committed file that lets CI tell, with no model, whether a
   result is stale ([how](#locks-and---check)).
 
+What else the eval object takes:
+
+| Field                      | What it does                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| `name`                     | names the lock file; an unnamed eval writes no lock                          |
+| `trials`                   | runs per case, a whole number of at least 1 (required)                       |
+| `missing`                  | the share of each case's runs that may leave no evidence (default 0)         |
+| `assert`                   | returns the claims the report must satisfy; without it the eval only reports |
+| `model`, `effort`          | the model and effort every run uses, unless a task's request sets its own    |
+| `concurrency`              | how many runs go at once                                                     |
+| `maxCostUsd`               | a spend ceiling for the eval                                                 |
+| `skipIf`                   | returns a reason to skip: a loud `⊘ SKIPPED`, never a silent green           |
+| `env`, `sandbox`           | where each run's agent runs, and its sandbox                                 |
+| `unconfinedSh: { reason }` | lets `run.sh` run on the host where the trial has no sandbox, with a reason  |
+
+`defineEval` checks the object when you call it: `trials` that is not a whole
+number of at least 1, a `missing` outside its range, a part that is not a
+function and a key it does not know (`trails`) throw a `TypeError` there,
+before any run.
+
 ## The batteries
 
-A battery is a function that returns the parts of a whole eval for one common
-question: `cases`, `task`, `score` and `report`. You spread it into
-`defineEval` and add `name`, `trials` and `assert`. There are three:
+A battery is a function that returns the four parts of a whole eval for one
+common question: `cases`, `task`, `score` and `report`. You spread it into
+`defineEval` and add `name`, `trials` and `assert`. There are two:
 
-| Battery           | Question it answers                                         |
-| ----------------- | ----------------------------------------------------------- |
-| `triggerRate`     | does a skill fire on the prompts it should, and only those? |
-| `selectionMatrix` | which skill wins each prompt, and which skills collide?     |
-| `abTest`          | does a change move a metric, beyond noise?                  |
+| Battery       | Question it answers                                         |
+| ------------- | ----------------------------------------------------------- |
+| `triggerRate` | does a skill fire on the prompts it should, and only those? |
+| `abTest`      | does a change move a metric, beyond noise?                  |
 
 Each battery is built only from public pieces, so anything it does you can do
-by hand ([next section](#build-your-own-with-todays-api)).
+by hand ([next section](#build-your-own)).
 
 ### `triggerRate`: does a skill fire?
 
@@ -106,32 +125,41 @@ export default defineEval({
 npx testbud eval greet.eval.ts   # 3 prompts × 5 trials = 15 runs
 ```
 
-What the options mean:
+The options:
 
-- `skill` is spelled as it fires: the plugin name, a colon, the skill name. A
-  bare `greet` is refused with the list of the plugin's skills, because a
-  misspelled id would match nothing and read as "never fired".
-- `prompts` measure **recall**: does the skill fire when it should.
+| Option       | What it is                                                                     |
+| ------------ | ------------------------------------------------------------------------------ |
+| `plugin`     | the plugin directory whose skill is measured                                   |
+| `skill`      | the skill as it fires on the eval's harness: `<plugin>:<skill>` on Claude Code |
+| `prompts`    | prompts the skill should fire on, at least one: they measure **recall**        |
+| `irrelevant` | prompts it should not fire on, optional: they add the false-positive side      |
+| `tools`      | the tools the agent may use; the harness's default when left out               |
+
+- `skill` is spelled as it fires. A bare `greet` is refused with the list of
+  the plugin's skills, because an id that matches nothing would read as "never
+  fired".
 - `irrelevant` adds **precision**: a description so broad that it hijacks
-  unrelated work fails here. Without `irrelevant`, `falsePositiveRate` is not in
-  the report's type.
-- Bodies are stubbed by default, because firing is decided from the
-  description before the body loads. That makes a run much cheaper.
+  unrelated work fails here. Without `irrelevant`, `falsePositiveRate` and
+  `precision` are not in the report's type.
+- Skill bodies are stubbed, because firing is decided from the description
+  before the body loads. That makes a run much cheaper.
 
-The report holds `rate`, `perPrompt`, and `falsePositiveRate` and `precision`
-when you gave `irrelevant`. Each rate is a `Stat` with the Wilson interval
-beside the point value. The gate above reads the interval's **lower bound**
-(`v.interval.lo`), so one lucky run of twenty cannot pass it.
+The report holds `rate`, `perPrompt` (one row per relevant prompt), `usage`
+(mean cost and duration), `competitors` (the plugin's other skills),
+`namespace`, and `falsePositiveRate` and `precision` when you gave
+`irrelevant`. Each rate is a `Stat` whose value is `{ rate, k, n, interval }`,
+the Wilson interval beside the point value. The gate above reads the interval's
+**lower bound** (`v.interval.lo`), so one lucky run of twenty cannot pass it.
 
-All options are checked when you call `triggerRate(...)`, before any run: an
-empty prompt list, a prompt listed twice, an option it does not know (`irelevant`),
-or a `tools` list without `Skill` is refused with the fix.
+The options are checked when you call `triggerRate(...)`, before any run: no
+prompt, an empty `irrelevant` list, a blank prompt, a prompt listed twice and
+an option it does not know (`irelevant`) throw a `TypeError` with the fix.
 
 **When every number reads 0, suspect the wiring first.** A run starts in an
 empty working directory, so a prompt about a file that does not exist is one the
 model is right to decline. Check the `skill` id and the `plugin` path first. A
-skill that fires on no prompt at all is a real result; a skill the harness
-cannot observe is not, and reads as unmeasured, never as 0%
+skill that fires on no prompt at all is a real result. A skill the harness
+cannot observe is not: its runs read as unmeasured, never as 0%
 ([why](#what-testbud-promises-about-missing-runs)).
 
 **A cheaper model is not a valid floor.** Selection is routing, not raw
@@ -167,99 +195,80 @@ export default defineEval({
 });
 ```
 
-### `selectionMatrix`: which skill wins?
-
-Give each skill the prompts that should select it. The report says which skill
-fired for each prompt and where two skills collide.
-
-```ts
-import { defineEval, selectionMatrix } from "testbud/eval";
-
-export default defineEval({
-  ...selectionMatrix({
-    plugin: ".",
-    prompts: {
-      "my-plugin:greet": ["say hi"],
-      "my-plugin:deploy": ["ship it to prod"],
-    },
-  }),
-  name: "skills-do-not-collide",
-  trials: 3,
-  assert: (r) => [
-    r.collisionRate.atMost(0.1, (v) => v.rate),
-    r.perSkill.every((p) => p.recall.atLeast(0.8, (v) => v.rate)),
-  ],
-});
-```
-
-Every key is a skill as it fires, the same spelling `triggerRate` and
-`check.skill` take. A key that names no skill, a key with no prompt, and an
-unknown option are refused before any run. `perSkill` and `matrix` hold a row
-only for a skill that has a planned prompt.
-
 ### `abTest`: does a change move a metric?
 
-Run the same cases under two configurations and compare one score. You name the
-two arms, say which is the baseline and which the treatment, and say which way
-is better for every scored field.
+Run the same cases under two configurations and compare the score. You name the
+arms, say which is the baseline and which the treatment, and say which way is
+better for every scored field. The score is a record of numbers or booleans.
 
 ```ts
-import { check } from "testbud";
 import { abTest, defineEval } from "testbud/eval";
-import { passes, scores } from "testbud/eval/score";
+
+declare const refsHook: unknown; // your PostToolUse hook entry
+const files = { "src/billing.ts": "export function chargeCard() {}" };
 
 export default defineEval({
   ...abTest({
-    cases: () => [{ prompt: "Add a unit test for sum()" }],
+    cases: () => [
+      { prompt: "Document chargeCard in SKILL.md, referencing it by name." },
+    ],
     arms: {
-      before: { project: "fixtures/before" },
-      after: { project: "fixtures/after" },
+      vanilla: { project: { files } },
+      gated: {
+        project: { files },
+        settings: { hooks: { PostToolUse: [refsHook] } },
+      },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: scores({ tested: passes(check.tool("Write")) }),
-    baseline: "before",
-    treatment: "after",
-    better: { tested: "higher" },
+    score: (run) => ({
+      marked: run.file("SKILL.md")?.includes("testbud:symbol") === true,
+    }),
+    baseline: "vanilla",
+    treatment: "gated",
+    better: { marked: "higher" },
   }),
-  name: "claude-md-moves-testing",
-  trials: 10,
-  assert: (r) => r.deltas.tested.equals("better", (v) => v.verdict),
+  name: "refs-hook-marks-symbols",
+  trials: 6,
+  assert: (r) => r.deltas.marked.equals("better", (v) => v.verdict),
 });
 ```
 
+- An arm sets any field of the run request except `prompt`, which is the
+  case's: `project`, `plugin`, `settings`, `model`, `effort`, `tools` and the
+  rest. The arm's fields override what `task` returns.
 - `better` is required for every scored field. A field with no direction does
   not compile, because a falling cost is not "worse" by default.
-- The verdict is `better`, `worse` or `no-signal`. A boolean score uses
-  disjoint Wilson intervals. A number uses Welch's t-test. `no-signal` means
-  raise `trials`, and a claim over it is unknown, so the eval fails.
-- Each arm's cost and duration are in the report (`r.usage.before.cost`), not a
-  scored field. A run with no reported cost then loses only the cost figure,
-  never the pass rate beside it.
-- An arm against itself, a `baseline` that names no arm, and an alpha outside
-  (0, 1) are refused when `abTest(...)` is called.
+- The report holds `arms` (per arm, per field: mean, spread and counts),
+  `deltas` (per field, the treatment against the baseline) and `usage` (per arm,
+  mean cost and duration).
+- A delta's verdict is `better` or `worse`, and only when the test finds a
+  signal: disjoint Wilson intervals for a boolean field, Welch's t-test below
+  `alpha` for a number. Without a signal the delta is unmeasured, the claim over
+  it is unknown, and the eval fails: raise `trials`.
+- Cost is not a scored field, so a run whose harness reported no cost loses only
+  `r.usage.<arm>.cost`, never the pass rate beside it.
+- An arm against itself, a `baseline` that names no arm, an arm field that is
+  not a request field (`modle`), an `alpha` outside (0, 1) and an unknown option
+  throw a `TypeError` when `abTest(...)` is called.
 
-To test one skill with no on/off variant, skip `abTest` and score the output
-directly, for example with `judged(rubric)` ([below](#what-testbud-ships-in-testbudevalscore)).
-
-## Build your own with today's API
+## Build your own
 
 A battery is not privileged. It is a function that returns `cases`, `task`,
-`score` and `report`, written with the same public pieces you can import. Four
-kinds of piece:
+`score` and `report`, written with the same public pieces you can import:
 
-| Piece                                         | From                 | What it is for                                     |
-| --------------------------------------------- | -------------------- | -------------------------------------------------- |
-| `scorer(meta, fn)`                            | `testbud/eval`       | attach an id and the options of your own scorer    |
-| `aggregator(meta, fn)`                        | `testbud/eval`       | attach the same to a function over all scored runs |
-| `stat(meta, fn)`                              | `testbud/eval`       | build a statistic that carries its own coverage    |
-| built-in scorers, aggregators and combinators | `testbud/eval/score` | the vocabulary the batteries are made of           |
+| Piece                                        | From                 | What it is for                                     |
+| -------------------------------------------- | -------------------- | -------------------------------------------------- |
+| a plain function `(run, ctx) => value`       | your code            | a scorer with no options                           |
+| `scorer(meta, fn)`                           | `testbud/eval`       | a scorer with an id and options, parsed when built |
+| `aggregator(meta, fn)`                       | `testbud/eval`       | the same for a function over every scored run      |
+| `stat(meta, fn)`                             | `testbud/eval`       | a statistic that carries its own coverage          |
+| built-in scorers, statistics and combinators | `testbud/eval/score` | the vocabulary the batteries are made of           |
 
 Here is the trigger-rate eval with no battery at all:
 
 ```ts
-import { check } from "testbud";
 import { defineEval } from "testbud/eval";
-import { passes, rate, summary } from "testbud/eval/score";
+import { rate, summary } from "testbud/eval/score";
 
 export default defineEval({
   name: "greet-fires",
@@ -269,91 +278,57 @@ export default defineEval({
   ],
   trials: 5,
   task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
-  score: passes(check.skill("my-plugin:greet")),
+  score: (run, ctx) =>
+    run.skills.observable
+      ? run.skills.fired.some((s) => s.id === "my-plugin:greet")
+      : ctx.cannotTell(run.skills.why),
   report: summary({ rate: rate() }),
   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
 ```
 
-`passes(check.skill(...))` turns a check from the `check.*` vocabulary into a
-boolean scorer. `rate()` counts the booleans and returns a `Stat` with the
-Wilson interval. `summary({ ... })` gathers aggregators into a record.
+The scorer reads `run.skills`, which says whether the harness can see skills
+fire at all. Where it cannot, the scorer returns `ctx.cannotTell(why)`, and the
+engine counts that run as lost, never as "did not fire". `rate()` counts the
+booleans and returns a `Stat` with the Wilson interval. `summary({ ... })`
+gathers aggregators into a record.
 
-### Recipe: was the task solved? (SWE-bench style)
+### What a run carries
 
-Give the agent a failing test, then run the real tests yourself after it stops.
-`workspace` runs each trial on a sealed copy of a commit, and `hidden` copies
-tests into the final tree only after the agent stops.
+A scorer gets the finished `Run` and a context with the case, the trial and
+`cannotTell(why)`.
 
-```ts
-import { defineEval } from "testbud/eval";
-import {
-  all,
-  passAtK,
-  perCase,
-  rate,
-  summary,
-  testsPass,
-} from "testbud/eval/score";
+| Field                  | What it holds                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `output`               | the agent's final text                                                            |
+| `replies`              | every reply, as the harness reported them                                         |
+| `toolCalls`            | the tool calls the agent made                                                     |
+| `skills`               | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness |
+| `turns`                | `{ state: "reported", value }`, or `{ state: "unreported", why }`                 |
+| `usage`                | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`    |
+| `exitCode`, `timedOut` | how the agent process ended                                                       |
+| `cwd`                  | the run's working directory                                                       |
+| `file(path)`           | a file in the final tree, or `null`                                               |
+| `sh(command)`          | runs a command in the final tree, inside the trial's sandbox                      |
 
-type Issue = {
-  id: string;
-  repo: string;
-  base: string;
-  issue: string;
-  hidden: string;
-  failToPass: string;
-  passToPass: string;
-};
-declare const issues: readonly Issue[];
+`run.sh` returns `{ state: "exited", exitCode, stdout }` only for a command that
+ran. A timeout, a kill and a command that never started are separate states
+(`timed-out`, `killed`, `not-started`), so "could not run" never reads as "ran
+and failed".
 
-const pytest = (command: string, report: string) => ({
-  command: `${command} --junitxml=${report}`,
-  report,
-});
+The request a `task` returns takes `prompt` (required), `plugin`, `skillsDir`,
+`project` (a directory, or `{ files: { path: text } }`), `settings`, `model`,
+`effort`, `tools`, `stubSkillBodies` and `timeoutMs`. A key outside that list
+is refused when the eval is planned, before any run.
 
-export default defineEval({
-  name: "resolves-issues",
-  cases: () => issues,
-  trials: 5,
-  task: (c) => ({
-    prompt: c.issue,
-    workspace: { source: c.repo, ref: c.base },
-    hidden: c.hidden,
-  }),
-  score: all(
-    testsPass((c) => pytest(c.failToPass, "f2p.xml")),
-    testsPass((c) => pytest(c.passToPass, "p2p.xml")),
-  ),
-  report: summary({
-    resolved: rate(),
-    passAt3: passAtK(3),
-    perIssue: perCase("id", rate()),
-  }),
-  assert: (r) => r.resolved.atLeast(0.3, (v) => v.interval.lo),
-});
-```
-
-- `testsPass` reads the runner's **JUnit XML report**, not its exit code. Many
-  runners exit 0 when they found no test at all, and only the report says which
-  tests ran. A missing report, an unreadable one, a declared test absent from it
-  or a timeout is a run that could not tell, never a failed test.
-- `all(...)` takes boolean scorers only and says so in its type, so a number
-  cannot slip in. A failed member wins over a member that could not tell.
-- `trials: 5` with `passAtK(3)` leaves room for two lost runs per case before
-  pass@3 is unmeasured.
-- The runner must write JUnit XML (pytest, `node --test`, vitest, jest with
-  `jest-junit`, `gotestsum` and `cargo nextest` do). For `make test` or a shell
-  script, write a scorer over `run.sh` instead.
-
-### Recipe: latency and cost
+### Recipe: cost and duration
 
 ```ts
 import { defineEval } from "testbud/eval";
-import { count, latency, quantile, summary } from "testbud/eval/score";
+import { cost, usage } from "testbud/eval/score";
 
 export default defineEval({
-  name: "summary-latency",
+  name: "summary-cost",
   cases: () => [
     {
       prompt: "Summarize in.txt in one sentence.",
@@ -362,66 +337,79 @@ export default defineEval({
   ],
   trials: 10,
   task: (c) => ({ prompt: c.prompt, project: { files: c.files } }),
-  score: latency(),
-  report: summary({ p95Ms: quantile(0.95), n: count() }),
-  assert: (r) => r.p95Ms.atMost(60_000, (v) => v),
+  score: cost(),
+  report: usage(),
+  assert: (r) => [
+    r.cost.atMost(0.05, (v) => v.mean),
+    r.duration.atMost(60_000, (v) => v.mean),
+  ],
 });
 ```
 
-`latency()` is the engine's own clock, so it exists for every run. `cost()` is
-what the harness reported, and a harness that reports no cost makes that run
-**cannot tell** for cost, never a free run. To gate the cost of a whole eval, use
-`usage()` in the report and claim over it: `r.usage.cost.atMost(0.5, (v) => v.mean)`.
+`usage()` gives two statistics: the mean cost and the mean duration over the
+scored runs. Duration is the engine's own clock, so every run has it. Cost is
+what the harness reported, and a run whose harness reported none is **cannot
+tell** for cost, never a free run. `cost()` is the same fact as a scorer, one
+number per run.
 
 ### Two scores on one run
 
-`scores({ ... })` returns one scorer under the names you chose. A third field
-can hold a fact only one run can show, such as "both passed on the same
-run", which two separate rates cannot recover.
+Return a record from the scorer, then report each field. A third field can hold
+a fact only one run can show, such as "both on the same run", which two
+separate rates cannot recover.
 
 ```ts
-import { check } from "testbud";
-import { defineEval } from "testbud/eval";
 import {
-  all,
-  over,
-  passes,
-  rate,
-  scores,
-  summary,
-  testsPass,
-} from "testbud/eval/score";
+  aggregator,
+  defineEval,
+  type RateValue,
+  type Stat,
+} from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
 
-const fired = passes(check.skill("superpowers:test-driven-development"));
-const solved = testsPass(() => ({
-  command:
-    "node --test --test-reporter=junit --test-reporter-destination=tests.xml",
-  report: "tests.xml",
-}));
+type Both = { fired: boolean; solved: boolean; both: boolean };
+
+// One rate over one field of the record score.
+const rateOf = (field: keyof Both) =>
+  aggregator<Both, Stat<RateValue>>(
+    { id: `acme:rateOf.${field}` },
+    (samples, info) =>
+      rate()(
+        samples.map((v) => v[field]),
+        info,
+      ),
+  );
 
 export default defineEval({
   name: "tdd-skill-fires-and-fixes",
-  cases: () => [
-    {
-      prompt: "The test in sum.test.js fails; fix the code.",
-      repo: "fixtures/sum",
-    },
-  ],
+  cases: () => [{ prompt: "The test in sum.test.js fails; fix the code." }],
   trials: 5,
-  task: (c) => ({ prompt: c.prompt, workspace: { source: c.repo } }),
-  score: scores({ fired, solved, both: all(fired, solved) }),
+  task: (c) => ({ prompt: c.prompt, project: "fixtures/sum" }),
+  score: (run, ctx) => {
+    if (!run.skills.observable) return ctx.cannotTell(run.skills.why);
+    const tests = run.sh("node --test");
+    if (tests.state !== "exited")
+      return ctx.cannotTell(`the tests did not run: ${tests.state}`);
+    const fired = run.skills.fired.some(
+      (s) => s.id === "superpowers:test-driven-development",
+    );
+    const solved = tests.exitCode === 0;
+    return { fired, solved, both: fired && solved };
+  },
   report: summary({
-    fired: over("fired", rate()),
-    solved: over("solved", rate()),
-    both: over("both", rate()),
+    fired: rateOf("fired"),
+    solved: rateOf("solved"),
+    both: rateOf("both"),
   }),
   assert: (r) => r.both.atLeast(0.5, (v) => v.interval.lo),
 });
 ```
 
-If one field of a record could not be scored for a run, that whole run is lost
-for every field and counts against `missing`. Score cost in a separate
-statistic, as above, when you want a missing cost not to cost you the pass rate.
+`samples.map(f)` projects each scored value. It returns the engine's samples
+again, so the lost runs travel with the projection and the statistic still
+counts them. If one field could not be scored for a run, return
+`ctx.cannotTell(why)` for the whole run: it is then lost for every field and
+counts against `missing`.
 
 ### Recipe: your own scorer and statistic
 
@@ -434,48 +422,64 @@ you build the piece, before any run.
 
 ```ts
 import { Schema } from "effect";
-import { defineEval, scorer, stat, type Run } from "testbud/eval";
-import { over, rate, scores, summary } from "testbud/eval/score";
+import {
+  aggregator,
+  defineEval,
+  scorer,
+  stat,
+  type RateValue,
+  type Run,
+  type Stat,
+} from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+type Score = { clean: boolean; turns: number };
 
 const Paths = Schema.toStandardSchemaV1(
   Schema.Struct({ paths: Schema.Array(Schema.String) }),
 );
 
-// No TODO left in the files you name.
-const noTodoIn = (paths: readonly string[]) =>
-  scorer<boolean, Pick<Run, "file">>(
-    { id: "acme:noTodo", key: { paths: [...paths] }, schema: Paths },
-    (run) => paths.every((p) => !(run.file(p) ?? "").includes("TODO")),
+// No TODO left in the files you name, and the turns the run took.
+const cleanRefactor = (paths: readonly string[]) =>
+  scorer<Score, unknown, Pick<Run, "file" | "turns">>(
+    { id: "acme:cleanRefactor", key: { paths: [...paths] }, schema: Paths },
+    (run, ctx) =>
+      // `turns` is what the harness reported, or the reason it did not.
+      run.turns.state === "reported"
+        ? {
+            clean: paths.every((p) => !(run.file(p) ?? "").includes("TODO")),
+            turns: run.turns.value,
+          }
+        : ctx.cannotTell(run.turns.why),
   );
 
 // The median of numeric scores. `stat` never calls this on zero runs.
-const median = () =>
-  stat<number, number>({ id: "acme:median" }, (scored) => {
-    const xs = scored.map((x) => x.value).sort((a, b) => a - b);
-    return xs[Math.floor((xs.length - 1) / 2)] ?? scored[0].value;
-  });
+const median = stat<number, number>({ id: "acme:median" }, (scored) => {
+  const xs = scored.map((x) => x.value).sort((a, b) => a - b);
+  return xs[Math.floor((xs.length - 1) / 2)] ?? scored[0].value;
+});
 
 export default defineEval({
   name: "clean-refactor",
   cases: () => [{ prompt: "Refactor src/a.ts" }],
   trials: 5,
-  task: (c) => ({ prompt: c.prompt, workspace: { source: "fixtures/acme" } }),
-  score: scores({
-    clean: noTodoIn(["src/a.ts"]),
-    // `turns` is what the harness reported, or the reason it did not.
-    turns: (run, ctx) =>
-      run.turns.state === "reported"
-        ? run.turns.value
-        : ctx.cannotTell(run.turns.why),
-  }),
+  task: (c) => ({ prompt: c.prompt, project: "fixtures/acme" }),
+  score: cleanRefactor(["src/a.ts"]),
   report: summary({
-    clean: over("clean", rate()),
-    turns: over("turns", median()),
+    clean: aggregator<Score, Stat<RateValue>>({ id: "acme:clean" }, (s, info) =>
+      rate()(
+        s.map((v) => v.clean),
+        info,
+      ),
+    ),
+    turns: aggregator<Score, Stat<number>>({ id: "acme:turns" }, (s, info) =>
+      median(
+        s.map((v) => v.turns),
+        info,
+      ),
+    ),
   }),
-  assert: (r) => [
-    r.clean.atLeast(1, (v) => v.rate),
-    r.turns.atMost(20, (v) => v),
-  ],
+  assert: (r) => [r.clean.atLeast(1, (v) => v.rate), r.turns.atMost(20)],
 });
 ```
 
@@ -483,9 +487,10 @@ Two rules keep your piece honest:
 
 - When a scorer cannot see its fact, return `ctx.cannotTell("why")`. Never
   return `0` or `false` for "I could not look".
-- A `stat()` function is never called with zero runs, and a result that holds
-  `NaN`, an infinity or `undefined` makes the statistic unmeasured. A report may
-  not hold a bare number outside a `Stat`.
+- A `stat()` function is never called with zero runs. A result that holds
+  `NaN`, an infinity or `undefined` makes the statistic unmeasured, and so does
+  returning `info.cannotTell("why")`. A report may not hold a bare number
+  outside a `Stat`.
 
 ### Test your own statistic without a model
 
@@ -494,11 +499,20 @@ engine does, so you can test a statistic with no agent run, including what it
 does when runs were lost.
 
 ```ts
-import { runReport } from "testbud/eval/testing";
 import type { Sample } from "testbud/eval";
+import { runReport } from "testbud/eval/testing";
 import { median } from "./median.ts"; // the statistic from the recipe above
 
-declare const usage: Sample<unknown, number>["usage"];
+const usage: Sample<unknown, number>["usage"] = {
+  costUsd: { state: "reported", value: 0.01 },
+  durationMs: 1200,
+  tokens: { state: "unreported", harness: "recorded", why: "not recorded" },
+  cacheTokens: {
+    state: "unreported",
+    harness: "recorded",
+    why: "not recorded",
+  },
+};
 const sample = (index: number, value: number): Sample<unknown, number> => ({
   case: {},
   index,
@@ -508,12 +522,12 @@ const sample = (index: number, value: number): Sample<unknown, number> => ({
 });
 
 // The median of 5, 9, 6 is 6.
-const ok = runReport(median(), [sample(0, 5), sample(1, 9), sample(2, 6)], []);
-if (ok.need() !== 6) throw new Error("median of 5, 9, 6 is 6");
+const ok = runReport(median, [sample(0, 5), sample(1, 9), sample(2, 6)], []);
+if (ok.need() !== 6) throw new Error("the median of 5, 9, 6 is 6");
 
-// Over one errored run it is unmeasured, never a number.
+// Over one errored run it is unmeasured: need() throws, never a number.
 const lost = runReport(
-  median(),
+  median,
   [],
   [{ case: {}, index: 0, trial: 0, reason: "errored", why: "rate limit" }],
 );
@@ -523,12 +537,12 @@ try {
 } catch {
   threw = true;
 }
-if (!threw) throw new Error("a median over no scored run must be unmeasured");
+if (!threw) throw new Error("a median over no scored run is unmeasured");
 ```
 
 `need()` returns a statistic's value for a script or a test, and throws when
 runs are missing, naming the counts. `need({ missing: 0.1 })` accepts that share
-of lost runs. It is for scripts and tests, never for a gate.
+of lost runs. It is for scripts and tests: inside `assert` it throws.
 
 ### Run an eval from code
 
@@ -539,74 +553,91 @@ the same model calls, so it keeps the `paid_` prefix.
 import { paid_runEval } from "testbud/eval";
 import greetFires from "./greet.eval.ts";
 
-export async function lowerBound(): Promise<number> {
-  const { report, passed } = await paid_runEval(greetFires, { trials: 5 });
-  if (!passed) throw new Error("greet-fires failed its own assert");
-  return report.rate.need({ missing: 0.1 }).interval.lo;
-}
+const outcome = await paid_runEval(greetFires, { trials: 5 });
+if (outcome.kind !== "passed") throw new Error(`greet-fires: ${outcome.kind}`);
 ```
+
+It never throws on a failed run. It returns how the run ended (`passed`,
+`measured`, `failed`, `skipped` or `refused`) and, on a failure, sets
+`process.exitCode` as `testbud eval` would.
 
 ### Write a battery
 
 A battery is the same thing as the files above, returned instead of exported:
-an object with `cases`, `task`, `score` and `report`. It reads its options once,
-when it is called, and every part closes over that one parsed copy, so spreading
-it into `defineEval` and swapping a part cannot reach options nothing checked.
-Build the report piece first with the options as its `key` and a `schema`, then
-read the parsed options back from `report.meta.key`.
+an object with `cases`, `task`, `score` and `report`, typed `EvalParts`. Parse
+its options once, when it is called, and let every part close over that one
+checked copy: spreading it into `defineEval` and swapping a part then cannot
+reach options nothing checked. Put the options in the report piece's `key`, so
+a change to them reaches the lock.
 
 ```ts
 import { Schema } from "effect";
-import { check } from "testbud";
 import {
   aggregator,
   type EvalParts,
-  type KeyData,
+  type RateValue,
   type Stat,
 } from "testbud/eval";
-import { passes, rate, type RateValue } from "testbud/eval/score";
+import { rate } from "testbud/eval/score";
 
 type Case = { readonly prompt: string };
 type Options = { readonly skill: string; readonly prompts: readonly string[] };
 
-const Opts = Schema.toStandardSchemaV1(
-  Schema.Struct({
-    skill: Schema.String,
-    prompts: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
-  }),
-);
+const Opts = Schema.Struct({
+  skill: Schema.String,
+  prompts: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
+});
+const decode = Schema.decodeUnknownSync(Opts);
 
 export function firesOn(
   raw: Options,
-): EvalParts<Case, { prompt: string }, boolean, Stat<RateValue>> {
-  // Build the report piece first: its schema parses the options right here.
-  const report = aggregator<boolean, Stat<RateValue>, Case>(
-    { id: "acme:firesOn", key: raw as unknown as KeyData, schema: Opts },
-    (samples, info) => rate<Case>()(samples, info),
-  );
-  const o = report.meta?.key as unknown as Options; // the parsed, frozen copy
+): EvalParts<Case, boolean, Stat<RateValue>> {
+  // Parse once, here: every part closes over this one checked copy.
+  const o = decode(raw, { onExcessProperty: "error" });
   return {
     cases: () => o.prompts.map((prompt) => ({ prompt })),
-    task: (c) => ({ prompt: c.prompt }),
-    score: passes(check.skill(o.skill)),
-    report,
+    task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
+    score: (run, ctx) =>
+      run.skills.observable
+        ? run.skills.fired.some((s) => s.id === o.skill)
+        : ctx.cannotTell(run.skills.why),
+    report: aggregator(
+      {
+        id: "acme:firesOn",
+        key: { skill: o.skill, prompts: [...o.prompts] },
+        schema: Schema.toStandardSchemaV1(Opts),
+      },
+      (samples, info) => rate<Case>()(samples, info),
+    ),
   };
 }
 ```
 
+A battery whose report is one `Stat` is gated on it directly:
+`assert: (r) => r.atLeast(0.6, (v) => v.interval.lo)`.
+
 ### What testbud ships in `testbud/eval/score`
 
-| Kind               | Names                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| scorers            | `passes(check)`, `whichSkill()`, `testsPass(fn)`, `judged(rubric)`, `changed()`, `cost()`, `latency()` |
-| statistics         | `rate()`, `stats()`, `quantile(q)`, `count()`, `usage()`, `passAtK(k)`, `abDelta(arm, opts)`           |
-| combinators        | `scores`, `summary`, `all`, `over`, `where`, `groupBy`, `perCase`, `eachField`, `onCase`, `cross`      |
-| statistics helpers | `wilson`, `welch`                                                                                      |
+| Kind        | Names                                            |
+| ----------- | ------------------------------------------------ |
+| scorers     | `whichSkill()`, `cost()`, `passes(check)`        |
+| statistics  | `rate()`, `usage()`, `abDelta(armOf, options)`   |
+| combinators | `summary`, `where`, `groupBy`, `onCase`, `cross` |
+| tests       | `wilson(k, n, alpha?)`, `welch(a, b)`            |
 
-`judged(rubric)` asks a model to grade the run's output against your rubric and
-returns 0 to 1. It bills a model call per trial and counts against
-`maxCostUsd`. `changed()` lists the paths a run changed in its workspace, and
-needs `workspace` in the task.
+- `whichSkill()` returns the first skill that fired as the harness names it, or
+  `null` when none did. On a harness that cannot see skills fire it is cannot
+  tell, never `null`.
+- `passes(check)` turns a per-run check into a boolean scorer: pass is `true`,
+  fail is `false`, unknown is cannot tell. `check.writes(...)` from `testbud`
+  fits it. `check.skill`, `check.tool` and `check.output` are typed for a
+  harness-test trace and do not type-check as an eval scorer; for skill firing,
+  use `triggerRate` or a scorer over `run.skills`.
+- `where(keep, agg)` reports over only the cases `keep` accepts, their lost runs
+  included. `groupBy(label, groups, agg)` gives one aggregate per group, and a
+  group with no run is unmeasured, never left out.
+
+Each one is described on the [`testbud/eval/score` page](api/eval-score.md).
 
 ## The claims in `assert`
 
@@ -617,34 +648,36 @@ methods:
 | Claim                                                           | Meaning                                    |
 | --------------------------------------------------------------- | ------------------------------------------ |
 | `r.x.atLeast(0.6, (v) => v.interval.lo)`                        | the selected number is at least 0.6        |
-| `r.x.atMost(60_000, (v) => v)`                                  | the selected number is at most the bar     |
+| `r.x.atMost(60_000, (v) => v.mean)`                             | the selected number is at most the bar     |
 | `r.x.equals("better", (v) => v.verdict)`                        | the selected label equals the expected one |
-| `r.a.with(r.b).atMost(1.2, (a, b) => a.mean / b.mean)`          | one claim over two statistics              |
-| `r.list.every((item) => item.rate.atLeast(0.8, (v) => v.rate))` | one claim per item of a list or record     |
+| `r.a.with(r.b).atMost(1.2, (a: A, b: B) => a.mean / b.mean)`    | one claim over two statistics              |
+| `r.perPrompt.every((p) => p.value.atLeast(0.5, (v) => v.rate))` | one claim per item of a list or record     |
 
 A selector is a function from the statistic's value to the number or label you
-mean. For a statistic whose value is itself a number, the selector may be left
-out. `assert` returns one claim or a non-empty list of them. All must hold.
+mean. For a statistic whose value is itself a number, the selector of `atLeast`
+and `atMost` may be left out. In `with`, type the selector's parameters
+yourself (`MeanValue` for a `usage()` figure). `assert` returns one claim or a
+non-empty list of them. All must hold.
 
 A claim has three outcomes, as in a SQL `WHERE`: true, false, or **unknown**.
 Only true passes. A claim is unknown when:
 
 - a statistic it reads is unmeasured, because no run was scored or the
-  statistic called `info.cannotTell(why)`;
+  statistic returned `info.cannotTell(why)`;
 - a statistic it reads has more lost runs than the eval's `missing` share
-  allows, in any case or any arm;
-- its selector reads a field the value does not have, or returns anything that
-  is not a finite number (for `atLeast` and `atMost`) or a string (for `equals`).
+  allows, in any case;
+- its selector throws, or returns anything that is not a finite number (for
+  `atLeast` and `atMost`) or a string (for `equals`).
 
-An unknown claim fails the eval and prints the claim with its reason. Handles
-are typed, so a key the report does not hold, an index, `.map` and a spread
-over a list do not compile. Use `every` for "each". A claim over no item is
-unknown, never true. `assert` may not be `async`, and a skipped claim
-(`cond ? claim : undefined`) fails.
+An unknown claim fails the eval and prints the claim with its reason. The
+report is typed in `assert`, so a key the report does not hold, an index,
+`.map` and a spread over a list do not compile. Use `every` for "each". A claim
+over no item is unknown, never true. A gate that returns a promise,
+`undefined`, an empty list or something that is not a claim fails.
 
-`r.x.value` and `r.x.kind` throw when read in a gate, with a sentence that says
-to use a claim. A bar must be a finite number: `NaN`, an infinity or
-`undefined` throws when the claim is built.
+`r.x.value` and `r.x.kind` throw when read, with a sentence that says to use a
+claim. A bar must be a finite number: `NaN`, an infinity or `undefined` throws
+when the claim is built.
 
 ## What testbud promises about missing runs
 
@@ -652,7 +685,7 @@ to use a claim. A bar must be a finite number: `NaN`, an infinity or
 for what a statistic reads is never counted as a number by testbud or by any
 built-in statistic. By default one such run fails the eval and names the case.
 To accept a few, say how many: `missing: 0.05` accepts up to 5% of each case's
-planned runs, per field.
+planned runs.
 
 ```ts
 import { defineEval, triggerRate } from "testbud/eval";
@@ -670,19 +703,21 @@ export default defineEval({
 });
 ```
 
-`missing` is a number with 0 <= `missing` < 1. `NaN` (from `Number(process.env.X)`
-when `X` is unset), `1`, `5`, `undefined` and the string `"0.05"` are refused
-when the eval is defined. With `trials: 1`, every case is one run, so one
-lost run is a share of 1 and exceeds any `missing` below 1.
+`missing` is a share, 0 or more and below 1. `NaN` (from
+`Number(process.env.X)` when `X` is unset), `1`, `5` and the string `"0.05"`
+are refused when the eval is defined. So is a share too small to accept one
+lost run: one run is `1 / trials` of its case, so `missing: 0.05` with
+`trials: 10` accepts nothing, and the error names the `trials` it needs. With
+`trials: 1`, one lost run is a share of 1, and no `missing` accepts it.
 
 What this covers, concretely:
 
-- an adapter that cannot observe skill firing reads as **unmeasured**, never
+- a harness that cannot observe skill firing reads as **unmeasured**, never
   "0% fired";
-- a harness that reports no cost makes a run cannot-tell for `cost()`, never
-  a run that cost $0;
-- a rate over fewer than two runs has no standard deviation, and a pass@k over a
-  case with fewer than k runs is unmeasured;
+- a harness that reports no cost makes a run cannot tell for `cost()`, never
+  a run that cost $0, and `turns` and `tokens` are `Reported` the same way;
+- a spread (`std`, `se`) over one run is absent, never 0, and an A/B delta
+  without a signal is unmeasured, never a verdict;
 - a score that is `NaN`, an infinity, `undefined` or the wrong type turns the
   run into an errored one.
 
@@ -700,86 +735,57 @@ skipped claim fails the gate.
 
 ## What is possible and what is not
 
-| Status       | Means                                                                      |
-| ------------ | -------------------------------------------------------------------------- |
-| built in     | one battery or one piece; nothing to write                                 |
-| you write it | a few lines of your own scorer, statistic or claim, with the public pieces |
-| not possible | no API does it; the reason is in the row                                   |
-
 ### Possible, built in
 
 - How often a skill fires: recall, false-positive rate, precision, per prompt (`triggerRate`).
-- Which sibling skill takes another skill's prompts (`selectionMatrix`).
-- An A/B of a change with a verdict that is `better`, `worse` or `no-signal`,
-  beyond noise, with each arm's cost and duration (`abTest`).
-- Whether a skill fired, a tool was called, a file was written or the output
-  matched, as a boolean per run (`passes(check.skill | check.tool | check.writes | check.output)`).
-- Whether the task was solved, by the repository's own tests, run after the
-  agent stops, with tests the agent never saw (`testsPass`, `hidden`).
-- Which files the agent changed in a workspace (`changed`).
-- A model-graded score against your rubric (`judged`).
-- Cost, latency, a quantile of either, and the whole eval's spend (`cost`, `latency`, `quantile`, `usage`).
-- pass@k, and a rate per case (`passAtK`, `perCase`).
-- Several scores on one run, and a gate over all of them (`scores`, `summary`, `all`).
+- An A/B of a change with a verdict of `better` or `worse` beyond noise, per
+  field, with each arm's cost and duration (`abTest`).
+- Which skill fired first on a run (`whichSkill`).
+- Whether a run wrote the files you name, as a boolean per run (`passes(check.writes(...))`).
+- Cost and duration, per run and as means over the eval (`cost`, `usage`).
+- A rate with its Wilson interval, over every case, a subset or per group
+  (`rate`, `where`, `groupBy`).
 
 ### Possible, you write it
 
-- Your own scorer for any fact in the run's output, tool calls, files or turns.
+- Your own scorer for any fact in the run's output, replies, tool calls, files,
+  turns or skills.
+- Your tests, run after the trial with `run.sh`, inside the trial's sandbox.
+- Several scores on one run, as a record, reported field by field.
 - Your own statistic, built with `stat()`, and tested with `runReport`.
 - Your own battery, as a function that returns `cases`, `task`, `score` and `report`.
 - Your own gate: any claim over one or several statistics, including a ratio of two.
-- Your tests run after the trial, with `run.sh`, inside the trial's sandbox.
 - An eval started from a script (`paid_runEval`).
 
 ### Not possible
 
-| I want to…                                                        | Why not                                                                                                                                 |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| gate "this did not get worse" at a small `trials`                 | there is no negation of a claim and no non-inferiority margin; gate `equals("better", ...)` or an `atMost` on a cost                    |
-| read a statistic as a plain number inside `assert`                | a claim reads it and the engine judges it; `need()` is for scripts and tests                                                            |
-| put a bare number in a report outside a `Stat`                    | a report may hold strings, lists, records and statistics; a number must be a `stat()` so it carries its coverage                        |
-| accept a lost run when `trials: 1`                                | every case is one run, so a lost run is a share of 1; raise `trials`                                                                    |
-| pass your own agent-driver function into an eval                  | the runner starts the harness's own agent, confined, or refuses with the reason; the opt-out is the eval's `sandbox` field, per harness |
-| measure whether a skill fires on a harness that cannot see firing | the eval reads as not applicable before any run, or unmeasured, never as 0% (Codex firing is inferred)                                  |
-| use `check.delivered` or `check.received` in an eval              | an eval run does not record what a hook delivered or received, so the types refuse them in `score`                                      |
-| a multi-step task where trial 2 starts from what trial 1 left     | every trial starts from a fresh copy of its project or workspace                                                                        |
-| see writes outside the run's folder                               | the sandbox blocks the write and does not report it, so there is nothing to observe                                                     |
-| see network requests the agent tried                              | the sandbox lets a run reach only the model hosts and does not record what it refused                                                   |
-| list processes the agent left running                             | nothing records them; `env: { kind: "docker" }` ends every one before scoring, and on macOS one may otherwise outlive its trial         |
-| trust a number your own code invented                             | testbud judges the number it is given; see [the boundary](#what-testbud-promises-about-missing-runs)                                    |
-
-A skill id in `check.skill`, `triggerRate` or `selectionMatrix` is held to the
-project's skills at edit time only after `npx testbud generate types` has run.
-Before that it is a plain `string`, `testbud eval` prints one line saying so, and
-the engine's plan check refuses an id that names no loaded skill before any run.
+| I want to…                                                        | Why not                                                                                                              |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| gate "this did not get worse" at a small `trials`                 | there is no negation of a claim and no non-inferiority margin; gate `equals("better", ...)` or an `atMost` on a cost |
+| read a statistic as a plain number inside `assert`                | a claim reads it and the engine judges it; `need()` is for scripts and tests                                         |
+| put a bare number in a report outside a `Stat`                    | a number must be a `stat()` so it carries its coverage                                                               |
+| accept a lost run when `trials: 1`                                | every case is one run, so a lost run is a share of 1; raise `trials`                                                 |
+| measure whether a skill fires on a harness that cannot see firing | every run reads as cannot tell, so the rate is unmeasured, never 0%                                                  |
+| a multi-step task where trial 2 starts from what trial 1 left     | every trial starts from a fresh copy of its project                                                                  |
+| trust a number your own code invented                             | testbud judges the number it is given; see [the boundary](#what-testbud-promises-about-missing-runs)                 |
 
 ## Locks and `--check`
 
 Real-model evals run on your machine, never in CI. The **lock** is how CI still
 catches a stale result: a small committed file in `.testbud/eval-locks/` that
 `testbud eval --check` verifies with no model and no key. An unnamed eval writes
-no lock and says so, so give every eval a `name`.
+no lock, so give every eval a `name`.
 
 ```bash
 npx testbud eval --update   # your machine: run the eval, record the lock
 npx testbud eval --check    # CI: re-hash the inputs, replay the gate
 ```
 
-What the lock records and what `--check` recomputes:
-
-| Recorded                                         | Goes stale when                                                       |
-| ------------------------------------------------ | --------------------------------------------------------------------- |
-| the **plan**: every case × trial request, hashed | a case, the `task`, `trials`, the model or a plugin's content changes |
-| the **spec**: each piece's id and `key`          | you swap a piece or change an option that enters a piece's `key`      |
-| the **code** the eval reaches                    | a module the eval imports, or a file its code reads, changes          |
-| the recorded **samples**                         | never by themselves: they are the replay's data                       |
-
-`--check` replays your `assert` against the recorded results, and `--update`
-re-runs your `report` on the recorded samples as a determinism check, so both
-must be pure. So **changing a bar in `assert` is a valid replay with no model
-call**, while changing a case, a prompt, a skill or a
-scorer's options is stale and needs `--update`. Put an option your piece computes
-into its `key`, so a change to it reaches the lock.
+`--check` replays your `assert` against the recorded results, so **changing a
+bar in `assert` is a valid replay with no model call**, while changing a case,
+a prompt, a skill or a piece's options is stale and needs `--update`. A piece's
+`key` is how its options reach the lock: put every option your piece reads into
+it.
 
 The lock proves your saved numbers match your current inputs, not that they
 reflect today's model. Re-run `--update` when you want fresh numbers. What the

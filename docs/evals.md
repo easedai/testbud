@@ -534,7 +534,7 @@ Each promptfoo `assert` entry maps to a testbud check (from `testbud`, except
 | `regex`                 | `check.output(/pattern/)`      |                                                                              |
 | `equals`                | `check.output(/^exact$/)`      | Anchor the regex.                                                            |
 | `llm-rubric`            | `paid_judged("rubric", …)`     | Model-graded, on the sub. `threshold` → `min`.                               |
-| `cost`                  | `check.cost({ maxUsd })`       | testbud reads the real `total_cost_usd`; a run with none is "cannot tell".   |
+| `cost`                  | `check.cost({ maxUsd })`       | testbud reads the real `total_cost_usd`. A run with none is "cannot tell".   |
 | `latency`               | `check.latency({ maxMs })`     |                                                                              |
 | `javascript` / `python` | a custom `measure((ctx) => …)` | Not auto-portable, read `ctx.file()`/`ctx.output` and return `1/0` yourself. |
 | `similar` (embeddings)  | n/a                            | No direct equivalent. Use `paid_judged` or a custom check.                   |

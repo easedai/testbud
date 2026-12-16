@@ -96,17 +96,18 @@ over a run that captured nothing throws instead of passing.
 Each part of the testing reference sits on the page of the entry its names are
 imported from:
 
-| Topic                                              | Page                                                                                                |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| assertions, the `check` vocabulary, `assertChecks` | [`testbud`: how checks work](testbud.md#how-checks-work)                                            |
-| testing a compiled hook in process                 | [`testbud/hook/testing`](hook-testing.md#test-a-compiled-hook-in-process)                           |
-| the guard battery (`runGuardrail`, `disasters`, …) | [`testbud/hook/testing`](hook-testing.md#prove-a-guard-blocks-every-disaster)                       |
-| a subagent's typed outcome                         | [`testbud/spec`](spec.md#assert-a-subagents-outcome-without-a-model-judge)                          |
-| vitest / jest matchers                             | [matchers](matchers.md)                                                                             |
-| `measureTriggerRate` options                       | [`testbud/eval`](eval.md#measuretriggerrate-options)                                                |
-| `runEval`: arms or one, `checks` or `measure`      | [`testbud/eval`](eval.md#runeval-one-runner-two-choices)                                            |
-| significance and regression gating                 | [`testbud/eval`](eval.md#significance--regression-gating)                                           |
-| the selection-collision matrix (Claude Code only)  | [`testbud/harness/claude-code`](harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts) |
+| Topic                                                         | Page                                                                                                |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| assertions, the `check` vocabulary, `assertChecks`            | [`testbud`: how checks work](testbud.md#how-checks-work)                                            |
+| testing a compiled hook in process                            | [`testbud/hook/testing`](hook-testing.md#test-a-compiled-hook-in-process)                           |
+| the guard battery (`runGuardrail`, `disasters`, …)            | [`testbud/hook/testing`](hook-testing.md#prove-a-guard-blocks-every-disaster)                       |
+| a subagent's typed outcome                                    | [`testbud/spec`](spec.md#assert-a-subagents-outcome-without-a-model-judge)                          |
+| vitest / jest matchers                                        | [matchers](matchers.md)                                                                             |
+| an eval's parts: `cases`, `task`, `score`, `report`, `assert` | [`testbud/eval`](eval.md#defineeval-fields)                                                         |
+| `triggerRate` and `abTest` options                            | [`testbud/eval`](eval.md#triggerrate-options)                                                       |
+| statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                                       |
+| the older `runEval` / `measureTriggerRate` shape (deprecated) | [the older shape](eval-legacy.md)                                                                   |
+| the selection-collision matrix (Claude Code only)             | [`testbud/harness/claude-code`](harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts) |
 
 ## Imports &amp; harness selection
 

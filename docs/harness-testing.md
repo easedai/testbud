@@ -28,7 +28,7 @@ CLI, not metered tokens (unless `ANTHROPIC_API_KEY` is set. See
 [Evals](evals.md#what-a-run-reports-and-the-metered-api-warning)).
 
 On Codex, support is WIP (work in progress): `runHook` works, `runHarnessTest` runs text turns
-and scripted shell calls, and evals do not run
+and scripted shell calls, and `runEval` does not run
 ([what works on Codex](harnesses.md#what-works-on-codex)).
 
 > Want to know whether a skill or plugin actually **helps**, does it beat the
@@ -58,7 +58,7 @@ What a test and an eval can check today, by surface. This table is the one home 
 | MCP servers                                                               | ✅ tool refs (`testbud:mcp`)            | 🔴 not wired in                          | 🔴 no live eval                 |
 | settings.json                                                             | 🟡 assert merged                        | ✅ applied                               | ✅                              |
 | Slash commands (`commands/`)                                              | 🔴                                      | 🔴 loaded, not invoked                   | 🔴                              |
-| Any surface, on [Codex](harnesses.md#what-works-on-codex)                 | ✅ refs (`lint`)                        | 🟡 `runHook`, text turns, scripted shell | 🔴 evals do not run             |
+| Any surface, on [Codex](harnesses.md#what-works-on-codex)                 | ✅ refs (`lint`)                        | 🟡 `runHook`, text turns, scripted shell | 🔴 `runEval` does not run       |
 
 ✅ shipped · 🟡 partial · 🔴 gap · n/a: not applicable.
 
@@ -628,10 +628,9 @@ the treatment, so you can tell a real gap from sampling noise. You say which
 arm is which and which way is better for each scored field:
 
 ```ts
-import { check } from "testbud";
 import { abTest, defineEval } from "testbud/eval";
-import { passes, scores } from "testbud/eval/score";
 
+declare const refsHook: unknown; // your PostToolUse hook entry
 const files = { "src/billing.ts": "export function chargeCard() {}" };
 
 export default defineEval({
@@ -647,38 +646,39 @@ export default defineEval({
       },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: scores({ marked: passes(check.writes({ include: ["SKILL.md"] })) }),
+    score: (run) => ({
+      marked: run.file("SKILL.md")?.includes("testbud:symbol") === true,
+    }),
     baseline: "vanilla",
     treatment: "gated",
     better: { marked: "higher" },
   }),
   name: "refs-hook-marks-symbols",
   trials: 6,
-  env: { kind: "local", inherit: "none" },
   assert: (r) => r.deltas.marked.equals("better", (v) => v.verdict),
 });
 ```
 
-The verdict is `better`, `worse` or `no-signal`: disjoint Wilson intervals for a
-boolean score, Welch's t-test for a number. `no-signal` means raise `trials`,
-and it fails the gate above, because a claim over it is unknown. Each arm's cost
-and duration are in the report (`r.usage.vanilla.cost`).
+A delta's verdict is `better` or `worse`, and only when the test finds a
+signal: disjoint Wilson intervals for a boolean score, Welch's t-test for a
+number. Without a signal the delta is unmeasured and the claim over it is
+unknown, so the eval fails: raise `trials`. Each arm's mean cost and duration
+are in the report (`r.usage.vanilla.cost`).
 
-> **Testing _one_ skill with no on/off variant?** Don't force an A/B, score the
-> output directly with `judged(rubric)` from `testbud/eval/score` and gate the
-> rate. That's the right oracle for "is this skill any good?". A/B is for "does
-> it _move_ behaviour vs off?". Both are in
-> [What an eval can measure](eval-measurements.md).
+> **Testing _one_ skill with no on/off variant?** Don't force an A/B: score the
+> output directly with your own scorer and gate its `rate()`. That's the right
+> oracle for "is this skill any good?". A/B is for "does it _move_ behaviour vs
+> off?". Both are in [What an eval can measure](eval-measurements.md).
 
 > **Scoring the agent on bugs you already fixed?** `experimental_regressionCases`
 > rebuilds your repo as it was before each fix and scores every trial with the
-> fix's own tests, [reference](api/eval.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases).
-> For your own repository, a task's `workspace` runs each trial on a sealed copy
-> of a commit, and `testsPass` scores it with the repository's own tests.
+> fix's own tests, in the older `runEval` shape:
+> [reference](api/eval-legacy.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases).
 
-> **Note:** evals run on Claude Code only, today. They do not run on Codex
-> ([what works on Codex](harnesses.md#what-works-on-codex)). Use the deterministic
-> `runHarnessTest` tier there.
+> **Note:** the older `runEval` shape runs on Claude Code only
+> ([what works on Codex](harnesses.md#what-works-on-codex)). On Codex, skill
+> firing is inferred rather than observed, so read a trigger rate there with
+> that in mind.
 
 ## Keep eval results fresh in CI (the lock)
 
@@ -902,10 +902,9 @@ is silent today, because `apply_patch` carries no file path
 These ride on the eval tier, reach for them when the basic measure isn't enough.
 Each has its full API on the [`testbud/eval` page](api/eval.md).
 
-- **Significance**, `abTest` gives each scored field a verdict (`better`, `worse`, `no-signal`) that clears the computed noise floor: disjoint Wilson intervals for a 0/1 metric, Welch's t-test for any other. A `no-signal` verdict means raise `trials`. [Reference](eval-measurements.md#abtest-does-a-change-move-a-metric).
-- **Cost / concurrency**, `concurrency`, `maxCostUsd` and `missing` on the eval, and `usage()` in the report for the spend per arm or per eval.
-- **LLM-as-judge**, when the metric isn't a regex, grade it with `judged(rubric)` from `testbud/eval/score`. Deliberately thin. For dashboards use Braintrust/DeepEval.
-- **Your own measurement**, a scorer, a statistic or a whole battery, built from the same public pieces the built-in batteries use: [build your own](eval-measurements.md#build-your-own-with-todays-api).
+- **Significance**, `abTest` gives each scored field a verdict (`better` or `worse`) only when the gap clears the computed noise floor: disjoint Wilson intervals for a 0/1 metric, Welch's t-test for any other. No signal reads as unmeasured: raise `trials`. [Reference](eval-measurements.md#abtest-does-a-change-move-a-metric).
+- **Cost / concurrency**, `concurrency`, `maxCostUsd` and `missing` on the eval, and `usage()` in the report for the mean cost and duration of the scored runs.
+- **Your own measurement**, a scorer, a statistic or a whole battery, built from the same public pieces the built-in batteries use: [build your own](eval-measurements.md#build-your-own).
 
 ## Run it in CI
 
@@ -954,9 +953,10 @@ The file's default export is the eval: `cases`, `task`, `score` and `report`
 (from a battery, or written by hand), `trials`, and an `assert` that returns
 the claims the report must satisfy. Optional fields include `name` (it names the
 lock), `skipIf()` (returns a reason to skip: a loud `⊘ SKIPPED`, never a silent
-green), `missing`, `maxCostUsd` and `sandbox`. `testbud eval` runs the eval,
-prints the report, fails a run that executed zero trials, and then judges your
-claims.
+green), `missing`, `maxCostUsd` and `sandbox`
+([every field](eval-measurements.md#what-an-eval-is)). `testbud eval` runs the
+eval, prints the report, fails a run that executed zero trials, and then judges
+your claims.
 
 **Why not just call the runner at the top of the file?** Because in ESM `import`
 IS execution, so the cheapest imaginable question, "does this file even parse?"
@@ -974,27 +974,54 @@ Three consequences worth knowing up front:
 - **`trials` comes from the eval**, and `testbud eval --trials=N` overrides it.
   No eval file reads `process.argv` or `TESTBUD_TRIALS`.
 
-#### Migrating an existing eval file (BREAKING, one major version)
+#### The older shape: one measurement key
 
-An eval file that keys its measurement by a runner name (`measureTriggerRate`,
-`measureSelectionMatrix`, `runEval`) and gates with `assertRates` becomes one
-`defineEval` from `testbud/eval`:
+An eval file can still declare its measurement under the runner's own name,
+`runEval`, `measureTriggerRate` or `measureSelectionMatrix`, and gate it with
+`assertRates`, `assertImproves` or `assertNoRegression`. Those keys and readers
+keep working and are marked `@deprecated`. Their reference is
+[the older `runEval` shape](api/eval-legacy.md). Moving a file over:
 
-| Before                                                  | After                                                                        |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `measureTriggerRate: { …spec…, trials }`                | `...triggerRate({ plugin, skill, prompts, irrelevant })` plus `trials`       |
-| `measureSelectionMatrix: { … }`                         | `...selectionMatrix({ plugin, prompts })` plus `trials`                      |
-| `runEval: { arms, task, measure, trials }`              | `...abTest({ cases, arms, task, score, baseline, treatment, better })`       |
-| `runEval: { checks: [check.skill(…)] }`                 | `score: passes(check.skill(…))` and a `report` from `testbud/eval/score`     |
-| `assert: (report) => assertRates(report, { min: 0.8 })` | `assert: (r) => r.rate.atLeast(0.8, (v) => v.interval.lo)`                   |
-| `assertImproves(report, { significant: true })`         | `assert: (r) => r.deltas.tested.equals("better", (v) => v.verdict)`          |
-| `fired: check.skill("greet")`                           | `skill: "my-plugin:greet"` (as it fires)                                     |
-| `evalDriver`                                            | gone: the runner starts the harness's own agent, confined                    |
-| flat `sandbox: { dangerouslyUnsandboxed }`              | keyed by harness: `sandbox: { codex: { dangerouslyUnsandboxed: "reason" } }` |
+| Before                                                  | After                                                                  |
+| ------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `measureTriggerRate: { …spec…, trials }`                | `...triggerRate({ plugin, skill, prompts, irrelevant })` plus `trials` |
+| `fired: check.skill("my-plugin:greet")`                 | `skill: "my-plugin:greet"` (as it fires)                               |
+| `irrelevantPrompts: [...]`                              | `irrelevant: [...]`                                                    |
+| `runEval: { arms, task, measure, trials }`              | `...abTest({ cases, arms, task, score, baseline, treatment, better })` |
+| `assert: (report) => assertRates(report, { min: 0.8 })` | `assert: (r) => r.rate.atLeast(0.8, (v) => v.interval.lo)`             |
+| `assertImproves(report, { significant: true, … })`      | `assert: (r) => r.deltas.<field>.equals("better", (v) => v.verdict)`   |
 
-A capability probe that used to sit at the top of the file becomes `skipIf()`.
-A file left on the old shape fails with a message naming this section, never
-silently.
+#### Migrating an eval file that ran itself (BREAKING, v57)
+
+Take the runner call out of the module body and make it a key. Everything else
+is deletion. In `x.eval.mjs`, replace
+
+```js
+const trials = Number(process.env.TESTBUD_TRIALS || process.argv[2] || 3);
+const report = await paid_measureTriggerRate({ …spec…, trials }); // removed in v57
+console.log(formatTriggerRateReport(report));
+if (report.n === 0) throw new Error("no runs executed");
+assertRates(report, { min: 0.8 });
+```
+
+with
+
+```js
+export default defineEval({
+  measureTriggerRate: { …spec…, trials: 3 },
+  assert: (report) => assertRates(report, { min: 0.8 }),
+});
+```
+
+This drops the `testbud/eval` import, the trials line, the `format…` print and
+the `report.n === 0` check, because the runner now does all four. A capability
+probe that used to sit at the top of the file becomes `skipIf()`. The old
+`paid_measureSelectionMatrix` call's directory argument becomes a `pluginDir`
+field of the eval spec, and `paid_measureTriggerRate(spec, { evalDriver })`'s
+second argument becomes a top-level `evalDriver` key. Run with
+`testbud eval x.eval.mjs`. A file that still runs itself fails with a message
+naming this section, never silently. The table above then takes it to the
+`cases`/`task`/`score`/`report` form.
 
 A skip is **loud** (`⊘ SKIPPED`, tallied separately), never a silent green. Pass
 `--no-skip` in a job that asserts the capability is present. For a machine
