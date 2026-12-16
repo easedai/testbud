@@ -69,6 +69,13 @@ export const SURFACES = [
       "assertRates",
       // Builds the arms a paid eval runs; its one proving run uses the scripted model.
       "experimental_outputStyleArms",
+      // The eval kit: each builds a description or a piece of one, and runs nothing.
+      "defineEval",
+      "scorer",
+      "aggregator",
+      "stat",
+      "abTest",
+      "triggerRate",
     ],
   },
 ];
