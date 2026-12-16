@@ -164,7 +164,7 @@ export function isEvalScript(filename: string): boolean {
 export function isEvalInputFile(path: string): boolean {
   const p = path.replace(/\\/g, "/");
   if (/(^|\/)SKILL\.md$/.test(p)) return true;
-  return isEvalScript(p.split("/").pop() ?? "");
+  return isEvalScript(p.split("/").at(-1) ?? "");
 }
 
 /** Is this basename a testbud test of either tier? */

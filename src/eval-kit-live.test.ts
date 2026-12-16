@@ -7,7 +7,7 @@
  */
 import { expect, it } from "vitest";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as Result from "effect/Result";
 
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -245,11 +245,9 @@ const inputCases = (adapter: HarnessAdapter): void => {
   /** A plugin named `plug` with one skill, `greet`. */
   const plugin = (): string => {
     const dir = makeTmpDir("kit-plugin");
-    mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
-    writeFileSync(
-      join(dir, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "plug" }),
-    );
+    const manifest = join(dir, adapter.layout.manifestPath);
+    mkdirSync(dirname(manifest), { recursive: true });
+    writeFileSync(manifest, JSON.stringify({ name: "plug" }));
     mkdirSync(join(dir, "skills", "greet"), { recursive: true });
     writeFileSync(
       join(dir, "skills", "greet", "SKILL.md"),
@@ -270,11 +268,16 @@ const inputCases = (adapter: HarnessAdapter): void => {
 
   it("reads a skill id from the driver it is handed, and the bare name without one", () => {
     const dir = plugin();
+    const asked: string[] = [];
     const spelled = kitInputReader(evalKitMachine, {
-      skillId: (skill, p) => `${String(p.name)}/${skill}`,
+      skillId: (skill) => {
+        asked.push(skill);
+        return `spelled:${skill}`;
+      },
     });
     // Guards: the reader asks the driver; a driver that does not say leaves the bare name.
-    expect(spelled.skillIds(dir)).toEqual(["plug/greet"]);
+    expect(spelled.skillIds(dir)).toEqual(["spelled:greet"]);
+    expect(asked).toEqual(["greet"]);
     expect(kitInputReader(evalKitMachine, {}).skillIds(dir)).toEqual(["greet"]);
   });
 };

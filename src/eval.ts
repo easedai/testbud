@@ -1218,7 +1218,7 @@ export async function timedRun(
  * install set would credit a skill for LOSING selection. See coverage-probe.ts.
  */
 export function parsedRun(
-  out: RunOut,
+  out: Readonly<RunOut>,
   parse: ModelOutputParser,
 ): ParsedModelRun {
   const p = parse(out);
@@ -4033,7 +4033,7 @@ export const claudeEvalDriver: EvalDriver = {
 };
 
 /** Claude Code namespaces a plugin's skill as `<plugin>:<skill>`; a loose skill keeps its bare name. */
-function claudeCodeSkillId(
+function namespacedSkillId(
   skill: string,
   plugin: { readonly name: string | null },
 ): string {
@@ -4068,11 +4068,11 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   firing: { kind: "event" },
   // Claude Code namespaces a plugin's skill as `<plugin>:<skill>`; the manifest
   // name is handed in by the domain, which read it off the layout.
-  skillId: claudeCodeSkillId,
+  skillId: namespacedSkillId,
   firedFor:
     (skill, plugin) =>
     (t): boolean =>
-      whichSkillsFired(t).includes(claudeCodeSkillId(skill, plugin)),
+      whichSkillsFired(t).includes(namespacedSkillId(skill, plugin)),
   // The probe may rebuild the plugin to skills-only stubs: this is the harness
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,

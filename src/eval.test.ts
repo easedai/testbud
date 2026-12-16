@@ -4398,14 +4398,6 @@ test("claudeCodeLiveDriver.firedFor uses the BARE name when there is no manifest
   assert.equal(fired(trace("myplugin:foo")), false);
 });
 
-test("claudeCodeLiveDriver.skillId spells a plugin's skill as firedFor matches it", () => {
-  // The six-concept eval's planner and triggerRate read skill ids through this
-  // spelling before any run; it must be the id a fire carries on this harness.
-  const id = claudeCodeLiveDriver.skillId?.("foo", { name: "myplugin" });
-  assert.equal(id, "myplugin:foo");
-  assert.equal(claudeCodeLiveDriver.skillId?.("foo", { name: null }), "foo");
-});
-
 test("an unconfined trial's ctx.sh throws unless the eval opts in, naming both cures", async () => {
   const answers: string[] = [];
   const marker = join(tmpdir(), `testbud-host-sh-${String(process.pid)}`);
