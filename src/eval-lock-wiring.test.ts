@@ -1137,6 +1137,10 @@ test("an update that can only record untracked (Node below 22.15) writes an untr
   console.warn = (m: unknown) => {
     warned.push(String(m));
   };
+  // Under Actions the warning is a `::warning::` annotation on stdout; this
+  // test reads the plain stderr path, as the test at the top of the file does.
+  const prev = process.env.GITHUB_ACTIONS;
+  delete process.env.GITHUB_ACTIONS;
   try {
     const why = "recorded WITHOUT tracking: needs Node 22.15";
     const t = fakeTracking({ readiness: () => ({ kind: "untracked", why }) });
@@ -1153,6 +1157,8 @@ test("an update that can only record untracked (Node below 22.15) writes an untr
       [`eval lock "wiring eval" ${why}`],
     );
   } finally {
+    if (prev === undefined) delete process.env.GITHUB_ACTIONS;
+    else process.env.GITHUB_ACTIONS = prev;
     console.warn = warn;
     rmSync(dir, { recursive: true, force: true });
   }
