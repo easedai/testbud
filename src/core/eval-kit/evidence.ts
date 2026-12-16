@@ -154,10 +154,16 @@ const valueData: Check = (inner) => {
 const passThrough = (k: string | symbol): boolean =>
   typeof k === "symbol" || k === "toJSON" || k === "then";
 
-/** A read of a field or an item the value does not have throws: a signaling read. */
+/**
+ * A read of a field or an item the value does not have throws: a signaling read.
+ * The view sits over a shallow copy of each level, since a frozen value's
+ * non-configurable fields would break the Proxy get invariant on a nested
+ * read. A write lands on the copy, never on the statistic's value.
+ */
 export function strictView(x: unknown, path: string): unknown {
   if (typeof x !== "object" || x === null) return x;
-  return new Proxy(x, {
+  const level: object = Array.isArray(x) ? Array.from<unknown>(x) : { ...x };
+  return new Proxy(level, {
     get(t, k, r): unknown {
       const v: unknown = Reflect.get(t, k, r);
       if (passThrough(k)) return v;

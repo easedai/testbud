@@ -16,7 +16,7 @@ import type { EvalDef } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
 
-/** What one run may spend: the budget the eval has not yet charged. */
+/** What one run may spend: its share of the budget neither charged nor held by a run in flight. */
 export interface RunLimits {
   /** The run's own cost cap; the harness ends a turn that would cross it. */
   readonly maxBudgetUsd?: number;
@@ -113,36 +113,92 @@ async function scoreRun<C, V, R>(
   }
 }
 
+/**
+ * The eval's budget while runs are in flight: what finished runs reported,
+ * the caps handed to runs still going, and how many runs have started.
+ */
+interface Budget {
+  readonly spent: number;
+  readonly held: number;
+  readonly inFlight: number;
+  readonly started: number;
+}
+
 interface Env {
   readonly port: RunPort;
-  /** The reported cost so far, keyed by this object. */
+  /** This call's budget, keyed by this object. */
   readonly ledger: object;
+  /** How many runs the plan holds. */
+  readonly runs: number;
 }
 
-const SPENT = new WeakMap<object, number>();
+const BUDGETS = new WeakMap<object, Budget>();
 
-/** The next run's own cap: the budget not yet charged, as `runEval` gives it. */
-function limitsOf(max: number | undefined, ledger: object): RunLimits {
-  return max === undefined
-    ? {}
-    : { maxBudgetUsd: max - (SPENT.get(ledger) ?? 0) };
+const budgetOf = (ledger: object): Budget =>
+  BUDGETS.get(ledger) ?? { spent: 0, held: 0, inFlight: 0, started: 0 };
+
+/** What a run may spend: no cap, a share of the budget, or none left. */
+type Hold =
+  | { readonly kind: "uncapped" }
+  | { readonly kind: "capped"; readonly cap: number }
+  | { readonly kind: "stopped"; readonly why: string };
+
+const stoppedWhy = (max: number, b: Budget): string =>
+  `not run: the reported cost reached maxCostUsd ${String(max)} (${b.spent.toFixed(4)} spent, ${b.held.toFixed(4)} held by runs in flight)`;
+
+/**
+ * The next run's share and the budget after it is taken: what is neither
+ * charged nor held, split over the runs that can be in flight with it (never
+ * more than are left to start, so a short tail is not starved). Charged plus
+ * held never exceeds `max`.
+ */
+function taken(
+  def: Pick<EvalDef<never, never, never>, "maxCostUsd" | "concurrency">,
+  runs: number,
+  b: Budget,
+): { readonly hold: Hold; readonly next: Budget } {
+  const max = def.maxCostUsd;
+  const left = { ...b, started: b.started + 1 };
+  if (max === undefined) return { hold: { kind: "uncapped" }, next: left };
+  const open = (def.concurrency ?? 1) - b.inFlight;
+  const slots = Math.max(1, Math.min(open, runs - b.started));
+  const share = (max - b.spent - b.held) / slots;
+  if (share <= 0)
+    return { hold: { kind: "stopped", why: stoppedWhy(max, b) }, next: left };
+  return {
+    hold: { kind: "capped", cap: share },
+    next: { ...left, held: b.held + share, inFlight: b.inFlight + 1 },
+  };
 }
 
-/** Why the budget stops the next run, or undefined. */
-function budgetWhy(
-  max: number | undefined,
-  ledger: object,
-): string | undefined {
-  const total = SPENT.get(ledger) ?? 0;
-  if (max === undefined || total < max) return undefined;
-  return `not run: the reported cost reached maxCostUsd ${String(max)} (${total.toFixed(4)})`;
-}
-
-const charge = (ledger: object, o: Outcome): Outcome => {
+/** The budget once `h` is returned and the run's reported cost is charged. */
+function settled(b: Budget, h: Hold, o: Outcome): Budget {
   const cost = o.usage.costUsd.state === "reported" ? o.usage.costUsd.value : 0;
-  SPENT.set(ledger, (SPENT.get(ledger) ?? 0) + cost);
+  const back =
+    h.kind === "capped"
+      ? { held: b.held - h.cap, inFlight: b.inFlight - 1 }
+      : {};
+  return { ...b, ...back, spent: b.spent + cost };
+}
+
+/** Take the next run's hold from this call's budget. */
+function take(
+  def: Pick<EvalDef<never, never, never>, "maxCostUsd" | "concurrency">,
+  env: Env,
+): Hold {
+  const { hold, next } = taken(def, env.runs, budgetOf(env.ledger));
+  BUDGETS.set(env.ledger, next);
+  return hold;
+}
+
+/** Return `h` to `ledger`'s budget and charge what `o` reported it spent. */
+function settle(ledger: object, h: Hold, o: Outcome): Outcome {
+  BUDGETS.set(ledger, settled(budgetOf(ledger), h, o));
   return o;
-};
+}
+
+const limitsOf = (h: Hold): RunLimits =>
+  h.kind === "capped" ? { maxBudgetUsd: h.cap } : {};
 
 const errored = (at: Slot, why: string, usage: RunUsage): Outcome => ({
   index: at.index,
@@ -158,16 +214,20 @@ interface Planned<C> extends Slot {
   readonly request: RunRequest;
 }
 
-/** Run `at` under the budget not yet charged, and score it while it is live. */
+/** Run `at` under its share of the budget, and score it while it is live. */
 const scoredRun = <C, V, R>(
   def: EvalDef<C, V, R>,
-  env: Env,
-  at: Planned<C>,
+  port: RunPort,
+  at: Planned<C> & { readonly hold: Hold },
 ): Promise<Outcome> =>
-  env.port.run(
-    at.request,
-    (run) => scoreRun(def, run, at),
-    limitsOf(def.maxCostUsd, env.ledger),
+  port.run(at.request, (run) => scoreRun(def, run, at), limitsOf(at.hold));
+
+/** A run that threw: lost, billed what it reported, else `silent`. */
+const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Outcome =>
+  errored(
+    at,
+    `the run failed: ${message(e)}`,
+    e instanceof LostRun ? e.usage : silent,
   );
 
 async function runOne<C, V, R>(
@@ -175,22 +235,30 @@ async function runOne<C, V, R>(
   env: Env,
   at: Planned<C>,
 ): Promise<Outcome> {
-  const stop = budgetWhy(def.maxCostUsd, env.ledger);
-  if (stop !== undefined)
-    return errored(at, stop, silentUsage(env.port.harness, 0));
+  const h = take(def, env);
+  if (h.kind === "stopped")
+    return errored(at, h.why, silentUsage(env.port.harness, 0));
   const started = performance.now();
   try {
-    return charge(env.ledger, await scoredRun(def, env, at));
+    const o = await scoredRun(def, env.port, { ...at, hold: h });
+    return settle(env.ledger, h, o);
   } catch (e) {
     const ms = performance.now() - started;
-    const usage =
-      e instanceof LostRun ? e.usage : silentUsage(env.port.harness, ms);
-    return charge(
-      env.ledger,
-      errored(at, `the run failed: ${message(e)}`, usage),
-    );
+    const silent = silentUsage(env.port.harness, ms);
+    return settle(env.ledger, h, lostOutcome(at, e, silent));
   }
 }
+
+/** Every (case, trial) of `plan`, in plan order. */
+const slotsOf = <C>(plan: Plan<C>): readonly Planned<C>[] =>
+  R.zip(plan.cases, plan.requests).flatMap(([c, request], index) =>
+    Array.from({ length: plan.trials }, (_, trial) => ({
+      index,
+      trial,
+      c,
+      request,
+    })),
+  );
 
 /** Every planned run of `plan`, scored, in plan order. */
 export async function execute<C, V, R>(
@@ -198,16 +266,8 @@ export async function execute<C, V, R>(
   port: RunPort,
   plan: Plan<C>,
 ): Promise<readonly Outcome[]> {
-  const slots = R.zip(plan.cases, plan.requests).flatMap(
-    ([c, request], index) =>
-      Array.from({ length: plan.trials }, (_, trial) => ({
-        index,
-        trial,
-        c,
-        request,
-      })),
-  );
-  const env = { port, ledger: {} };
+  const slots = slotsOf(plan);
+  const env = { port, ledger: {}, runs: slots.length };
   return runEffect(({ Effect }) =>
     Effect.forEach(slots, (at) => Effect.promise(() => runOne(def, env, at)), {
       concurrency: def.concurrency ?? 1,

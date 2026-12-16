@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
 import { fakeIo, silentUsage } from "./fake-run.test-support.js";
-import { judgeGate } from "./gate.js";
+import { judgeGate, type GateVerdict } from "./gate.js";
 import { lockEntryOf, recordOfEntry, restoredReport } from "./record.js";
 import { makeSamples, type Sample } from "./samples.js";
 import { stat } from "./stat-build.js";
@@ -177,6 +177,64 @@ describe("restoredReport", () => {
     expect(() => restoredReport({ a: [{ $stat: { of: "x" } }] }, {})).toThrow(
       /report\.a\[0\].*--update/,
     );
+  });
+});
+
+const verdictOf = (g: GateVerdict): string => g.verdict;
+const whyOf = (g: GateVerdict): string => (g.verdict === "fail" ? g.why : "");
+
+describe("live and --check agree on a claim reading inside a statistic's value", () => {
+  /** The verdict of `claim` over a report of one custom statistic, live and replayed. */
+  function bothWays<T>(
+    value: T,
+    claim: (s: Stat<T>) => ReturnType<Stat<T>["atLeast"]>,
+  ): readonly [GateVerdict, GateVerdict] {
+    const custom = stat<number, T, null>({ id: "t:custom" }, () => value);
+    const live = {
+      s: custom(makeSamples([sample(1, 0)], [], root), {
+        trials: 1,
+        usage: bill,
+        io: fakeIo(),
+        cannotTell,
+      }),
+    };
+    const judge = (r: unknown, under: object) =>
+      judgeGate((x: { readonly s: Stat<T> }) => claim(x.s), r, {
+        root: under,
+        missing: 0,
+      });
+    const entry = lockEntryOf(
+      { kind: "passed", bill, claims: 1, report: live },
+      root,
+    );
+    const fresh = {};
+    const replayed = restoredReport(roundTrip(entry).report, fresh);
+    return [judge(live, root), judge(replayed, fresh)];
+  }
+
+  it("reads a nested field of a frozen value", () => {
+    const value = Object.freeze({ nested: Object.freeze({ n: 1 }) });
+    // Guards (P2): a deep-frozen value is readable through the strict view;
+    // its read never throws a Proxy invariant TypeError and turns UNKNOWN.
+    expect(
+      bothWays(value, (s) => s.atLeast(1, (v) => v.nested.n)).map(verdictOf),
+    ).toEqual(["pass", "pass"]);
+    const typo = (v: typeof value) => Number(Reflect.get(v.nested, "m"));
+    // Guards: a field the nested value lacks still signals, live and on replay.
+    expect(bothWays(value, (s) => s.atLeast(0, typo)).map(whyOf)).toEqual([
+      expect.stringMatching(/has no field m/),
+      expect.stringMatching(/has no field m/),
+    ]);
+  });
+
+  it("reads a `$` key of the value as the statistic returned it", () => {
+    // Guards (P2): the lock's key escape is undone inside a value, so
+    // `v.$score` replays under --check as it read live.
+    expect(
+      bothWays({ $score: 1, $$x: 2 }, (s) =>
+        s.atLeast(3, (v) => v.$score + v.$$x),
+      ).map(verdictOf),
+    ).toEqual(["pass", "pass"]);
   });
 });
 

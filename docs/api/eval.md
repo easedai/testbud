@@ -116,22 +116,22 @@ file. See [checking output styles](../checking/output-styles.md).
 
 ### `defineEval` fields
 
-| Field             | Required | What it is                                                                                                                                 |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cases`           | yes      | `(io) => C[]`: the inputs, one per case                                                                                                    |
-| `trials`          | yes      | runs per case, a whole number of at least 1; `testbud eval --trials=N` overrides it                                                        |
-| `task`            | yes      | `(c, io) => RunRequest`: the request for one run of a case                                                                                 |
-| `score`           | yes      | a `Scorer`: one finished `Run` to one value, or cannot tell                                                                                |
-| `report`          | yes      | an `Aggregator`: the engine's `Samples` to the report                                                                                      |
-| `assert`          |          | `(report) => Claim \| [Claim, ...Claim[]]`: what must hold                                                                                 |
-| `name`            |          | names the lock; an unnamed eval is locked by the eval file that declares it                                                                |
-| `missing`         |          | the share of each case's runs that may leave no evidence, 0 <= `missing` < 1 (default 0)                                                   |
-| `model`, `effort` |          | the model and reasoning effort every run uses                                                                                              |
-| `concurrency`     |          | how many runs go at once                                                                                                                   |
-| `maxCostUsd`      |          | a spend ceiling over the reported cost: each run is capped at what is left; a run with no reported cost is not counted, and stderr says so |
-| `skipIf`          |          | `() => string \| undefined`: a reason to skip, printed as `⊘ SKIPPED`                                                                      |
-| `env`, `sandbox`  |          | where each run's agent runs, and its sandbox ([Safety](../safety.md#evals))                                                                |
-| `unconfinedSh`    |          | `{ reason }`: lets `run.sh` run on the host where the trial has no sandbox                                                                 |
+| Field             | Required | What it is                                                                                                                                                                                                             |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cases`           | yes      | `(io) => C[]`: the inputs, one per case                                                                                                                                                                                |
+| `trials`          | yes      | runs per case, a whole number of at least 1; `testbud eval --trials=N` overrides it                                                                                                                                    |
+| `task`            | yes      | `(c, io) => RunRequest`: the request for one run of a case                                                                                                                                                             |
+| `score`           | yes      | a `Scorer`: one finished `Run` to one value, or cannot tell                                                                                                                                                            |
+| `report`          | yes      | an `Aggregator`: the engine's `Samples` to the report                                                                                                                                                                  |
+| `assert`          |          | `(report) => Claim \| [Claim, ...Claim[]]`: what must hold                                                                                                                                                             |
+| `name`            |          | names the lock; an unnamed eval is locked by the eval file that declares it                                                                                                                                            |
+| `missing`         |          | the share of each case's runs that may leave no evidence, 0 <= `missing` < 1 (default 0)                                                                                                                               |
+| `model`, `effort` |          | the model and reasoning effort every run uses                                                                                                                                                                          |
+| `concurrency`     |          | how many runs go at once                                                                                                                                                                                               |
+| `maxCostUsd`      |          | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a run with no reported cost is not counted, and stderr says so |
+| `skipIf`          |          | `() => string \| undefined`: a reason to skip, printed as `⊘ SKIPPED`                                                                                                                                                  |
+| `env`, `sandbox`  |          | where each run's agent runs, and its sandbox ([Safety](../safety.md#evals))                                                                                                                                            |
+| `unconfinedSh`    |          | `{ reason }`: lets `run.sh` run on the host where the trial has no sandbox                                                                                                                                             |
 
 The object is checked when `defineEval` is called: a bad `trials` or `missing`,
 a part that is not a function and a key it does not know throw a `TypeError`

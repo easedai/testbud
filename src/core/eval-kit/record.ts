@@ -222,6 +222,26 @@ const StatRecordSchema = Schema.Struct({
 });
 const decodeStat = Schema.decodeUnknownResult(StatRecordSchema);
 
+/**
+ * A statistic's recorded value with the encoder's key escape undone, as plain
+ * data: inside a value no key is a marker, so `$$score` is the caller's `$score`.
+ */
+function unescapedData(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(unescapedData);
+  if (typeof x !== "object" || x === null) return x;
+  return Object.fromEntries(
+    Object.entries(x).map(([k, v]): readonly [string, unknown] => [
+      unescapedKey(k),
+      unescapedData(v),
+    ]),
+  );
+}
+
+type RecordedResult = typeof StatRecordSchema.Type.result;
+
+const unescapedResult = (r: RecordedResult): RecordedResult =>
+  r.state === "unmeasured" ? r : { ...r, value: unescapedData(r.value) };
+
 /** One recorded statistic, restored under `root`. */
 function statOf(raw: unknown, root: object, path: string): unknown {
   const rec = Result.getOrThrowWith(
@@ -231,7 +251,7 @@ function statOf(raw: unknown, root: object, path: string): unknown {
   return restoreStat({
     of: rec.of,
     coverage: rec.coverage,
-    result: rec.result,
+    result: unescapedResult(rec.result),
     root: rec.own ? root : undefined,
     cases: new Map<number, CaseLedger>(rec.cases),
   });
