@@ -141,6 +141,9 @@ export function kitCliCases(fake: KitCliFake): void {
     // Guards (P0): a FALSE claim never exits 0.
     expect(r.status, r.out).not.toBe(0);
     expect(r.status, r.out).not.toBeNull();
+    // Guards: it fails on the claim, not because the runs were lost; a refused
+    // or crashed run also exits non-zero and would pass this test by accident.
+    expect(r.out).not.toMatch(/incomplete/);
   });
 
   it("a run the harness says errored never passes, and --update records nothing", () => {

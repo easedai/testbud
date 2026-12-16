@@ -24,6 +24,11 @@ describe("`testbud eval` runs the six-concept form on Codex", () => {
       `const text = process.env.FAKE_REPLY ?? "";\n` +
       `console.log(JSON.stringify(${message}));\n` +
       `console.log(JSON.stringify(${usage}));\n`,
-    env: { [CODEX_EVAL_UNCONFINED_ENV]: "test: a fake codex on PATH" },
+    // CI sets TESTBUD_EXPECT_SANDBOX=1, which refuses an unconfined Codex eval
+    // even with the opt-out; this fake runs unconfined on purpose.
+    env: {
+      [CODEX_EVAL_UNCONFINED_ENV]: "test: a fake codex on PATH",
+      TESTBUD_EXPECT_SANDBOX: "",
+    },
   });
 });
