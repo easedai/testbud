@@ -118,3 +118,29 @@ test("a description with no `assert` ends `measured`, not `passed`, exit 0", asy
   // The quiet half: with an `assert` that holds, it passed.
   assert.equal((await run(definition(() => undefined))).kind, "passed");
 });
+
+test("a six-concept description is refused loudly, and none of its pieces runs", async () => {
+  const called: string[] = [];
+  const piece = (name: string) => () => {
+    called.push(name);
+    throw new Error(`${name} ran`);
+  };
+  const definition = {
+    [EVAL_DEFINITION]: true,
+    cases: piece("cases"),
+    trials: 1,
+    task: piece("task"),
+    score: piece("score"),
+    report: piece("report"),
+    skipIf: piece("skipIf"),
+  };
+  const outcome = await runDefinition(definition, {
+    label: "kit.eval.mjs",
+    trials: undefined,
+    host: undefined,
+    viewOf: diskView,
+  });
+  // Guards: until the live run is wired, the new form never reads as "declares nothing" or as passed.
+  assert.equal(outcome.kind, "refused");
+  assert.deepEqual(called, []);
+});

@@ -1,0 +1,75 @@
+/**
+ * Test support for the six-concept eval engine: a finished `Run`, a `RunPort`
+ * that hands out scripted runs, usage that was or was not reported, and an
+ * `InputReader` over a fixed plugin. No harness, no model, no disk.
+ */
+import type { EvalUsage } from "../eval-driver.js";
+import { reported, unreported } from "../reported.js";
+import type { RunPort } from "./execute.js";
+import { agentText, type Run, type RunRequest } from "./run.js";
+import type { InputReader } from "./samples.js";
+
+/** Usage a harness reported in full. */
+export const paidUsage = (costUsd: number, durationMs = 10): EvalUsage => ({
+  costUsd: reported(costUsd),
+  tokens: reported({ input: 100, output: 20 }),
+  cacheTokens: reported({ creation: 0, read: 0 }),
+  durationMs,
+});
+
+/** Usage a harness wrote nothing about. */
+export const silentUsage = (durationMs = 10): EvalUsage => ({
+  costUsd: unreported("fake", "the fake wrote no result event"),
+  tokens: unreported("fake", "the fake wrote no result event"),
+  cacheTokens: unreported("fake", "the fake wrote no result event"),
+  durationMs,
+});
+
+/** A finished run with `output` as the agent's reply. */
+export function fakeRun(
+  output: string,
+  usage: EvalUsage = paidUsage(0.01),
+): Run {
+  return {
+    toolCalls: [],
+    output: agentText(output),
+    replies: { observable: true, items: [output] },
+    turns: reported(1),
+    skills: { observable: true, fired: [] },
+    cwd: "/fake",
+    exitCode: 0,
+    timedOut: false,
+    usage,
+    file: () => null,
+    sh: () => ({ state: "not-started", why: "the fake has no shell" }),
+  };
+}
+
+/** A port that answers each request with `answer(request)`; it records what it ran. */
+export function fakePort(
+  answer: (request: RunRequest) => Run,
+): RunPort & { readonly ran: RunRequest[] } {
+  const ran: RunRequest[] = [];
+  return {
+    harness: "fake",
+    ran,
+    async run(request, use) {
+      ran.push(request);
+      return use(answer(request));
+    },
+  };
+}
+
+/** Call `f` with arguments its type refuses, as a JavaScript caller can. */
+export function callUntyped(f: unknown, ...args: readonly unknown[]): unknown {
+  if (typeof f !== "function") throw new TypeError("not a function");
+  const r: unknown = Reflect.apply(f, undefined, args);
+  return r;
+}
+
+/** A reader over one plugin, `plug`, with the skills `skills`. */
+export const fakeIo = (skills: readonly string[] = ["greet"]): InputReader => ({
+  skillNames: () => skills,
+  pluginName: () => "plug",
+  read: (path) => `contents of ${path}`,
+});

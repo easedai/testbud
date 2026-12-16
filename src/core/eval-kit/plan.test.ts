@@ -1,0 +1,103 @@
+/**
+ * The plan refuses before any run spends: a task result that is not a
+ * RunRequest, a case the engine cannot copy, and a skill the scorer checks
+ * that no planned plugin loads.
+ */
+import { describe, expect, it } from "vitest";
+import { cannotTell } from "./cannot-tell.js";
+import { scorer, type EvalDef } from "./def.js";
+import { callUntyped, fakeIo } from "./fake-run.test-support.js";
+import { plan, skillRefs } from "./plan.js";
+
+const keySchema = {
+  "~standard": {
+    version: 1 as const,
+    vendor: "test",
+    validate: (value: unknown) => ({ value }),
+  },
+};
+
+const def = (
+  patch: Partial<EvalDef<{ n: number }, number, object>> = {},
+): EvalDef<{ n: number }, number, object> => ({
+  cases: () => [{ n: 1 }, { n: 2 }],
+  trials: 2,
+  task: (c) => ({ prompt: `case ${String(c.n)}`, plugin: "./plug" }),
+  score: () => 1,
+  report: () => ({}),
+  ...patch,
+});
+
+describe("plan", () => {
+  it("decodes one request per case and copies the cases", () => {
+    const cases = [{ n: 1 }];
+    const p = plan(def({ cases: () => cases }), fakeIo());
+    // Guards: the engine plans over its own copy, so the caller cannot change a case mid-run.
+    expect("plan" in p && p.plan.cases).toEqual(cases);
+    expect("plan" in p && p.plan.cases[0] !== cases[0]).toBe(true);
+  });
+
+  it("refuses a task result with a key a RunRequest does not have", () => {
+    const typo = { prompt: "p", promt: "typo" };
+    const p = plan(
+      def({
+        task: () => typo,
+      }),
+      fakeIo(),
+    );
+    // Guards: a misspelt request key is refused before the run, not ignored by it.
+    expect("why" in p).toBe(true);
+  });
+
+  it("refuses a task result with no prompt", () => {
+    const r = callUntyped(
+      plan,
+      { ...def(), task: () => ({ plugin: "./plug" }) },
+      fakeIo(),
+    );
+    // Guards: a request with nothing to ask is refused at plan, before any run.
+    expect(typeof r === "object" && r !== null && "why" in r).toBe(true);
+  });
+
+  it("refuses a case that holds a function", () => {
+    const withFn = { n: 1, f: cannotTell };
+    const p = plan(
+      def({
+        cases: () => [withFn],
+      }),
+      fakeIo(),
+    );
+    // Guards: a case is data the engine can copy and encode.
+    expect("why" in p).toBe(true);
+  });
+
+  it("refuses a checked skill no planned plugin loads", () => {
+    const check = (id: string) =>
+      scorer(
+        {
+          id: "t:fired",
+          key: { fired: { kind: "skill", id } },
+          schema: keySchema,
+        },
+        () => 1,
+      );
+    const bad = plan(def({ score: check("plug:gret") }), fakeIo(["greet"]));
+    const good = plan(def({ score: check("plug:greet") }), fakeIo(["greet"]));
+    // Guards: a check that can never match would read every run as "did not fire".
+    expect(["why" in bad, "plan" in good]).toEqual([true, true]);
+  });
+});
+
+describe("skillRefs", () => {
+  it("finds skill ids at any depth of a key", () => {
+    // Guards: a nested check.skill reference is checked too.
+    expect(
+      skillRefs({
+        all: [
+          { kind: "skill", id: "a:x" },
+          { not: { kind: "skill", id: "a:y" } },
+        ],
+      }),
+    ).toEqual(["a:x", "a:y"]);
+  });
+});

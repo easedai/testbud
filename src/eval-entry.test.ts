@@ -16,6 +16,7 @@ import {
   checkCaseList,
   declarationProblem,
   driverMisplaced,
+  kitFormRefusal,
   notADescriptionMessage,
   refusalText,
   runFailure,
@@ -25,6 +26,7 @@ import {
   UNANSWERED_STUB_EXIT_CODE,
 } from "./eval-entry.js";
 import type { EvalReport } from "./eval.js";
+import { EVAL_DEFINITION } from "./eval-define.js";
 import { ContainerRefusalError } from "./eval-container.js";
 import { aggregateUsage } from "./core/eval-aggregate.js";
 import { ARGV_REST, type StubCall } from "./core/stub-rules.js";
@@ -483,4 +485,13 @@ test("runFailure fails a run that left a case trial unscored", () => {
   };
   // Guards: a trial that could not be scored is never read as a measurement.
   assert.equal(runFailure("f", "runEval", report, {})?.code, 1);
+});
+
+test("kitFormRefusal names the cases/task/score/report form and nothing else", () => {
+  const kit = { [EVAL_DEFINITION]: true, cases: () => [], task: () => 0 };
+  const old = { [EVAL_DEFINITION]: true, runEval: {} };
+  // Guards: the new form gets its own refusal, never the "declares nothing" one, and the old form none.
+  assert.notEqual(kitFormRefusal(kit), undefined);
+  assert.equal(kitFormRefusal(old), undefined);
+  assert.equal(kitFormRefusal({ cases: () => [] }), undefined);
 });
