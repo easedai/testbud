@@ -17,8 +17,9 @@ import {
   runEvalWith,
   measureTriggerRateWith,
   type AgentRunArgs,
+  type TriggerRateSpec,
 } from "./eval.js";
-import { readLock, lockPath, TRACKED_LOCK_VERSION } from "./eval-lock.js";
+import { readLock, lockPath, SPEC_LOCK_VERSION } from "./eval-lock.js";
 import { withLockTracking, type LockTracking } from "./core/eval-tracked.js";
 import { skill } from "./check.js";
 import { ARGV_REST } from "./core/stub-rules.js";
@@ -355,7 +356,7 @@ test("trigger-rate: `fired` takes a check, and scores a trial like the predicate
   }
 });
 
-test("trigger-rate lock: the hash does not depend on the FORM of `fired`", async () => {
+test("trigger-rate lock: `fired` is in the spec hash, not the inputs hash", async () => {
   const dir = tmp();
   try {
     const pluginDir = makeSkillPlugin(join(dir, "plugin"));
@@ -370,45 +371,33 @@ test("trigger-rate lock: the hash does not depend on the FORM of `fired`", async
       model: MODEL,
       spacingSec: 0,
     };
-    // Recorded with a predicate...
-    await fakeTrigger(
-      {
-        ...base,
-        fired: () => true,
-        lock: { mode: "update" as const, dir: lockDir },
-      },
-      skillRunner("demo:foo"),
-    );
-    const recorded = readLock(lockDir, "foo trigger")?.inputsHash;
-    assert.ok(recorded);
+    const record = (fired: TriggerRateSpec["fired"]) =>
+      fakeTrigger(
+        { ...base, fired, lock: { mode: "update" as const, dir: lockDir } },
+        skillRunner("demo:foo"),
+      );
+    await record(() => true);
+    const before = readLock(lockDir, "foo trigger");
 
-    // ...replays under the same lock when the script switches to a check: a
-    // migration of the script never costs a paid re-lock.
+    // A predicate and a check score differently, so a switch is stale.
     const chk = countingRunner();
-    await fakeTrigger(
-      {
-        ...base,
-        fired: skill("demo:foo"),
-        lock: { mode: "check" as const, dir: lockDir },
-      },
-      chk.run,
+    await assert.rejects(() =>
+      fakeTrigger(
+        {
+          ...base,
+          fired: skill("demo:foo"),
+          lock: { mode: "check" as const, dir: lockDir },
+        },
+        chk.run,
+      ),
     );
-    assert.equal(
-      chk.calls(),
-      0,
-      "a check-form `fired` must replay, not re-run",
-    );
+    assert.equal(chk.calls(), 0, "a stale check never reaches the model");
 
-    // And re-recording with the check writes the identical hash.
-    await fakeTrigger(
-      {
-        ...base,
-        fired: skill("demo:foo"),
-        lock: { mode: "update" as const, dir: lockDir },
-      },
-      skillRunner("demo:foo"),
-    );
-    assert.equal(readLock(lockDir, "foo trigger")?.inputsHash, recorded);
+    // Re-recorded with the check: the inputs view is the same, the spec moved.
+    await record(skill("demo:foo"));
+    const after = readLock(lockDir, "foo trigger");
+    assert.equal(after?.inputsHash, before?.inputsHash);
+    assert.notEqual(after?.specHash, before?.specHash);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1102,7 +1091,7 @@ function trackedSpec(dir: string, mode: "check" | "update") {
   };
 }
 
-test("tracked update: the lock is version 2 and holds what the tracking recorded, for the declared env", async () => {
+test("tracked update: the lock holds what the tracking recorded, for the declared env", async () => {
   const dir = tmp();
   try {
     const t = fakeTracking();
@@ -1111,7 +1100,7 @@ test("tracked update: the lock is version 2 and holds what the tracking recorded
     );
     const lock = readLock(dir, "wiring eval");
     // Guards: what the tracking recorded reaches the committed lock.
-    assert.equal(lock?.version, TRACKED_LOCK_VERSION);
+    assert.equal(lock?.version, SPEC_LOCK_VERSION);
     assert.deepEqual(lock?.tracked, TRACKED);
     assert.deepEqual(t.declared(), [["THRESHOLD"]]);
   } finally {
@@ -1179,14 +1168,14 @@ test("a tracked lock checked outside `testbud eval` is stale, never replayed unc
   }
 });
 
-test("an untracked update writes a version 1 lock, as before tracking existed", async () => {
+test("an untracked update writes a lock with no `tracked` field", async () => {
   const dir = tmp();
   try {
     await runEvalWith(spec(dir, "update"), countingRunner().run);
     const lock = readLock(dir, "wiring eval");
-    // Guards: a lock with nothing tracked keeps the old format byte for byte.
+    // Guards: a lock that tracks nothing does not claim to.
     assert.ok(lock);
-    assert.equal(lock.version, 1);
+    assert.equal(lock.version, SPEC_LOCK_VERSION);
     assert.equal("tracked" in lock, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -1220,9 +1209,9 @@ test("an untracked update never overwrites a tracked lock: it refuses before the
       () => runEvalWith(trackedSpec(dir, "update"), r.run),
       /testbud eval --update/,
     );
-    // Guards: a version 2 lock is not silently downgraded to version 1.
+    // Guards: a tracked lock is not silently replaced by one that tracks nothing.
     assert.equal(r.calls(), 0);
-    assert.equal(readLock(dir, "wiring eval")?.version, TRACKED_LOCK_VERSION);
+    assert.deepEqual(readLock(dir, "wiring eval")?.tracked, TRACKED);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

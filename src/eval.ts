@@ -201,6 +201,15 @@ import {
   type EvalLockOptions,
 } from "./eval-lock.js";
 import {
+  DISK_SPEC_IO,
+  EVAL_SPEC_LOCK,
+  lockedSpecHash,
+  specReplayNotes,
+  staleOnSpec,
+  TRIGGER_RATE_LOCK_SPEC,
+  type LockedSpec,
+} from "./eval-spec-lock.js";
+import {
   declaredEnvOf,
   replayNotes,
   staleOnDrift,
@@ -2571,7 +2580,7 @@ const scoredOf = (done: readonly DoneResult[]): readonly DoneResult[] =>
 // ---------------------------------------------------------------------------
 
 /** Resolved lock settings for a run: mode (CLI/env) + where + the behavior epoch. */
-interface ResolvedLock {
+export interface ResolvedLock {
   readonly mode: LockMode;
   readonly dir: string;
   readonly evalApiVersion: number;
@@ -2579,7 +2588,7 @@ interface ResolvedLock {
   readonly env: readonly string[];
 }
 
-function resolveLock(over?: EvalLockOptions): ResolvedLock {
+export function resolveLock(over?: EvalLockOptions): ResolvedLock {
   return {
     mode: over?.mode ?? lockModeFromEnv(),
     dir: over?.dir ?? resolve(process.cwd(), DEFAULT_LOCK_DIR),
@@ -2609,7 +2618,11 @@ function replayLock(
   existing: EvalLock | null,
   report: unknown,
 ): unknown {
-  if (existing) emitLockNotes(replayNotes(name, existing));
+  if (existing)
+    emitLockNotes([
+      ...replayNotes(name, existing),
+      ...specReplayNotes(name, existing),
+    ]);
   return report;
 }
 
@@ -2652,6 +2665,16 @@ function recordTracked(
   return recorded?.tracked;
 }
 
+/** What `--check` says to an eval with no lock name: `unnamed`, or the spec's `name`. */
+function unnamedInCheck(unnamed: string | undefined): string {
+  return (
+    unnamed ??
+    `testbud eval --check: an unnamed eval cannot run in CI — it has no ` +
+      `committed lock to replay, and running it would call the model. Add a ` +
+      `\`name\` to the spec to gate it, or exclude it from the --check run.`
+  );
+}
+
 /**
  * Run a named eval through the lock. `off` → just `produce()`. `check` → replay a
  * matching committed lock (NO model call) or throw "stale". `update` → `produce()`,
@@ -2659,10 +2682,18 @@ function recordTracked(
  * run path — never on a clean `check`, which is what keeps the CI gate binary-free.
  * A lock-on run with no `name` is a LOUD skip (the lock needs a name to key the file).
  */
-async function withEvalLock<R>(
+export async function withEvalLock<R>(
   args: {
     readonly name: string | undefined;
+    /** What `--check` says to an eval with no `name`; the spec's `name` by default. */
+    readonly unnamed?: string;
     readonly inputs: unknown;
+    /**
+     * The spec as the caller wrote it, with its declaration: every value that
+     * is not a knob is hashed into the lock's `specHash`, and one the encoder
+     * cannot hash is refused before the first run.
+     */
+    readonly spec: LockedSpec;
     readonly model: string;
     readonly effort?: string | number;
     readonly lock: ResolvedLock;
@@ -2683,11 +2714,7 @@ async function withEvalLock<R>(
     // for missing auth — so FAIL LOUDLY instead of silently hitting the model.
     // `update` (local, model available) keeps producing: the eval just isn't gated.
     if (lock.mode === "check") {
-      throw new Error(
-        `testbud eval --check: an unnamed eval cannot run in CI — it has no ` +
-          `committed lock to replay, and running it would call the model. Add a ` +
-          `\`name\` to the spec to gate it, or exclude it from the --check run.`,
-      );
+      throw new Error(unnamedInCheck(args.unnamed));
     }
     emitLockMessage(
       `testbud eval --${lock.mode}: skipped the lock for an unnamed eval — set ` +
@@ -2710,10 +2737,19 @@ async function withEvalLock<R>(
     evalApiVersion: lock.evalApiVersion,
     inputs: args.inputs,
   });
+  // Refused here, before the lock is read or a run starts.
+  const specHash = lockedSpecHash(args.spec);
   const existing = readLock(lock.dir, args.name);
   const tracking = currentLockTracking();
   const decision = staleOnDrift(
-    decideLock(lock.mode, args.name, inputsHash, existing),
+    staleOnSpec(
+      decideLock(lock.mode, args.name, inputsHash, existing),
+      args.name,
+      {
+        existing,
+        specHash,
+      },
+    ),
     args.name,
     () => trackedDrift(existing, tracking, lock.env),
   );
@@ -2734,6 +2770,7 @@ async function withEvalLock<R>(
   const builtLock = buildLock({
     name: args.name,
     inputsHash,
+    specHash,
     model: args.model,
     effort: args.effort,
     harnessVersionKey: harnessVersion(),
@@ -2966,6 +3003,8 @@ type ParsedEvalSpec = Omit<
     readonly host?: EvalHost;
     /** Is the agent binary there? Asked only by a case spec, before it qualifies. */
     readonly probeAgent: () => AgentProbe;
+    /** The spec's own fields as the caller wrote them: what the lock's `specHash` reads. */
+    readonly given: unknown;
   };
 
 /**
@@ -3075,6 +3114,7 @@ export async function runEvalWith<M extends Metrics>(
     envWritten: written,
     execution,
     probeAgent: probeOf(runner),
+    given: input,
     host,
     ...(workspace === undefined ? {} : { workspace }),
   };
@@ -3678,6 +3718,7 @@ async function runResolvedEval(
     {
       name: spec.name,
       inputs,
+      spec: { field: EVAL_SPEC_LOCK, value: spec.given, io: DISK_SPEC_IO },
       model: cfg.model,
       effort: cfg.effort,
       lock,
@@ -3819,7 +3860,8 @@ export interface TriggerRateSpec {
    * **The eval LOCK** — the CI staleness gate (see `src/eval-lock.ts`). With
    * `name` set, `testbud eval --update` records this trigger-rate report locally
    * and `--check` verifies it against the current inputs (skill contents, prompts,
-   * model) with NO model call. Mode normally comes from the CLI flags.
+   * model, and every other spec value that is not a knob, `fired` included) with
+   * NO model call. Mode normally comes from the CLI flags.
    */
   readonly lock?: EvalLockOptions;
   /**
@@ -3849,8 +3891,9 @@ export interface TriggerRateSpec {
    * Did the behaviour fire on this run? A check — `fired: skill("x:y")`, which
    * asks the harness's adapter and so works on every harness — or a predicate
    * over the trace, `(t) => check.skill(t, "x:y")`. Either form scores a trial
-   * the same way, and neither is part of the eval lock's hash: the lock pins
-   * what the MODEL sees, not how the script reads the run.
+   * the same way. The eval lock hashes a check with its arguments, so
+   * `skill("x:y")` → `skill("x:z")` is stale; a predicate is hashed as "a
+   * function", its body tracked as the eval's code.
    */
   readonly fired: Check<Trace> | ((trace: Trace) => boolean);
   /**
@@ -3944,7 +3987,8 @@ export interface TriggerRateSpec {
    * Where each run's agent runs. Default `{ kind: "local", inherit: "none" }`:
    * a throwaway HOME beside a throwaway working folder and a scrubbed
    * environment, in the sandbox, as a local `runEval`. `inherit: "all"` (with
-   * its reason) runs on your real HOME without the sandbox. Not a lock input.
+   * its reason) runs on your real HOME without the sandbox. A lock input,
+   * all but the `reason`.
    */
   readonly env?: Extract<RunEnv, { readonly kind: "local" }>;
   /**
@@ -4597,6 +4641,7 @@ export async function measureTriggerRateWith(
       {
         name: spec.name,
         inputs: triggerInputs,
+        spec: { field: TRIGGER_RATE_LOCK_SPEC, value: spec, io: DISK_SPEC_IO },
         model: cfg.model,
         effort: cfg.effort,
         lock,

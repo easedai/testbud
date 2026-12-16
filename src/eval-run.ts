@@ -63,7 +63,7 @@ import {
 import { reportText, ungatedLine } from "./eval-print.js";
 import type { Paint } from "./term-render.js";
 import { recordUngated } from "./check-count.js";
-import { measureSelectionMatrix } from "./scan-behavioral.js";
+import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
 
 /** What {@link runDeclared} runs: the declared measurement and how to run it. */
 interface DeclaredRun {
@@ -73,6 +73,7 @@ interface DeclaredRun {
   readonly evalDriver: EvalDriver | undefined;
   readonly host: EvalHost | undefined;
   readonly viewOf: ViewOf;
+  readonly lockName: string | undefined;
 }
 
 /** Run the one declared measurement. The only place the paid runners are called. */
@@ -92,10 +93,12 @@ async function runDeclared(run: DeclaredRun): Promise<AnyReport> {
         ...(evalDriver ? { evalDriver } : {}),
         host,
       });
-    case "measureSelectionMatrix": {
-      const { pluginDir, ...opts } = withTrials(spec as SelectionMatrixSpec);
-      return measureSelectionMatrix(run.viewOf(pluginDir), opts, host);
-    }
+    case "measureSelectionMatrix":
+      // Through the eval lock, like the other two: `--check` replays or fails.
+      return measureSelectionMatrixLocked(
+        withTrials(spec as SelectionMatrixSpec),
+        { ...run, host },
+      );
   }
 }
 
@@ -165,6 +168,12 @@ export interface RunDefinitionOptions {
   readonly notADescription?: (why: string) => string;
   /** How the report's verdicts and marks are coloured; plain when absent. */
   readonly paint?: Paint;
+  /**
+   * The eval lock's key for a measurement whose spec has no `name` (the
+   * selection matrix): the eval file's path, from `evalLockName`.
+   * Without it such a measurement has no lock, and `--check` refuses it.
+   */
+  readonly lockName?: string;
 }
 
 /**
@@ -210,6 +219,7 @@ async function runReady(
     evalDriver: def.evalDriver,
     host: o.host,
     viewOf: o.viewOf,
+    lockName: o.lockName,
   });
   console.log(reportText(report, spec, o.paint));
   const failure = runFailure(o.label, kind, report, spec);

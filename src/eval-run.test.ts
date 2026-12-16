@@ -1,10 +1,21 @@
 /**
  * The exit codes `src/eval-run.ts` answers with, and what its preflight
- * refuses before `skipIf`. The run itself is exercised through child
+ * refuses before `skipIf`, and that `--check` starts no harness run for any
+ * measurement (testbud#1239). The run itself is exercised through child
  * processes in `entries/eval.test.ts` and `eval-entry.test.ts`.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 
 import { EXIT, exitCodeFor } from "./core/exit-code.js";
 
@@ -20,6 +31,8 @@ import {
   runDefinition,
   type EvalOutcome,
 } from "./eval-run.js";
+import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
+import { DEFAULT_LOCK_DIR } from "./eval-lock.js";
 
 const failedWith = (code: number): EvalOutcome => ({
   kind: "failed",
@@ -143,4 +156,136 @@ test("a six-concept description is refused loudly, and none of its pieces runs",
   // Guards: until the live run is wired, the new form never reads as "declares nothing" or as passed.
   assert.equal(outcome.kind, "refused");
   assert.deepEqual(called, []);
+});
+
+// --- `--check` never starts the harness (testbud#1239) ------------------------
+
+const MODEL = "claude-sonnet-4-6-20260101";
+
+/**
+ * A scratch repo with a two-skill plugin, and a fake `claude` first on PATH
+ * that leaves a marker when anything starts it. Runs `body` with the lock
+ * mode set and the repo as the working folder, then puts both back.
+ */
+async function inScratchRepo(
+  mode: "check" | "update",
+  body: (repo: {
+    dir: string;
+    started: () => boolean;
+    forget: () => void;
+  }) => Promise<void>,
+): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "tb-eval-run-"));
+  const bin = join(dir, "bin");
+  const marker = join(dir, "started");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "claude"), `#!/bin/sh\ntouch "${marker}"\nexit 0\n`);
+  chmodSync(join(bin, "claude"), 0o755);
+  for (const name of ["a", "b"]) {
+    mkdirSync(join(dir, "plugin", "skills", name), { recursive: true });
+    writeFileSync(
+      join(dir, "plugin", "skills", name, "SKILL.md"),
+      `---\nname: ${name}\ndescription: does ${name}\n---\nbody\n`,
+    );
+  }
+  const saved = { cwd: process.cwd(), env: { ...process.env } };
+  process.chdir(dir);
+  process.env["PATH"] = `${bin}${delimiter}${saved.env["PATH"] ?? ""}`;
+  process.env["TESTBUD_EVAL_LOCK"] = mode;
+  try {
+    await body({
+      dir,
+      started: () => existsSync(marker),
+      forget: () => {
+        rmSync(marker, { force: true });
+      },
+    });
+  } finally {
+    process.chdir(saved.cwd);
+    process.env = saved.env;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const SELECTION = {
+  pluginDir: "plugin",
+  model: MODEL,
+  prompts: { a: { prompts: ["do a"] }, b: { prompts: ["do b"] } },
+};
+
+const DECLARED = {
+  runEval: {
+    name: "outcome",
+    env: { kind: "local", inherit: "all", reason: "unit test" },
+    task: "do it",
+    model: MODEL,
+    measure: () => ({ ok: 1 }),
+  },
+  measureTriggerRate: {
+    name: "trigger",
+    pluginDir: "plugin",
+    prompts: ["do a", "please do a"],
+    fired: () => true,
+    minPrompts: 1,
+    minDistance: 0,
+    model: MODEL,
+    sandbox: { dangerouslyUnsandboxed: "unit test: no run may start" },
+  },
+  measureSelectionMatrix: SELECTION,
+} as const;
+
+const runIn = (kind: keyof typeof DECLARED, lockName?: string) =>
+  runDefinition(
+    { [EVAL_DEFINITION]: true, [kind]: DECLARED[kind] },
+    {
+      label: `${kind}.eval.mjs`,
+      trials: undefined,
+      host: undefined,
+      viewOf: diskView,
+      lockName,
+    },
+  );
+
+test.each(["runEval", "measureTriggerRate", "measureSelectionMatrix"] as const)(
+  "--check with no lock fails %s without starting the harness",
+  async (kind) => {
+    await inScratchRepo("check", async ({ started }) => {
+      const outcome = await runIn(kind, "evals/x.eval.mjs");
+      assert.notEqual(outcome.kind, "passed");
+      assert.notEqual(outcome.kind, "measured");
+      // Guards: a CI `--check` never spends a run, whatever the measurement (#1239).
+      assert.equal(started(), false);
+    });
+  },
+);
+
+test("--check replays a recorded selection matrix without starting the harness", async () => {
+  const recorded = {
+    available: true,
+    skills: ["a", "b"],
+    matrix: [
+      [1, 0],
+      [0, 1],
+    ],
+    perSkill: [],
+    collisionRate: 0,
+    n: 2,
+  };
+  await inScratchRepo("check", async ({ dir, started, forget }) => {
+    await measureSelectionMatrixLocked(SELECTION, {
+      lockName: "evals/sel.eval.mjs",
+      viewOf: diskView,
+      measure: () => Promise.resolve(recorded),
+      lock: { mode: "update", dir: join(dir, DEFAULT_LOCK_DIR) },
+    });
+    // Recording asks the harness for its version; only the check is watched.
+    forget();
+    const outcome = await runIn("measureSelectionMatrix", "evals/sel.eval.mjs");
+    assert.equal(outcome.kind, "measured");
+    assert.deepEqual(
+      outcome.kind === "measured" ? outcome.report : undefined,
+      recorded,
+    );
+    assert.equal(started(), false);
+  });
 });
