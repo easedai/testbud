@@ -118,13 +118,14 @@ defineEval({
   runEval: { task: "t", checks: [check.tool("Bash")] },
 });
 // `home` exists only on a throwaway HOME — "seed my real HOME" cannot be written.
+// (An excess key is reported at the call: `defineEval` has an overload per form.)
+// @ts-expect-error no `home` on `inherit: "all"`
 defineEval({
   runEval: {
     env: {
       kind: "local",
       inherit: "all",
       reason: "r",
-      // @ts-expect-error no `home` on `inherit: "all"`
       home: { kind: "files", files: {} },
     },
     arms: {},

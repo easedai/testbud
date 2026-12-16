@@ -2,9 +2,20 @@
  * `run.sh`'s result: only a command that RAN has an exit code. "Could not
  * run", "timed out" and "killed" are separate states, never an empty string.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { ConfineResult } from "../confine.js";
-import { shResultOfConfined, shResultOfSpawn } from "./run.js";
+import {
+  shResultOfConfined,
+  shResultOfSpawn,
+  type RunRequest,
+  type RunRequestSchema,
+} from "./run.js";
+
+it("the written-out RunRequest is the type its schema decodes", () => {
+  // Guards: the public type and the schema a task's request is decoded with
+  // cannot drift; a field added to one only fails tsc.
+  expectTypeOf<RunRequest>().toEqualTypeOf<typeof RunRequestSchema.Type>();
+});
 
 const confined = (patch: Partial<ConfineResult & { launched: true }>) =>
   ({

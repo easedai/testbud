@@ -242,3 +242,55 @@ describe("before any run", () => {
     expect(port.ran).toHaveLength(0);
   });
 });
+
+describe("the port's start", () => {
+  const begun = (
+    begin: (runs: number) => Promise<void>,
+  ): ReturnType<typeof fakePort> & { readonly begin: typeof begin } => ({
+    ...fakePort(() => fakeRun("yes")),
+    begin,
+  });
+
+  it("is told how many runs the plan holds, after the plan and before the first run", async () => {
+    const order: string[] = [];
+    const port = begun((runs) => {
+      order.push(`begin ${String(runs)}`);
+      return Promise.resolve();
+    });
+    const outcome = await runKitEval(
+      def({
+        task: (c) => {
+          order.push("plan");
+          return { prompt: `case ${String(c.n)}` };
+        },
+      }),
+      { port, io: fakeIo() },
+    );
+    // Guards: the place is readied once, for the whole plan, before anything spends.
+    expect(outcome.kind).toBe("passed");
+    expect(order).toEqual(["plan", "plan", "begin 4"]);
+  });
+
+  it("refuses the eval when the port cannot start, and runs nothing", async () => {
+    const port = begun(() => Promise.reject(new Error("no sandbox here")));
+    const outcome = await runKitEval(def(), { port, io: fakeIo() });
+    // Guards (P0): a place that cannot be readied is a refusal, never a pass or a lost-run count.
+    expect(outcome.kind).toBe("refused");
+    expect(port.ran).toHaveLength(0);
+  });
+
+  it("is never started for an eval that skips", async () => {
+    let started = false;
+    const port = begun(() => {
+      started = true;
+      return Promise.resolve();
+    });
+    const outcome = await runKitEval(def({ skipIf: () => "not here" }), {
+      port,
+      io: fakeIo(),
+    });
+    // Guards: an eval that skips on this machine asks nothing of its sandbox.
+    expect(outcome.kind).toBe("skipped");
+    expect(started).toBe(false);
+  });
+});
