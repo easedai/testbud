@@ -140,7 +140,12 @@ function Column({
   checks,
   example,
   pane,
+  kicker,
+  className,
 }: {
+  /** Small label over the heading: what kind of check this tier is. */
+  kicker: string;
+  className?: string;
   title: string;
   line: string;
   checks: readonly string[];
@@ -148,8 +153,13 @@ function Column({
   pane: Pane;
 }) {
   return (
-    <div className="min-w-0 min-[1000px]:row-span-5 min-[1000px]:grid min-[1000px]:grid-rows-subgrid">
-      <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
+    <div
+      className={`min-w-0 min-[1000px]:row-span-6 min-[1000px]:grid min-[1000px]:grid-rows-subgrid ${className ?? ""}`}
+    >
+      <p className="mb-3 font-mono text-[12px] uppercase tracking-[0.16em] text-muted-foreground">
+        {kicker}
+      </p>
+      <h3 className="text-[30px] font-semibold leading-[1.1] tracking-[-0.03em]">
         {title}
       </h3>
       <p className="mb-5 mt-1.5 text-muted-foreground">{line}</p>
@@ -181,8 +191,10 @@ export function TestsEvals() {
       className="band band-tests mx-auto w-full max-w-[1180px] px-6"
     >
       <h2 className="section-title mb-10">Tests and evals.</h2>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-x-16 min-[1000px]:gap-y-0">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-0">
         <Column
+          kicker="01 · Deterministic"
+          className="min-[1000px]:pr-14"
           title="Tests"
           line="A test checks that your setup works: the hook blocks, the skill loads. Same answer every run, no model, so it runs in CI and fails loudly where your setup fails silently."
           checks={TEST_CHECKS}
@@ -190,6 +202,8 @@ export function TestsEvals() {
           pane={TEST}
         />
         <Column
+          kicker="02 · Measured"
+          className="border-t border-zinc-200 pt-14 min-[1000px]:border-l min-[1000px]:border-t-0 min-[1000px]:pl-14 min-[1000px]:pt-0"
           title="Evals"
           line="Change a skill or a line in CLAUDE.md and you get no signal whether it helped. An eval runs a real model on your prompts and counts how often it does the right thing, so you can compare before and after."
           checks={EVAL_CHECKS}
