@@ -129,11 +129,11 @@ first question to ask of a skill, and there are five more:
 
 ### Does it fire?
 
-`measureTriggerRate` sends prompts that should reach the skill (recall) and
+`triggerRate` sends prompts that should reach the skill (recall) and
 prompts that should not (precision), and reports the rate across trials. It
-stubs skill bodies by default, so it measures the choice, not the work.
-→ [Measure a skill fires](../harness-testing.md#eval-measure-a-skill-fires-measuretriggerrate),
-[options](../api/eval.md#measuretriggerrate-options)
+stubs skill bodies, so it measures the choice, not the work.
+→ [Measure a skill fires](../harness-testing.md#eval-measure-a-skill-fires-triggerrate),
+[options](../api/eval.md#triggerrate-options)
 
 `testbud audit`, run interactively, can measure every model-invocable skill at
 once with generated prompts, after asking once for consent
@@ -142,22 +142,23 @@ once with generated prompts, after asking once for consent
 ### Is its output right?
 
 Run the same task with and without the skill, then read what the agent wrote.
-`measure` returns one number or boolean per trial, and the report compares the
-arms with a confidence interval.
+`score` returns a record of numbers or booleans per run, and `abTest` compares
+the arms field by field, with a verdict only beyond noise.
 
 ```ts
 arms: {
   no_skill: { project: { files: BASE } },
   with_skill: { project: { files: { ...BASE, "SKILL.md": SKILL } } },
 },
-measure: (ctx) => {
-  const msg = (ctx.file("COMMIT_MSG") ?? "").trim();
+score: (run) => {
+  const msg = (run.file("COMMIT_MSG") ?? "").trim();
   return { followed: /^(feat|fix|chore|docs|refactor|test)(\(|:)/.test(msg) };
 },
+better: { followed: "higher" },
 ```
 
-→ [`runEval`](../harness-testing.md#eval-measure-a-change-moves-behaviour-runeval),
-[one runner, two choices](../api/eval.md#runeval-one-runner-two-choices)
+→ [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
+[`abTest` options](../api/eval.md#abtest-options)
 
 ### What does it cost?
 

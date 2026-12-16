@@ -6,7 +6,7 @@ inside its tools?** Your hooks, skills, settings, and instruction file are
 built: hooks block, a skill loads and stays inside the tools it declares, a
 subagent's typed outcome validates, the assembled agent does not run the
 dangerous thing. Whether a skill _fires_ on the right prompts is a question only
-a real model can answer: that is an [eval](#eval-measure-a-skill-fires-measuretriggerrate).
+a real model can answer: that is an [eval](#eval-measure-a-skill-fires-triggerrate).
 The [README](../README.md) has the pitch. This is the how-to.
 
 > **No warranty.** Testing a harness runs its code: your hooks, other people's
@@ -86,7 +86,7 @@ model can tell you, it is an eval.** "This hook blocks `git push -f`" has an
 answer you can write down, so test it. "This skill fires on these ten prompts"
 does not: whether a model picks a skill is decided by the model. Skill trigger
 rate is therefore an **eval-tier** measurement, even though it has a section on
-this page ([`measureTriggerRate`](#eval-measure-a-skill-fires-measuretriggerrate)).
+this page ([`triggerRate`](#eval-measure-a-skill-fires-triggerrate)).
 
 A test result is exact, so a test can gate a commit. An eval result is a
 measurement with noise, so run it on purpose and judge the rate, never one run.
@@ -100,7 +100,7 @@ Every tier runs on both, and CI runs the test suite on both. What differs is onl
 | `runScript`, `runHook`, your own code (confined; without a sandbox it refuses unless you opt out)        | nothing extra                                         | `bubblewrap` and `socat` to confine |
 | `runHarnessTest` on your own project (`project: { dir }`, no `extensions`)                               | the `claude` CLI (no key)                             | the `claude` CLI (no key)           |
 | the same, with code you don't trust (confined), this includes any plugin loaded as an `extensions` entry | nothing extra (the sandbox ships with testbud)        | `bubblewrap` and `socat`            |
-| `runEval` with `env: { kind: "docker" }`                                                                 | Docker Desktop, and a token from `claude setup-token` | the docker service                  |
+| an eval with `env: { kind: "docker" }`                                                                   | Docker Desktop, and a token from `claude setup-token` | the docker service                  |
 
 One difference in what confinement promises: macOS has no process namespace, so a background process a confined command starts can outlive the run. Details: [Sandboxing](safety.md#host-confinement-in-depth-whats-isolated-whats-recorded), [Evals](evals.md#what-it-needs).
 
@@ -161,8 +161,8 @@ Start here. Pick the row that matches your question, each links to its section.
 | my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and actually fires | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                                           | harness CLI, no key     |
 | my **[output style](checking/output-styles.md)** loads, and what each reply printed         | [`runHarnessTest(adapter, { outputStyle })`](checking/output-styles.md#harness-tier-runharnesstestadapter--outputstyle-) | harness CLI, no key     |
 | my **[subagent](checking/subagents.md)** returned a valid typed outcome                     | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)                                        | nothing, or harness CLI |
-| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_  | [`measureTriggerRate`](#eval-measure-a-skill-fires-measuretriggerrate)                                                   | a real model            |
-| a change **moves the agent's behaviour** (A/B, with stats), _eval_                          | [`runEval`](#eval-measure-a-change-moves-behaviour-runeval)                                                              | a real model            |
+| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_  | [`triggerRate`](#eval-measure-a-skill-fires-triggerrate)                                                                 | a real model            |
+| a change **moves the agent's behaviour** (A/B, with stats), _eval_                          | [`abTest`](#eval-measure-a-change-moves-behaviour-abtest)                                                                | a real model            |
 | the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real             | [`testbud lint`](verifying-instruction-files.md)                                                                         | nothing                 |
 
 Every row above the two marked _eval_ is **deterministic**, assert pass/fail, run on every commit,
@@ -509,7 +509,7 @@ the action impossible in the loop, the test proves the good behaviour happens (a
 is how you catch a _prose_ instruction leaking when there's no floor to lean on).
 See [Enforce vs. verify](spec-format.md#enforce-vs-verify).
 
-## Eval: measure a skill fires (`measureTriggerRate`)
+## Eval: measure a skill fires (`triggerRate`)
 
 > **Eval tier, needs a real model.** This is a measurement, not a test: it
 > reports a rate across trials and spends model calls (on your subscription).
@@ -520,43 +520,41 @@ A skill's whole value is its description **activating on the right task**, the #
 skill-authoring pain, and a property only a real model decides. The deterministic
 tiers prove the _wiring_. This proves the _activation_.
 
-`greet.eval.mjs`, a file that **describes** the measurement; `testbud eval` runs
+`greet.eval.ts`, a file that **describes** the measurement; `testbud eval` runs
 it (see [Eval files describe their eval](#eval-files-describe-their-eval)):
 
-<!-- testbud:check -->
-
 ```ts
-import { defineEval, check, type TriggerRateReport } from "testbud";
-import { assertRates } from "testbud/eval";
+import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
-  measureTriggerRate: {
-    skillsDir: ".claude/skills", // loose repo skills — auto-packaged
-    stubSkillBodies: true, // measure SELECTION only (stub bodies → much cheaper)
-    prompts: ["…≥10 varied tasks the skill should handle…"], // recall
-    irrelevantPrompts: ["…≥10 unrelated tasks it should ignore…"], // precision
-    fired: check.skill("testbud-loose-skills:greet"), // loose skills install under this namespace
-    trials: 2,
-  },
-  // the report is printed for you — this is the part only you can write.
-  // Annotate `report`: TypeScript types a callback from the first `defineEval`
-  // overload (`runEval`), so an unannotated parameter is an `EvalReport`.
-  assert: (report: TriggerRateReport) =>
-    assertRates(report, { min: 0.8, maxFalsePositive: 0.1 }),
+  ...triggerRate({
+    plugin: ".",
+    skill: "my-plugin:greet", // the skill as it fires: plugin, colon, skill
+    prompts: ["say hi to the team", "greet the new hire"], // recall
+    irrelevant: ["sum 2 and 3"], // precision
+  }),
+  name: "greet-fires",
+  trials: 5,
+  // the report is printed for you; this is the part only you can write.
+  assert: (r) => [
+    r.rate.atLeast(0.6, (v) => v.interval.lo),
+    r.falsePositiveRate.atMost(0.1, (v) => v.rate),
+  ],
 });
 ```
 
 ```bash
-npx testbud eval greet.eval.mjs   # 10 prompts × 2 trials → trigger-rate: 80% (20 runs)
+npx testbud eval greet.eval.ts   # 3 prompts × 5 trials = 15 runs
 ```
 
-`prompts` measures **recall** (does it fire when it should); `irrelevantPrompts`
+`prompts` measures **recall** (does it fire when it should); `irrelevant`
 adds **precision** (a too-broad description that hijacks unrelated work fails too).
-Three things keep it cheap and honest, on by default: bodies are stubbed (firing is
-a frontmatter property, decided before the body loads), a diversity gate rejects a
-copy-pasted prompt set before spending a token, and it runs on the realistic
-selector model (`sonnet`). Every knob, `fixture`, `installSet`, `concurrency`,
-`minModel`, is in the **[reference](api/eval.md#measuretriggerrate-options)**.
+Bodies are stubbed by default (firing is a frontmatter property, decided before
+the body loads), so a run is much cheaper, and the options are checked before
+the first run: an empty prompt list, a prompt listed twice and a skill id that
+names no skill of the plugin are refused with the fix. It runs on the realistic
+selector model (`sonnet`). The batteries, the pieces they are made of and every
+option are in [What an eval can measure](eval-measurements.md#the-batteries).
 
 > **Whole plugin at once:** `testbud audit <plugin>` measures recall / precision
 > for every model-invocable skill (auto-generated probes) and prints it as the
@@ -565,27 +563,25 @@ selector model (`sonnet`). Every knob, `fixture`, `installSet`, `concurrency`,
 
 ### When it reports 0% on everything, suspect the wiring first
 
-A total zero looks exactly like a result, the run executed, the report is
+A total zero looks exactly like a result: the run executed, the report is
 well-formed, every line reads `0.00`, and it is usually a setup mistake. The
-report now says so and lists the three causes, in the order they bite:
+three causes, in the order they bite:
 
-1. **the id in `fired`**, `check.skill` matches the **namespaced** id
-   (`<plugin>:<skill>`). A bare name silently never matches;
-2. **the install field**, a loose `.claude/skills` directory needs `skillsDir`,
-   not `pluginDir` (which wants a full plugin manifest);
-3. **the `fixture`**, a run starts in an **empty** cwd, so a prompt about a file
+1. **the skill id**, `check.skill` matches the **namespaced** id
+   (`<plugin>:<skill>`). A bare name never matches, which is why `triggerRate`
+   refuses one and lists the plugin's skills;
+2. **the `plugin` path**, it must point at a directory with a plugin manifest
+   (a loose `.claude/skills` directory goes in `skillsDir` of your own `task`);
+3. **the project**, a run starts in an **empty** cwd, so a prompt about a file
    that does not exist is one the model is right to decline.
 
-A `runEval` scored by `checks` prints the same note under an arm whose every
-`check.skill()` check is at 0%, and `report.arms[arm].namespace` names the
-installed namespace the way `TriggerRateReport.namespace` does.
+A skill the harness cannot observe firing is not a 0%: the report reads it as
+**unmeasured**, and a claim over it fails the eval instead of passing it
+([the promise](eval-measurements.md#what-testbud-promises-about-missing-runs)).
+A _partial_ rate is left alone: it is a real measurement, and a tool that hedges
+on good data gets ignored.
 
-All three were hit in one afternoon building a real suite, and two were briefly
-written up as findings about the skills before being caught. A _partial_ rate is
-left alone: it is a real measurement, and a tool that hedges on good data gets
-ignored.
-
-### Is a cheaper model a valid floor? (`compare(before, after)`)
+### Is a cheaper model a valid floor?
 
 The obvious economy is to measure on the weakest model, if a description fires
 there it fires on a stronger one, the way you test against the oldest supported
@@ -604,24 +600,14 @@ each, whole-harness against 37 competing skills: of 84 shared prompts, **3 fired
 on haiku and not on sonnet**, and one skill scored **haiku 1.00 against sonnet
 0.75**. That is enough to reject the argument, it needs containment to hold, not
 to usually hold, and not enough to claim it breaks often. Hence the `sonnet`
-floor. Run the same set on both and `compare` the two trigger-rate reports,
-prompt by prompt:
+floor. To compare two models, run the same eval twice with `model` set
+differently and read each `perPrompt` row of the report. The same comparison
+answers "which prompts did my description edit break?": run before and after and
+look for rows that fell. Keep the two directions apart:
 
-```ts
-import { compare } from "testbud/eval";
-
-const { lost, gained } = compare(weak, strong);
-// lost   — fired on the weak model, not the strong one (counterexamples)
-// gained — fired on the strong model only (expected under-selection)
-```
-
-The same call answers "which prompts did my description edit break?":
-`compare(before, after).lost`. It keeps the two directions apart, which is the
-point:
-
-- **weak-only** (`lost`), fired on the weak model, not the strong one. Each is a
+- **weak-only**, fired on the weak model, not the strong one. Each is a
   **counterexample**: the weak model is not a floor, it is a different router.
-- **strong-only** (`gained`), fired on the strong model only. **Expected, not a failure.**
+- **strong-only**, fired on the strong model only. **Expected, not a failure.**
   This is the under-selection the `sonnet` floor exists for.
 
 ⚠️ At one trial per prompt each cell is one observation, so one weak-only
@@ -630,24 +616,28 @@ rather than observed, Codex emits no skill-selection event, which is why its
 trigger-rate is flagged experimental, the comparison inherits that uncertainty
 and can manufacture counterexamples out of it.
 
-## Eval: measure a change moves behaviour (`runEval`)
+## Eval: measure a change moves behaviour (`abTest`)
 
 > **Eval tier, needs a real model**, like the section above. See
 > [Test or eval?](#test-or-eval).
 
 When the question is the **lift** a change buys, does this hook/skill/rule
-actually change what the agent does?, run an A/B. `runEval` drives the real model
-N trials × arm and aggregates **mean ± se** with **significance**, so you can tell
-a real gap from sampling noise:
+actually change what the agent does?, run an A/B. `abTest` drives the real model
+`trials` times per case and arm and compares one score between the baseline and
+the treatment, so you can tell a real gap from sampling noise. You say which
+arm is which and which way is better for each scored field:
 
 ```ts
-import { defineEval } from "testbud";
+import { abTest, defineEval } from "testbud/eval";
 
+declare const refsHook: unknown; // your PostToolUse hook entry
 const files = { "src/billing.ts": "export function chargeCard() {}" };
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
+  ...abTest({
+    cases: () => [
+      { prompt: "Document chargeCard in SKILL.md, referencing it by name." },
+    ],
     arms: {
       vanilla: { project: { files } },
       gated: {
@@ -655,28 +645,40 @@ export default defineEval({
         settings: { hooks: { PostToolUse: [refsHook] } },
       },
     },
-    task: "Document chargeCard in SKILL.md, referencing it by name.",
-    measure: (ctx) => ({
-      marked: ctx.file("SKILL.md")?.includes("testbud:symbol") === true,
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run) => ({
+      marked: run.file("SKILL.md")?.includes("testbud:symbol") === true,
     }),
-    trials: 6,
-  },
+    baseline: "vanilla",
+    treatment: "gated",
+    better: { marked: "higher" },
+  }),
+  name: "refs-hook-marks-symbols",
+  trials: 6,
+  assert: (r) => r.deltas.marked.equals("better", (v) => v.verdict),
 });
-// vanilla marked=0.00   gated marked=0.50±0.20   ($0.07 · 1.2s/run)
 ```
 
-> **Testing _one_ skill with no on/off variant?** Don't force an A/B, score the
-> output directly with `runEval({ checks: [judged(rubric)] })` (no `arms`) + `assertRates`.
-> That's the right oracle for "is this skill any good?". A/B is for "does it _move_
-> behaviour vs off?". Both are in the [reference](api/eval.md#runeval-one-runner-two-choices).
+A delta's verdict is `better` or `worse`, and only when the test finds a
+signal: disjoint Wilson intervals for a boolean score, Welch's t-test for a
+number. Without a signal the delta is unmeasured and the claim over it is
+unknown, so the eval fails: raise `trials`. Each arm's mean cost and duration
+are in the report (`r.usage.vanilla.cost`).
+
+> **Testing _one_ skill with no on/off variant?** Don't force an A/B: score the
+> output directly with your own scorer and gate its `rate()`. That's the right
+> oracle for "is this skill any good?". A/B is for "does it _move_ behaviour vs
+> off?". Both are in [What an eval can measure](eval-measurements.md).
 
 > **Scoring the agent on bugs you already fixed?** `experimental_regressionCases`
 > rebuilds your repo as it was before each fix and scores every trial with the
-> fix's own tests, [reference](api/eval.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases).
+> fix's own tests, in the older `runEval` shape:
+> [reference](api/eval-legacy.md#measure-the-agent-on-your-own-fixes-experimental_regressioncases).
 
-> **Note:** `runEval` runs on Claude Code only. It does not run on Codex
-> ([what works on Codex](harnesses.md#what-works-on-codex)). Use the deterministic
-> `runHarnessTest` tier there.
+> **Note:** the older `runEval` shape runs on Claude Code only
+> ([what works on Codex](harnesses.md#what-works-on-codex)). On Codex, skill
+> firing is inferred rather than observed, so read a trigger rate there with
+> that in mind.
 
 ## Keep eval results fresh in CI (the lock)
 
@@ -715,7 +717,7 @@ the committed diff, `recall: 0.90 → 0.65` is the quality gate.
 Two things keep it low-noise:
 
 - ✅ **Change a threshold** in your test → valid replay, no model call. Your own
-  `assertRates` / `assertImproves` re-run against the saved numbers.
+  `assert` claims re-run against the saved results.
 - ❌ **Change an input** (skill text, prompts) → stale → re-run `--update`.
 
 ℹ️ **Honest scope:** the lock proves "your saved numbers match your current
@@ -900,10 +902,9 @@ is silent today, because `apply_patch` carries no file path
 These ride on the eval tier, reach for them when the basic measure isn't enough.
 Each has its full API on the [`testbud/eval` page](api/eval.md).
 
-- **[Significance](api/eval.md#significance--regression-gating)**, `compare` reports, and `assertImproves({ significant: true })` throws unless, the gap clears the (computed) noise floor: disjoint Wilson intervals for a 0/1 metric, Welch's t-test for any other. A `no-signal` verdict means raise `trials`.
-- **[Regression gating](api/eval.md#significance--regression-gating)**, record a committed baseline, then fail CI when an arm×metric moves significantly in the bad direction (`assertNoRegression`). Jest snapshots for agent behaviour, with a real noise floor.
-- **Cost / caching / concurrency**, `concurrency`, `maxCostUsd`, and `cache: "readwrite"` (record/replay: editing your `measure` or `checks` re-scores for free). See [reference](api/eval.md#runeval-one-runner-two-choices).
-- **LLM-as-judge**, when the metric isn't a regex, grade it with a model inside `measure` via `judge({ output, rubric })`. Deliberately thin. For dashboards use Braintrust/DeepEval.
+- **Significance**, `abTest` gives each scored field a verdict (`better` or `worse`) only when the gap clears the computed noise floor: disjoint Wilson intervals for a 0/1 metric, Welch's t-test for any other. No signal reads as unmeasured: raise `trials`. [Reference](eval-measurements.md#abtest-does-a-change-move-a-metric).
+- **Cost / concurrency**, `concurrency`, `maxCostUsd` and `missing` on the eval, and `usage()` in the report for the mean cost and duration of the scored runs.
+- **Your own measurement**, a scorer, a statistic or a whole battery, built from the same public pieces the built-in batteries use: [build your own](eval-measurements.md#build-your-own).
 
 ## Run it in CI
 
@@ -937,28 +938,25 @@ A `*.harness.mjs` is a **program**: it is free, so running it is the point. A
 `*.eval.mjs` is a **description**: it spends real money, so it must not be able
 to run itself.
 
-```js
-import { defineEval, check } from "testbud";
-import { assertRates } from "testbud/eval";
+```ts
+import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
-    pluginDir: ".",
-    task: "…",
-    checks: [check.skill("me:greet")],
-    trials: 3,
-  },
-  assert: (report) => assertRates(report, { min: 0.6 }),
+  ...triggerRate({ plugin: ".", skill: "me:greet", prompts: ["say hi"] }),
+  name: "greet-fires",
+  trials: 3,
+  assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
 ```
 
-Exactly one measurement, `runEval` · `measureTriggerRate` ·
-`measureSelectionMatrix` (the collision matrix of `testbud/harness/claude-code`), keyed by the runner's own name,
-plus two optional hooks: `skipIf()` returns a reason to skip (a loud `⊘ SKIPPED`,
-never a silent green) and `assert(report)` says what the report has to show.
-`testbud eval` runs the measurement, prints the report with the right formatter,
-fails a run that executed zero trials, and then calls your `assert`.
+The file's default export is the eval: `cases`, `task`, `score` and `report`
+(from a battery, or written by hand), `trials`, and an `assert` that returns
+the claims the report must satisfy. Optional fields include `name` (it names the
+lock), `skipIf()` (returns a reason to skip: a loud `⊘ SKIPPED`, never a silent
+green), `missing`, `maxCostUsd` and `sandbox`
+([every field](eval-measurements.md#what-an-eval-is)). `testbud eval` runs the
+eval, prints the report, fails a run that executed zero trials, and then judges
+your claims.
 
 **Why not just call the runner at the top of the file?** Because in ESM `import`
 IS execution, so the cheapest imaginable question, "does this file even parse?"
@@ -969,14 +967,31 @@ description has nothing to run, which is a different kind of answer.
 
 Three consequences worth knowing up front:
 
-- **`node x.eval.mjs` now fails loudly** and tells you to run `testbud eval`
-  (see [Migrating to v57](api/migrating.md#migrating-to-v57)). It
+- **`node x.eval.ts` fails loudly** and tells you to run `testbud eval`. It
   does not quietly do nothing, which would be the same defect in a new place.
+  To run an eval from a script on purpose, call `paid_runEval`.
 - **`node --check x.eval.mjs`** is the free syntax check. It never executes.
-- **`trials` comes from the spec**, and `testbud eval --trials=N` overrides it.
-  No eval file reads `process.argv` or `TESTBUD_TRIALS` any more.
+- **`trials` comes from the eval**, and `testbud eval --trials=N` overrides it.
+  No eval file reads `process.argv` or `TESTBUD_TRIALS`.
 
-#### Migrating an existing eval file (BREAKING, one major version)
+#### The older shape: one measurement key
+
+An eval file can still declare its measurement under the runner's own name,
+`runEval`, `measureTriggerRate` or `measureSelectionMatrix`, and gate it with
+`assertRates`, `assertImproves` or `assertNoRegression`. Those keys and readers
+keep working and are marked `@deprecated`. Their reference is
+[the older `runEval` shape](api/eval-legacy.md). Moving a file over:
+
+| Before                                                  | After                                                                  |
+| ------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `measureTriggerRate: { …spec…, trials }`                | `...triggerRate({ plugin, skill, prompts, irrelevant })` plus `trials` |
+| `fired: check.skill("my-plugin:greet")`                 | `skill: "my-plugin:greet"` (as it fires)                               |
+| `irrelevantPrompts: [...]`                              | `irrelevant: [...]`                                                    |
+| `runEval: { arms, task, measure, trials }`              | `...abTest({ cases, arms, task, score, baseline, treatment, better })` |
+| `assert: (report) => assertRates(report, { min: 0.8 })` | `assert: (r) => r.rate.atLeast(0.8, (v) => v.interval.lo)`             |
+| `assertImproves(report, { significant: true, … })`      | `assert: (r) => r.deltas.<field>.equals("better", (v) => v.verdict)`   |
+
+#### Migrating an eval file that ran itself (BREAKING, v57)
 
 Take the runner call out of the module body and make it a key. Everything else
 is deletion. In `x.eval.mjs`, replace
@@ -999,15 +1014,14 @@ export default defineEval({
 ```
 
 This drops the `testbud/eval` import, the trials line, the `format…` print and
-the `report.n === 0` check, because the runner now does all four. The key is the
-runner's own name (`runEval` · `measureTriggerRate` · `measureSelectionMatrix`). Declare exactly one. A capability probe that used to
-sit at the top of the file becomes `skipIf()`. The old `paid_measureSelectionMatrix` call's
-directory argument becomes a `pluginDir` field of the eval spec, and
-`paid_measureTriggerRate(spec, { evalDriver })`'s second argument becomes a top-level
-`evalDriver` key. Run with `testbud eval x.eval.mjs`. A file left on the old
-shape fails with a message naming this section, never silently.
-
-All 19 eval files in this repository were migrated in the same change.
+the `report.n === 0` check, because the runner now does all four. A capability
+probe that used to sit at the top of the file becomes `skipIf()`. The old
+`paid_measureSelectionMatrix` call's directory argument becomes a `pluginDir`
+field of the eval spec, and `paid_measureTriggerRate(spec, { evalDriver })`'s
+second argument becomes a top-level `evalDriver` key. Run with
+`testbud eval x.eval.mjs`. A file that still runs itself fails with a message
+naming this section, never silently. The table above then takes it to the
+`cases`/`task`/`score`/`report` form.
 
 A skip is **loud** (`⊘ SKIPPED`, tallied separately), never a silent green. Pass
 `--no-skip` in a job that asserts the capability is present. For a machine
@@ -1023,7 +1037,7 @@ export default { "never runs": () => assert.equal(1, 2) }; // exits 0, asserts n
 ```
 
 An exit code alone cannot tell such a harness from a real pass. The tiers (`runHook`,
-`runHarnessTest`, `runEval`, the in-process compiled-hook assertions) count
+`runHarnessTest`, `testbud eval`, the in-process compiled-hook assertions) count
 themselves, so an ordinary harness needs no extra call. If yours asserts some
 other way, `recordCheck()` from `testbud` reports those. It is **not** a
 failure, it never turns a build red, and a script that doesn't import
@@ -1052,7 +1066,7 @@ eval results with no model.
 
 ### What is intentionally not unit-tested
 
-Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `judge()`'s model call, and `runEval` / `measureTriggerRate`'s default `spawnAgent` runner spawn the CLI (and, for evals, a real model). A unit test cannot drive that deterministically, but everything _around_ it is pinned. The eval **orchestration** (`runEvalWith` / `measureTriggerRateWith`) takes an **injected runner**, so the loop, cache, concurrency, budget, usage aggregation and significance run against canned stream-json with no model. The mock model (`src/mock-model.ts`), the loader, the parsing and the matchers are unit-tested too. End-to-end behaviour is exercised by the example suite in CI: the deterministic examples (`*.harness.mjs`) run with **no API key** (real `claude` + scripted mock model), so they are CI-affordable. The evals (`*.eval.mjs`) cost real model calls and run manually or in a keyed job.
+Only the real-`claude` subprocess is out of the unit gate: `runHarnessTest`, `judge()`'s model call, and the eval engine's default agent runner spawn the CLI (and, for evals, a real model). A unit test cannot drive that deterministically, but everything _around_ it is pinned. The eval **orchestration** takes an **injected runner**, so the loop, concurrency, budget, usage aggregation and significance run against canned stream-json with no model, and your own scorers and statistics run on recorded samples through `runReport` from `testbud/eval/testing`. The mock model (`src/mock-model.ts`), the loader, the parsing and the matchers are unit-tested too. End-to-end behaviour is exercised by the example suite in CI: the deterministic examples (`*.harness.mjs`) run with **no API key** (real `claude` + scripted mock model), so they are CI-affordable. The evals (`*.eval.mjs`) cost real model calls and run manually or in a keyed job.
 
 ### JavaScript or TypeScript? Both.
 
@@ -1085,7 +1099,7 @@ paying for a real model only at the eval tier.
 - [`plugin-cohesion.harness.mjs`](../examples/harness/plugin-cohesion.harness.mjs), load a whole plugin, assert multiple hooks fire together.
 - [`railway-result.harness.mjs`](../examples/harness/railway-result.harness.mjs), assert a subagent's typed outcome (`experimental_assertAgentOk`/`Err`/`Result`), deterministic, no key.
 - [`effect-boundary.harness.mjs`](../examples/harness/effect-boundary.harness.mjs), assert a unit stayed inside its declared write surface (`check.writes` / `check.tool(…, { max: 0 })`), deterministic, no key.
-- [`skill-trigger-rate.eval.mjs`](../examples/harness/skill-trigger-rate.eval.mjs), does a skill's description _fire_? (`measureTriggerRate`)
+- [`skill-trigger-rate.eval.mjs`](../examples/harness/skill-trigger-rate.eval.mjs), does a skill's description _fire_? (`triggerRate`)
 - [`skill-outcome.eval.mjs`](../examples/harness/skill-outcome.eval.mjs), does a skill change the agent's output?
 - [`orphan-process.eval.mjs`](../examples/harness/orphan-process.eval.mjs), is a background process the agent started gone before the attempt is scored? (`env: { kind: "docker" }`, needs Docker. [why](evals.md#ending-every-process-an-attempt-started-docker)). Its twin [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs) runs the same task on the host and scores the orphan as alive.
 
