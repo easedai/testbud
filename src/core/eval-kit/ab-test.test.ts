@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 
 import { abTest, type AbArm } from "./ab-test.js";
 import type { AbDeltaValue, Better } from "./ab-delta.js";
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
@@ -30,14 +30,14 @@ const info: ReduceInput = {
   cannotTell,
 };
 // What a harness that reports a USD cost reports.
-const COSTED: EvalUsage = {
+const COSTED: RunUsage = {
   costUsd: reported(0.02),
   durationMs: 1000,
   tokens: reported({ input: 10, output: 5 }),
   cacheTokens: reported({ creation: 0, read: 0 }),
 };
 // What a harness that reports no USD cost reports.
-const UNCOSTED: EvalUsage = {
+const UNCOSTED: RunUsage = {
   costUsd: unreported("h", "this harness reports no USD cost"),
   durationMs: 1000,
   tokens: reported({ input: 10, output: 5 }),
@@ -70,7 +70,7 @@ interface Armed<A extends string = string> {
 /** The engine's samples: `values` per arm (undefined = a crashed run), one usage for every run. */
 function samples<V, A extends string>(
   perArm: Readonly<Record<A, readonly (V | undefined)[]>>,
-  usage: EvalUsage = COSTED,
+  usage: RunUsage = COSTED,
 ) {
   const arms = Object.keys(perArm).filter((k): k is A =>
     Object.hasOwn(perArm, k),

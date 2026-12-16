@@ -35,7 +35,8 @@ import { tmpdir } from "node:os";
 import { ContainerRefusalError } from "./eval-container.js";
 import { claudeCodeLiveDriver } from "./eval.js";
 import { experimental_verdict } from "./stats.js";
-import type { EvalUsage, Trace } from "./core/eval-driver.js";
+import type { RunUsage, Trace } from "./core/eval-driver.js";
+import { costFromEvalReport, formatCostSummary } from "./eval-cost.js";
 import { delimiter, join } from "node:path";
 
 import {
@@ -2696,7 +2697,7 @@ const usageOf = (
   cost: number | undefined,
   durationMs: number,
   tokens?: { input: number; output: number },
-): EvalUsage => ({
+): RunUsage => ({
   costUsd:
     cost === undefined
       ? { state: "unreported", harness: "h", why: "none" }
@@ -2717,7 +2718,7 @@ test("aggregateUsage totals what was reported and counts what was not", () => {
   ]);
   assert.ok(Math.abs(u.totalCostUsd - 0.04) < 1e-9);
   // Guards (P0): the mean is over the runs that reported a cost, not over 3.
-  assert.ok(Math.abs((u.meanCostUsd ?? NaN) - 0.02) < 1e-9);
+  assert.ok(Math.abs(u.meanCostUsd - 0.02) < 1e-9);
   assert.equal(u.costUnreportedRuns, 1);
   assert.equal(u.meanDurationMs, 2000);
   assert.equal(u.totalInputTokens, 300);
@@ -2727,14 +2728,15 @@ test("aggregateUsage totals what was reported and counts what was not", () => {
   assert.equal(u.totalCacheReadTokens, 6);
 });
 
-test("aggregateUsage has no mean where no run reported", () => {
-  // Guards (P0): a mean over no reported run is absent, never 0.
+test("aggregateUsage keeps the arm report's shape where no run reported", () => {
+  // Guards (P0-2): meanCostUsd and meanDurationMs are numbers, as they always
+  // were; the unreported count says the 0 is no measurement.
   const none = aggregateUsage([usageOf(undefined, 500)]);
-  assert.equal(none.meanCostUsd, undefined);
+  assert.equal(none.meanCostUsd, 0);
   assert.equal(none.costUnreportedRuns, 1);
   const empty = aggregateUsage([]);
-  assert.equal(empty.meanCostUsd, undefined);
-  assert.equal(empty.meanDurationMs, undefined);
+  assert.equal(empty.meanCostUsd, 0);
+  assert.equal(empty.meanDurationMs, 0);
   assert.equal(empty.totalCostUsd, 0);
 });
 
@@ -3161,6 +3163,43 @@ test("a run killed by the timeout is charged, stops new trials and is not a clea
   assert.equal(report.arms.stuck?.usage.costUnreportedRuns, 1);
 });
 
+// The review of the eval core: `ctx.usage` of a legacy `runEval` measure is
+// the shape it had, so `examples/harness/skill-cost.eval.mjs` reads numbers.
+test("a legacy measure reads ctx.usage.costUsd and outputTokens as numbers", async () => {
+  const result = {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: "done",
+    total_cost_usd: 0.01,
+    duration_ms: 1200,
+    num_turns: 1,
+    usage: { input_tokens: 17, output_tokens: 7 },
+  };
+  const stdout = [{ type: "system", subtype: "init" }, result]
+    .map((e) => JSON.stringify(e))
+    .join("\n");
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      arms: { baseline: {} },
+      task: "t",
+      trials: 1,
+      spacingSec: 0,
+      // examples/harness/skill-cost.eval.mjs, word for word
+      measure: (ctx) => ({
+        cost: ctx.usage.costUsd, // the bill
+        outputTokens: ctx.usage.outputTokens, // the target
+      }),
+    },
+    () => Promise.resolve({ code: 0, stdout }),
+  );
+  // Guards: the metric is the reported cost, not an object or NaN.
+  assert.equal(report.arms.baseline?.metrics.cost, 0.01);
+  assert.equal(report.arms.baseline?.metrics.outputTokens, 7);
+  assert.equal(report.arms.baseline?.usage.meanCostUsd, 0.01);
+});
+
 test("closedRun: a signal is not a clean exit, and the timeout is named", () => {
   const killed = closedRun({
     code: null,
@@ -3560,6 +3599,44 @@ test("formatEvalReport renders one line per arm", () => {
   assert.match(out, /demo · 6 trials per arm/);
   assert.match(out, /vanilla\s+caught 0\.00/);
   assert.match(out, /gated\s+caught 0\.50/);
+});
+
+test("formatEvalReport reads a report recorded before the unreported counts", () => {
+  // A lock written by an older testbud: its arm usage has no
+  // costUnreportedRuns / tokensUnreportedRuns.
+  const OLD_USAGE = {
+    totalCostUsd: 0.03,
+    meanCostUsd: 0.01,
+    meanDurationMs: 900,
+    totalInputTokens: 51,
+    totalOutputTokens: 21,
+    totalCacheCreationTokens: 0,
+    totalCacheReadTokens: 0,
+  };
+  const report = {
+    name: "old",
+    trials: 3,
+    totalCostUsd: 0.03,
+    aborted: false,
+    arms: {
+      only: {
+        unansweredStubCalls: [],
+        runs: 3,
+        metrics: { pass: 1 },
+        stats: {},
+        usage: OLD_USAGE,
+      },
+    },
+  };
+  const out = formatEvalReport(report);
+  // Guards: a missing count reads as 0, never NaN, in the line or the bill.
+  assert.doesNotMatch(out, /NaN/);
+  const cost = costFromEvalReport(report);
+  assert.equal(cost.unreportedRuns, 0);
+  const bill = formatCostSummary(cost, {
+    billing: { metered: false, keyVar: null },
+  });
+  assert.doesNotMatch(bill, /NaN/);
 });
 
 test("formatEvalReport prints a verdict per arm and metric against a named baseline", () => {

@@ -30,7 +30,7 @@ import { shellNeverLaunched } from "./run-script.js";
 import { judge as runJudge } from "./judge.js";
 import { recordCheck } from "./check-count.js";
 import { delivered, egress, type EgressOptions } from "./effect-checks.js";
-import type { EvalUsage } from "./core/eval-driver.js";
+import type { EvalUsage, RunUsage } from "./core/eval-driver.js";
 import { reported, type Reported } from "./core/reported.js";
 import {
   parseAgentResult,
@@ -1500,20 +1500,26 @@ export function judged(
 // usable in `measure` but not over a plain harness `Trace` (which has none).
 // ---------------------------------------------------------------------------
 
+/**
+ * What `cost`, `latency` and `tokens` read: a `runEval` context's usage (plain
+ * numbers, its shape since it shipped) or a six-concept eval `Run`'s, where a
+ * value the harness did not report says so.
+ */
 interface UsageTrace {
-  readonly usage: {
-    readonly costUsd: Reported<number>;
-    readonly durationMs: number;
-    /** Fresh (uncached) input tokens, billed at full input price, and output. */
-    readonly tokens: Reported<{
-      readonly input: number;
-      readonly output: number;
-    }>;
-    /** Tokens written to (~1.25× input price) and served from (~0.1×) the prompt cache. */
-    readonly cacheTokens: Reported<{
-      readonly creation: number;
-      readonly read: number;
-    }>;
+  readonly usage: EvalUsage | RunUsage;
+}
+
+/** Usage in the reported shape; `runEval`'s numbers are what it reported. */
+function reportedUsage(u: EvalUsage | RunUsage): RunUsage {
+  if (!("inputTokens" in u)) return u;
+  return {
+    costUsd: reported(u.costUsd),
+    durationMs: u.durationMs,
+    tokens: reported({ input: u.inputTokens, output: u.outputTokens }),
+    cacheTokens: reported({
+      creation: u.cacheCreationTokens,
+      read: u.cacheReadTokens,
+    }),
   };
 }
 
@@ -1528,7 +1534,7 @@ export function cost(opts: { maxUsd: number }): Check<UsageTrace> {
   return {
     kind: "cost",
     eval: (t) => {
-      const c = t.usage.costUsd;
+      const c = reportedUsage(t.usage).costUsd;
       if (c.state === "unreported") return unreportedUsage("cost", c);
       const v = c.value;
       return v <= opts.maxUsd
@@ -1596,12 +1602,12 @@ export type TokenBudget =
 interface TokenBound {
   readonly key: "max" | "maxInput" | "maxOutput" | "maxCache";
   readonly what: string;
-  readonly read: (u: UsageTrace["usage"]) => Reported<number>;
+  readonly read: (u: RunUsage) => Reported<number>;
 }
 
 const fromTokens =
   (f: (t: { readonly input: number; readonly output: number }) => number) =>
-  (u: UsageTrace["usage"]): Reported<number> =>
+  (u: RunUsage): Reported<number> =>
     u.tokens.state === "reported" ? reported(f(u.tokens.value)) : u.tokens;
 
 const TOKEN_BOUNDS: readonly TokenBound[] = [
@@ -1631,7 +1637,8 @@ export function tokens(budget: TokenBudget): Check<UsageTrace> {
   return {
     kind: "tokens",
     eval: (t) => {
-      const read = given.map((b) => ({ ...b, got: b.read(t.usage) }));
+      const usage = reportedUsage(t.usage);
+      const read = given.map((b) => ({ ...b, got: b.read(usage) }));
       const seen = read.flatMap((b) =>
         b.got.state === "reported" ? [{ ...b, value: b.got.value }] : [],
       );
@@ -1808,15 +1815,15 @@ export interface CheckVocabulary {
   /** Assert a run stayed under a dollar budget. */
   readonly cost: (opts: {
     readonly maxUsd: number;
-  }) => Check<{ readonly usage: EvalUsage }>;
+  }) => Check<{ readonly usage: EvalUsage | RunUsage }>;
   /** Assert a run finished within a wall-clock budget. */
   readonly latency: (opts: {
     readonly maxMs: number;
-  }) => Check<{ readonly usage: EvalUsage }>;
+  }) => Check<{ readonly usage: EvalUsage | RunUsage }>;
   /** Assert a run stayed inside a token budget. */
   readonly tokens: (
     budget: TokenBudget,
-  ) => Check<{ readonly usage: EvalUsage }>;
+  ) => Check<{ readonly usage: EvalUsage | RunUsage }>;
   /** Assert a hook's text reached the model, the check a nudge hook's test needs. */
   readonly delivered: () => Check<
     Pick<HookRunResult, "delivery" | "exitCode" | "ran" | "conditionReason">

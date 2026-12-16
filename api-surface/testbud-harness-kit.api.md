@@ -786,8 +786,8 @@ export interface ParsedModelRun {
     readonly toolCalls: ToolCall[];
     // Warning: (ae-forgotten-export) The symbol "Reported" needs to be exported by the entry point kit.d.ts
     readonly turns: Reported<number>;
-    // Warning: (ae-forgotten-export) The symbol "EvalUsage" needs to be exported by the entry point kit.d.ts
-    readonly usage: Omit<EvalUsage, "durationMs">;
+    // Warning: (ae-forgotten-export) The symbol "RunUsage" needs to be exported by the entry point kit.d.ts
+    readonly usage: Omit<RunUsage, "durationMs">;
 }
 
 // @public

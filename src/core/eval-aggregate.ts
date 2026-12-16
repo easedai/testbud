@@ -5,7 +5,7 @@
  * `src/eval.ts` calls these once its trials are in.
  */
 import type { ArmUsage, MetricStat } from "./eval-report.js";
-import type { EvalUsage } from "./eval-driver.js";
+import type { RunUsage } from "./eval-driver.js";
 import { totalReported } from "./reported.js";
 
 /**
@@ -76,10 +76,10 @@ function statOf(values: readonly number[]): MetricStat {
 /**
  * Aggregate per-run usage into an arm's totals and means. A total sums the runs
  * that REPORTED the value and the matching `…UnreportedRuns` counts the rest,
- * so a total is a floor whenever that count is above 0; a mean over no value
- * is absent, never 0.
+ * so a total is a floor whenever that count is above 0. The means keep the
+ * report's old shape: a mean over no value reads 0, and the count says why.
  */
-export function aggregateUsage(usages: readonly EvalUsage[]): ArmUsage {
+export function aggregateUsage(usages: readonly RunUsage[]): ArmUsage {
   const cost = totalReported(
     usages.map((u) => u.costUsd),
     (v) => v,
@@ -90,9 +90,9 @@ export function aggregateUsage(usages: readonly EvalUsage[]): ArmUsage {
   const duration = usages.reduce((a, u) => a + u.durationMs, 0);
   return {
     totalCostUsd: cost.total,
-    ...(costRuns > 0 ? { meanCostUsd: cost.total / costRuns } : {}),
+    meanCostUsd: costRuns > 0 ? cost.total / costRuns : 0,
     costUnreportedRuns: cost.unreported,
-    ...(usages.length > 0 ? { meanDurationMs: duration / usages.length } : {}),
+    meanDurationMs: usages.length > 0 ? duration / usages.length : 0,
     totalInputTokens: totalReported(tokens, (t) => t.input).total,
     totalOutputTokens: totalReported(tokens, (t) => t.output).total,
     tokensUnreportedRuns: totalReported(tokens, (t) => t.input).unreported,

@@ -16,7 +16,7 @@
  * is an errored run, never a value. The values are frozen all the way down.
  */
 import * as R from "remeda";
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import type { UsageSummary } from "./bill.js";
 import { isCannotTell, type CannotTell, type Scored } from "./cannot-tell.js";
 import { isStat } from "./stat-store.js";
@@ -32,7 +32,7 @@ export interface Sample<C, V> {
   readonly index: number;
   readonly trial: number;
   readonly value: V;
-  readonly usage: EvalUsage;
+  readonly usage: RunUsage;
 }
 
 /**

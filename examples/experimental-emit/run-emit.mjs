@@ -250,10 +250,7 @@ const outcome = await paid_runEval(
             emitArgs: emitCalls.map((c) => c.input),
             skillActivations: skillCalls.map((c) => c.input),
             toolNames: ctx.toolCalls.map((c) => c.name),
-            costUsd:
-              ctx.usage.costUsd.state === "reported"
-                ? ctx.usage.costUsd.value
-                : null,
+            costUsd: ctx.usage.costUsd,
           }) + "\n",
         );
         return {

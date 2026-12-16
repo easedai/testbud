@@ -6,7 +6,7 @@
  *
  * Pure.
  */
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import { totalReported } from "../reported.js";
 
 /**
@@ -48,7 +48,7 @@ const brand = (b: Bill): UsageSummary => {
 };
 
 /** The bill of these runs' usage. */
-export function billOf(usages: readonly EvalUsage[]): UsageSummary {
+export function billOf(usages: readonly RunUsage[]): UsageSummary {
   const cost = totalReported(
     usages.map((u) => u.costUsd),
     (v) => v,

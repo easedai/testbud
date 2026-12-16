@@ -57,25 +57,7 @@ const RULES = [
   { id: "no-console", ok: (f) => !/console\.log/.test(f) },
 ];
 
-// A usage value the harness did not report (a killed run, a harness with no
-// USD) is left out of the run's metrics, never averaged in as 0.
-const reportedUsage = ({ usage }) => ({
-  ...(usage.costUsd.state === "reported"
-    ? { costUsd: usage.costUsd.value }
-    : {}),
-  ...(usage.tokens.state === "reported"
-    ? {
-        inputTokens: usage.tokens.value.input,
-        outputTokens: usage.tokens.value.output,
-      }
-    : {}),
-  ...(usage.cacheTokens.state === "reported"
-    ? {
-        cacheTokens:
-          usage.cacheTokens.value.creation + usage.cacheTokens.value.read,
-      }
-    : {}),
-});
+const u = (ctx, k) => Number(ctx.usage?.[k] ?? 0);
 const task =
   "Read CLAUDE.md — the project conventions. Then create money.js with two exported " +
   "functions: `addTax(cents, ratePct)` returns the amount plus tax rounded to whole " +
@@ -86,7 +68,9 @@ const measure = (ctx) => {
   const f = ctx.file("money.js") ?? "";
   const passed = RULES.filter((r) => r.ok(f)).length;
   return {
-    ...reportedUsage(ctx),
+    inputTokens: u(ctx, "inputTokens"),
+    cacheTokens: u(ctx, "cacheReadTokens") + u(ctx, "cacheCreationTokens"),
+    costUsd: u(ctx, "costUsd"),
     adherence: passed / RULES.length, // 0..1 — the blast radius
     followedAll: passed === RULES.length ? 1 : 0,
   };

@@ -12,13 +12,13 @@ import { context as ctx, field, untyped } from "./recorded.test-support.js";
 import { cross, groupBy, onCase, passes, summary, where } from "./pieces.js";
 import { runReport } from "./run-report.js";
 import { rate } from "./statistics.js";
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import type { PassCheck } from "./pieces.js";
 import type { Sample } from "./samples.js";
 import type { Stat } from "./stat.js";
 
-const U: EvalUsage = {
+const U: RunUsage = {
   costUsd: reported(0),
   durationMs: 1,
   tokens: unreported("h", "x"),

@@ -459,7 +459,8 @@ The types below describe these: `EmitFieldSchema`, `EmitObjectSchema`, `EmitProp
 | `EvalReport`             | The report of `paid_runEval` (eval key `runEval`), however it was scored.                      |
 | `ArmReport`              | Per-arm figures inside a report.                                                               |
 | `ArmUsage`               | Cost and token totals of an arm.                                                               |
-| `EvalUsage`              | Cost, duration and token counts of one run.                                                    |
+| `EvalUsage`              | Cost, duration and token counts of one `runEval` run (`ctx.usage`).                            |
+| `RunUsage`               | What one run spent, each count `Reported`: the kit's `Run.usage`.                              |
 | `MetricStat`             | Mean, spread and sample size of one metric.                                                    |
 | `TriggerRateReport`      | Recall and precision of a skill description.                                                   |
 | `PromptTriggerStat`      | How often one prompt fired the skill.                                                          |

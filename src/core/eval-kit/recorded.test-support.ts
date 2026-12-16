@@ -5,7 +5,7 @@
  * past the types, so a test can plant what the types forbid (an array for
  * Samples, a key with no schema) without a type assertion.
  */
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import { cannotTell } from "./cannot-tell.js";
 import { judgeClaim, type Claim } from "./claim.js";
@@ -34,7 +34,7 @@ const HARNESS = "recorded";
 export const usageOf = (
   cost: number | undefined,
   durationMs = 1000,
-): EvalUsage => ({
+): RunUsage => ({
   costUsd:
     cost === undefined
       ? unreported(HARNESS, "the harness reported no total_cost_usd")
@@ -45,7 +45,7 @@ export const usageOf = (
 });
 
 /** A run's usage with every field reported. */
-export const USAGE: EvalUsage = {
+export const USAGE: RunUsage = {
   costUsd: reported(0.2),
   durationMs: 1000,
   tokens: reported({ input: 1, output: 1 }),
@@ -76,7 +76,7 @@ export const context = <C>(c: C, trial = 0): ScoreContext<C> => ({
 export const runs = <C, V>(
   c: C,
   values: readonly V[],
-  at: { readonly from?: number; readonly u?: EvalUsage } = {},
+  at: { readonly from?: number; readonly u?: RunUsage } = {},
 ): Sample<C, V>[] =>
   values.map((value, i) => ({
     case: c,

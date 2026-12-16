@@ -14,7 +14,7 @@ import {
   type SkillIdOf,
   type TriggerCase,
 } from "./eval-trigger-rate.js";
-import type { EvalUsage } from "./core/eval-driver.js";
+import type { RunUsage } from "./core/eval-driver.js";
 import { billOf } from "./core/eval-kit/bill.js";
 import { cannotTell } from "./core/eval-kit/cannot-tell.js";
 import { fakeRun, paidUsage } from "./core/eval-kit/fake-run.test-support.js";
@@ -57,7 +57,7 @@ const BARE: Spelling = {
 };
 const SPELLINGS = [NAMESPACED, BARE] as const;
 
-const USAGE: EvalUsage = paidUsage(0.01, 500);
+const USAGE: RunUsage = paidUsage(0.01, 500);
 /** The plan every report here is reduced from: a claim is judged against it. */
 const ROOT = {};
 const infoOf = (io: InputReader): ReduceInput => ({

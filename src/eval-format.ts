@@ -49,23 +49,30 @@ function fmtTokens(n: number): string {
 }
 
 /**
- * A `($0.0123 · 1.2s/run · 3.4k tok)` suffix. A cost or token total some runs
- * did not report is printed as a floor (`≥`), and one no run reported as `n/a`.
+ * A `($0.0123 · 1.2s/run · 3.4k tok)` suffix, or "" when no usage was
+ * reported. A cost or token total some runs did not report is printed as a
+ * floor (`≥`), and one no run reported as `n/a`. A report recorded before
+ * the unreported counts existed has none, which reads as 0.
  */
 function formatUsage(u: ArmUsage): string {
-  if (u.meanDurationMs === undefined) return "";
-  const floor = (unreported: number, total: number, text: string): string => {
-    if (unreported === 0) return text;
-    return total > 0 ? `≥${text}` : "n/a";
-  };
+  const costSilent = u.costUnreportedRuns ?? 0;
+  const tokensSilent = u.tokensUnreportedRuns ?? 0;
+  const sum = u.totalInputTokens + u.totalOutputTokens;
+  if (u.totalCostUsd === 0 && sum === 0 && costSilent + tokensSilent === 0)
+    return "";
   const cost = floor(
-    u.costUnreportedRuns,
+    costSilent,
     u.totalCostUsd,
     `$${u.totalCostUsd.toFixed(4)}`,
   );
-  const sum = u.totalInputTokens + u.totalOutputTokens;
-  const tok = floor(u.tokensUnreportedRuns, sum, fmtTokens(sum));
+  const tok = floor(tokensSilent, sum, fmtTokens(sum));
   return `  (${cost} · ${(u.meanDurationMs / 1000).toFixed(1)}s/run · ${tok} tok)`;
+}
+
+/** `text`, or a floor of it when some runs did not report, or `n/a` when none did. */
+function floor(unreported: number, total: number, text: string): string {
+  if (unreported === 0) return text;
+  return total > 0 ? `≥${text}` : "n/a";
 }
 
 /** The verdict's leading label in its tone: BETTER good, WORSE bad, the rest a warning. */

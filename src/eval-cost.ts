@@ -14,7 +14,7 @@
  * Pure + injectable (env + an output sink), so the whole thing is unit-tested
  * without a model or a real key.
  */
-import type { EvalUsage, ArmUsage, EvalReport } from "./eval.js";
+import type { ArmUsage, EvalReport, RunUsage } from "./eval.js";
 import type { Reported } from "./core/reported.js";
 
 /** A normalized cost/token snapshot — the common shape a report renders from. */
@@ -46,11 +46,11 @@ export function totalTokens(c: CostSummary): number {
 }
 
 /**
- * A per-run {@link EvalUsage} → the common snapshot: what the run REPORTED.
+ * A per-run {@link RunUsage} → the common snapshot: what the run REPORTED.
  * A value the harness did not report adds nothing here and the run is counted
  * in `unreportedRuns`, so a summary over it is a floor and says so.
  */
-export function costFromRun(u: EvalUsage): CostSummary {
+export function costFromRun(u: RunUsage): CostSummary {
   const tokens = valueOr(u.tokens, { input: 0, output: 0 });
   const cache = valueOr(u.cacheTokens, { creation: 0, read: 0 });
   const silent = [u.costUsd, u.tokens].some((r) => r.state === "unreported");
@@ -77,7 +77,11 @@ export function costFromArm(u: ArmUsage): CostSummary {
     outputTokens: u.totalOutputTokens,
     cacheCreationTokens: u.totalCacheCreationTokens,
     cacheReadTokens: u.totalCacheReadTokens,
-    unreportedRuns: Math.max(u.costUnreportedRuns, u.tokensUnreportedRuns),
+    // A report recorded before the counts existed has neither: read as 0.
+    unreportedRuns: Math.max(
+      u.costUnreportedRuns ?? 0,
+      u.tokensUnreportedRuns ?? 0,
+    ),
   };
 }
 

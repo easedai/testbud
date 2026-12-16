@@ -250,13 +250,11 @@ export type EvalOutcome<R = AnyReport> = {
 
 // @public
 export interface EvalParts<C, V, R> {
-    // (undocumented)
     readonly cases: (io: InputReader) => readonly C[];
     // (undocumented)
     readonly report: Aggregator<V, R, C>;
     // (undocumented)
     readonly score: Scorer<V, C>;
-    // (undocumented)
     readonly task: (c: C, io: InputReader) => RunRequest;
 }
 
@@ -298,9 +296,7 @@ export interface Interval {
 
 // @public
 export interface Joint {
-    // (undocumented)
     atLeast(min: number, select: unknown, opts?: ClaimOptions): Claim;
-    // (undocumented)
     atMost(max: number, select: unknown, opts?: ClaimOptions): Claim;
 }
 
@@ -519,10 +515,10 @@ export interface Run {
     readonly toolCalls: readonly ToolCall[];
     // Warning: (ae-forgotten-export) The symbol "Reported" needs to be exported by the entry point eval.d.ts
     readonly turns: Reported<number>;
-    // Warning: (ae-forgotten-export) The symbol "EvalUsage" needs to be exported by the entry point eval.d.ts
+    // Warning: (ae-forgotten-export) The symbol "RunUsage" needs to be exported by the entry point eval.d.ts
     //
     // (undocumented)
-    readonly usage: EvalUsage;
+    readonly usage: RunUsage;
 }
 
 // @public
@@ -561,7 +557,7 @@ export interface Sample<C, V> {
     // (undocumented)
     readonly trial: number;
     // (undocumented)
-    readonly usage: EvalUsage;
+    readonly usage: RunUsage;
     // (undocumented)
     readonly value: V;
 }

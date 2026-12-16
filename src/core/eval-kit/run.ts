@@ -8,7 +8,7 @@
  *
  * Pure: types and mappers.
  */
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import type { Facts, SkillFacts, ToolCall } from "../harness-driver.js";
 import type { ConfineResult } from "../confine.js";
 import type { Reported } from "../reported.js";
@@ -108,7 +108,7 @@ export interface Run {
   readonly cwd: string;
   readonly exitCode: number;
   readonly timedOut: boolean;
-  readonly usage: EvalUsage;
+  readonly usage: RunUsage;
   /** A file in the final tree, or null. */
   file(path: string): AgentText | null;
   /** A command in the final tree, inside the trial's sandbox. */

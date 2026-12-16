@@ -460,10 +460,8 @@ The `measure` ctx — and every check — reads a full `Trace`, so a metric read
 - **A run killed by `timeoutMs`** reports no cost (the harness never wrote its final
   `result`). It is charged its cap toward `maxCostUsd`, since nothing proves it spent
   less; `ctx.timedOut` is `true` and `ctx.exitCode` is `-1`, not `0`. Its metrics are
-  still computed from what the agent did before the kill. Its cost, tokens and turn
-  count are `unreported` in `ctx.usage` (never `0`), so `check.cost` and
-  `check.tokens` say they cannot tell; `durationMs` is testbud's own wall clock, so
-  every run has one.
+  still computed from what the agent did before the kill, and its `usage` is a floor
+  read from the stream: input and cache tokens are exact, output tokens are not.
 - `cache: "readwrite"` — **record/replay**. Each trial's output _and_ post-run
   filesystem are recorded; a matching re-run replays without calling the model. The
   key excludes `measure` and `checks`, so **editing your metric or your checks and
@@ -473,8 +471,8 @@ The `measure` ctx — and every check — reads a full `Trace`, so a metric read
 
 `report.arms[a].usage` aggregates per arm: each total sums the runs that reported
 it and `costUnreportedRuns` / `tokensUnreportedRuns` count the rest, so a total with
-a non-zero count beside it is a floor; `meanCostUsd` is absent when no run reported
-a cost. `report.totalCostUsd` sums the reported cost of the run. `report.chargedUsd` is what counted against `maxCostUsd` (the reported
+a non-zero count beside it is a floor; `meanCostUsd` is the mean over the runs that
+reported a cost, and `0` when none did. `report.totalCostUsd` sums the reported cost of the run. `report.chargedUsd` is what counted against `maxCostUsd` (the reported
 cost plus each killed run's cap), and `report.unknownCostRuns` counts the runs that
 reported no cost. A killed run's cap is the most it could have spent, not what it
 spent, so the printed report names it as a charge to the budget — never as `$0`, and

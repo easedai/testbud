@@ -3,14 +3,14 @@
  * that hands out scripted runs, usage that was or was not reported, and an
  * `InputReader` over a fixed plugin. No harness, no model, no disk.
  */
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import { reported, unreported } from "../reported.js";
 import type { RunPort } from "./execute.js";
 import { agentText, type Run, type RunRequest } from "./run.js";
 import type { InputReader } from "./samples.js";
 
 /** Usage a harness reported in full. */
-export const paidUsage = (costUsd: number, durationMs = 10): EvalUsage => ({
+export const paidUsage = (costUsd: number, durationMs = 10): RunUsage => ({
   costUsd: reported(costUsd),
   tokens: reported({ input: 100, output: 20 }),
   cacheTokens: reported({ creation: 0, read: 0 }),
@@ -18,7 +18,7 @@ export const paidUsage = (costUsd: number, durationMs = 10): EvalUsage => ({
 });
 
 /** Usage a harness wrote nothing about. */
-export const silentUsage = (durationMs = 10): EvalUsage => ({
+export const silentUsage = (durationMs = 10): RunUsage => ({
   costUsd: unreported("fake", "the fake wrote no result event"),
   tokens: unreported("fake", "the fake wrote no result event"),
   cacheTokens: unreported("fake", "the fake wrote no result event"),
@@ -28,7 +28,7 @@ export const silentUsage = (durationMs = 10): EvalUsage => ({
 /** A finished run with `output` as the agent's reply. */
 export function fakeRun(
   output: string,
-  usage: EvalUsage = paidUsage(0.01),
+  usage: RunUsage = paidUsage(0.01),
 ): Run {
   return {
     toolCalls: [],

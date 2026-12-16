@@ -9,16 +9,16 @@ import { aggregator } from "./def.js";
 import { stat } from "./stat-build.js";
 import { field } from "./recorded.test-support.js";
 import { runReport } from "./run-report.js";
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import { reported as told, unreported } from "../reported.js";
 
-const reported: EvalUsage = {
+const reported: RunUsage = {
   costUsd: told(0.25),
   durationMs: 100,
   tokens: told({ input: 3, output: 4 }),
   cacheTokens: told({ creation: 0, read: 0 }),
 };
-const silent: EvalUsage = {
+const silent: RunUsage = {
   costUsd: unreported("h", "no result event"),
   durationMs: 50,
   tokens: unreported("h", "no result event"),

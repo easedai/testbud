@@ -12,7 +12,7 @@
  *
  * Pure.
  */
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import { unreported } from "../reported.js";
 import { billOf } from "./bill.js";
 import { cannotTell } from "./cannot-tell.js";
@@ -36,7 +36,7 @@ const NO_INPUTS: InputReader = {
 const HARNESS = "runReport";
 
 /** A dropped run's usage: it reported nothing, and the engine timed nothing. */
-const lostUsage = (why: string): EvalUsage => ({
+const lostUsage = (why: string): RunUsage => ({
   costUsd: unreported(HARNESS, why),
   tokens: unreported(HARNESS, why),
   cacheTokens: unreported(HARNESS, why),

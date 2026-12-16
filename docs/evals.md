@@ -160,13 +160,8 @@ export default defineEval({
       },
     },
     measure: (ctx) => ({
-      // the bill and the target, from a run that reported them (never a 0)
-      ...(ctx.usage.costUsd.state === "reported"
-        ? { cost: ctx.usage.costUsd.value }
-        : {}),
-      ...(ctx.usage.tokens.state === "reported"
-        ? { outputTokens: ctx.usage.tokens.value.output }
-        : {}),
+      cost: ctx.usage.costUsd, // the bill
+      outputTokens: ctx.usage.outputTokens, // the target
       correct: check(ctx), // the blast radius (1/0)
     }),
     trials: 3,
@@ -534,7 +529,7 @@ Each promptfoo `assert` entry maps to a testbud check (from `testbud`, except
 | `regex`                 | `check.output(/pattern/)`      |                                                                              |
 | `equals`                | `check.output(/^exact$/)`      | Anchor the regex.                                                            |
 | `llm-rubric`            | `paid_judged("rubric", …)`     | Model-graded, on the sub. `threshold` → `min`.                               |
-| `cost`                  | `check.cost({ maxUsd })`       | testbud reads the real `total_cost_usd`. A run with none is "cannot tell".   |
+| `cost`                  | `check.cost({ maxUsd })`       | testbud reads the real `total_cost_usd`.                                     |
 | `latency`               | `check.latency({ maxMs })`     |                                                                              |
 | `javascript` / `python` | a custom `measure((ctx) => …)` | Not auto-portable, read `ctx.file()`/`ctx.output` and return `1/0` yourself. |
 | `similar` (embeddings)  | n/a                            | No direct equivalent. Use `paid_judged` or a custom check.                   |

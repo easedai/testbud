@@ -56,10 +56,10 @@ export type ArmSettingsField<A extends HarnessAdapter, All extends HarnessAdapte
 
 // @public
 export interface ArmUsage {
-    readonly costUnreportedRuns: number;
-    readonly meanCostUsd?: number;
-    readonly meanDurationMs?: number;
-    readonly tokensUnreportedRuns: number;
+    readonly costUnreportedRuns?: number;
+    readonly meanCostUsd: number;
+    readonly meanDurationMs: number;
+    readonly tokensUnreportedRuns?: number;
     // (undocumented)
     readonly totalCacheCreationTokens: number;
     // (undocumented)
@@ -158,7 +158,7 @@ export interface CheckVocabulary {
     readonly cost: (opts: {
         readonly maxUsd: number;
     }) => Check<{
-        readonly usage: EvalUsage;
+        readonly usage: EvalUsage | RunUsage;
     }>;
     readonly delivered: () => Check<Pick<HookRunResult, "delivery" | "exitCode" | "ran" | "conditionReason">>;
     readonly egress: (opts: EgressOptions) => Check<{
@@ -170,7 +170,7 @@ export interface CheckVocabulary {
     readonly latency: (opts: {
         readonly maxMs: number;
     }) => Check<{
-        readonly usage: EvalUsage;
+        readonly usage: EvalUsage | RunUsage;
     }>;
     readonly mcp: (server: string, toolName: string) => Check<Trace>;
     readonly onlyTools: (allowed: readonly string[]) => Check<Trace>;
@@ -182,7 +182,7 @@ export interface CheckVocabulary {
     readonly skill: (id: string) => Check<Trace>;
     readonly subagent: (name: string, checks: readonly Check<Trace>[]) => Check<Trace>;
     readonly tokens: (budget: TokenBudget) => Check<{
-        readonly usage: EvalUsage;
+        readonly usage: EvalUsage | RunUsage;
     }>;
     readonly tool: (name: string | Readonly<RegExp>, opts?: ToolOptions) => Check<Trace>;
     readonly toolSequence: (names: readonly (string | Readonly<RegExp>)[]) => Check<Trace>;
@@ -567,16 +567,13 @@ export type EvalSpec<M extends Metrics = Metrics> = {
 
 // @public
 export interface EvalUsage {
-    readonly cacheTokens: Reported<{
-        readonly creation: number;
-        readonly read: number;
-    }>;
-    readonly costUsd: Reported<number>;
+    readonly cacheCreationTokens: number;
+    readonly cacheReadTokens: number;
+    readonly costUsd: number;
     readonly durationMs: number;
-    readonly tokens: Reported<{
-        readonly input: number;
-        readonly output: number;
-    }>;
+    readonly inputTokens: number;
+    // (undocumented)
+    readonly outputTokens: number;
 }
 
 // @beta
@@ -1094,6 +1091,20 @@ export interface RunScriptOptions {
 }
 
 // @public
+export interface RunUsage {
+    readonly cacheTokens: Reported<{
+        readonly creation: number;
+        readonly read: number;
+    }>;
+    readonly costUsd: Reported<number>;
+    readonly durationMs: number;
+    readonly tokens: Reported<{
+        readonly input: number;
+        readonly output: number;
+    }>;
+}
+
+// @public
 export function sandboxAvailable(): boolean;
 
 // @public
@@ -1496,7 +1507,7 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:406:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
+// src/eval.ts:408:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

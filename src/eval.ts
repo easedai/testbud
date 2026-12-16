@@ -125,6 +125,7 @@ import type {
   ModelOutputParser,
   ParsedModelRun,
   RunOut,
+  RunUsage,
 } from "./core/eval-driver.js";
 import {
   reported,
@@ -144,6 +145,7 @@ export type {
   ModelOutputParser,
   ParsedModelRun,
   RunOut,
+  RunUsage,
 } from "./core/eval-driver.js";
 // The report shapes moved to core so every entry that speaks them imports them
 // from one module and none imports another entry's barrel. Re-exported here so
@@ -448,8 +450,8 @@ export interface RunContext extends Trace {
   readonly exitCode: number;
   /**
    * True when `timeoutMs` ran out and the run was killed. Its metrics are still
-   * computed from what the agent did before the kill; its cost and tokens were
-   * not reported, so they are `unreported` in `usage` (see `EvalReport.chargedUsd`).
+   * computed from what the agent did before the kill; its cost was not reported,
+   * so `usage` is a floor (see `EvalReport.chargedUsd`).
    */
   readonly timedOut: boolean;
   readonly stdout: string;
@@ -457,11 +459,7 @@ export interface RunContext extends Trace {
   readonly turns: number;
   /** The tools the agent invoked, each paired with its result (parsed from the stream). */
   readonly toolCalls: readonly ToolCall[];
-  /**
-   * Cost / latency / tokens for this run. Cost and tokens are `Reported`: read
-   * a metric only from a reported value, e.g.
-   * `ctx.usage.costUsd.state === "reported" ? { cost: ctx.usage.costUsd.value } : {}`.
-   */
+  /** Cost / latency / tokens for this run (use as metrics, e.g. `{ cost: ctx.usage.costUsd }`). */
   readonly usage: EvalUsage;
   /**
    * Run a shell command in the working dir; returns trimmed stdout ("" on error).
@@ -1185,7 +1183,7 @@ const CACHE_FIELDS = {
  */
 function usageFrom(
   result: Record<string, unknown> | null,
-): Omit<EvalUsage, "durationMs"> {
+): Omit<RunUsage, "durationMs"> {
   const usage = isRecord(result?.usage) ? result.usage : {};
   const why = (text: string): string =>
     result === null ? NO_RESULT : `the result event carries no ${text}`;
@@ -1201,8 +1199,98 @@ function usageFrom(
 }
 
 /** Parse per-run cost and tokens from a stream — pure, model-free. */
-export function parseUsage(stdout: string): Omit<EvalUsage, "durationMs"> {
+export function parseUsage(stdout: string): Omit<RunUsage, "durationMs"> {
   return usageFrom(parseResultEvent(stdout));
+}
+
+/** `runEval`'s `ctx.usage` from a Claude Code `result` event (0 when absent). */
+function legacyUsageFrom(result: Readonly<Record<string, unknown>>): EvalUsage {
+  const num = (v: unknown): number => (typeof v === "number" ? v : 0);
+  const usage = isRecord(result.usage) ? result.usage : {};
+  return {
+    costUsd: num(result.total_cost_usd),
+    durationMs: num(result.duration_ms),
+    inputTokens: num(usage.input_tokens),
+    outputTokens: num(usage.output_tokens),
+    cacheCreationTokens: num(usage.cache_creation_input_tokens),
+    cacheReadTokens: num(usage.cache_read_input_tokens),
+  };
+}
+
+/** An `assistant` event's message id and usage, or null for any other line. */
+function assistantUsage(
+  line: string,
+): readonly [string, Readonly<Record<string, unknown>>] | null {
+  try {
+    const evt: unknown = JSON.parse(line);
+    if (!isRecord(evt) || evt.type !== "assistant" || !isRecord(evt.message))
+      return null;
+    const { id, usage } = evt.message;
+    return typeof id === "string" && isRecord(usage) ? [id, usage] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a run with no `result` event had spent, read from its `assistant`
+ * events: a FLOOR, not a measurement. Each API response is counted once (the
+ * events of one response share its message id). Input and cache tokens are
+ * exact; `output_tokens` is the count at `message_start`, a placeholder far
+ * below the real one, and no USD is reported at all — Claude Code's cost
+ * tracking docs say the same of this recovery path.
+ */
+function streamUsage(stdout: string): EvalUsage {
+  const byId = Object.fromEntries(
+    stdout
+      .split("\n")
+      .map(assistantUsage)
+      .filter((e) => e !== null),
+  );
+  const sum = (key: string): number =>
+    Object.values(byId).reduce(
+      (acc, u) => acc + (typeof u[key] === "number" ? u[key] : 0),
+      0,
+    );
+  return {
+    costUsd: 0,
+    durationMs: 0,
+    inputTokens: sum("input_tokens"),
+    outputTokens: sum("output_tokens"),
+    cacheCreationTokens: sum("cache_creation_input_tokens"),
+    cacheReadTokens: sum("cache_read_input_tokens"),
+  };
+}
+
+/** A reported value, or 0 for one the harness did not report: the old shape's reading. */
+const orZero = <T>(r: Reported<T>, zero: T): T =>
+  r.state === "reported" ? r.value : zero;
+
+/**
+ * `ctx.usage` as `runEval` has always shaped it: plain numbers, 0 where
+ * nothing was reported. A Claude Code run reads its stream as it always did
+ * (the `result` event, or the assistant events' floor for a run with none);
+ * another harness's parser is read off what it reported, timed by the engine.
+ */
+export function legacyUsage(
+  out: Readonly<RunOut>,
+  usage: RunUsage,
+  parse: ModelOutputParser,
+): EvalUsage {
+  if (parse === parseClaudeRun) {
+    const result = parseResultEvent(out.stdout);
+    return result === null ? streamUsage(out.stdout) : legacyUsageFrom(result);
+  }
+  const tokens = orZero(usage.tokens, { input: 0, output: 0 });
+  const cache = orZero(usage.cacheTokens, { creation: 0, read: 0 });
+  return {
+    costUsd: orZero(usage.costUsd, 0),
+    durationMs: usage.durationMs,
+    inputTokens: tokens.input,
+    outputTokens: tokens.output,
+    cacheCreationTokens: cache.creation,
+    cacheReadTokens: cache.read,
+  };
 }
 
 /**
@@ -1270,8 +1358,22 @@ function makeContext(
   run: TimedOut,
   parse: ModelOutputParser = parseClaudeRun,
 ): RunContext {
+  return contextOf(cwd, run, parse).ctx;
+}
+
+/**
+ * A run's context, whose `usage` keeps `runEval`'s old shape, and what the
+ * run reported it spent, `unreported` where it wrote nothing: what the
+ * engine charges, counts and aggregates.
+ */
+function contextOf(
+  cwd: string,
+  run: TimedOut,
+  parse: ModelOutputParser = parseClaudeRun,
+): { readonly ctx: RunContext; readonly usage: RunUsage } {
   const { out, wallMs } = run;
   const p = parsedRun(out, parse);
+  const usage: RunUsage = { ...p.usage, durationMs: wallMs };
   const ctx: RunContext = {
     cwd,
     exitCode: out.code,
@@ -1286,7 +1388,7 @@ function makeContext(
     subagents: p.subagents,
     replies: p.replies,
     ...(p.skills === undefined ? {} : { skills: p.skills }),
-    usage: { ...p.usage, durationMs: wallMs },
+    usage: legacyUsage(out, usage, parse),
     // The eval tier drives the real API (no mock between the agent and the model),
     // so the requests can't be captured here — modelRequests is harness-tier only.
     modelRequests: [],
@@ -1299,7 +1401,7 @@ function makeContext(
       hostShRefusal("this check runs outside the run's sandbox"),
     ),
   };
-  return ctx;
+  return { ctx, usage };
 }
 
 /** `ctx.sh` on the host: the caller's env, in `cwd`, no sandbox. */
@@ -2037,7 +2139,8 @@ function containerPath(
 /** A finished trial: its score, usage, and the stub calls nobody answered. */
 interface TrialOutcome {
   readonly score: TrialScore;
-  readonly usage: EvalUsage;
+  /** What the run reported it spent; `ctx.usage` is its old-shape reading. */
+  readonly usage: RunUsage;
   readonly unanswered: readonly StubCall[];
   /** Did the instruction files reach the model? `missing` → not scored. */
   readonly context: ContextEvidence;
@@ -2163,7 +2266,7 @@ async function executeTrial(
         context: observed.finish(),
       }),
     );
-    const base = makeContext(cwd, { out, wallMs });
+    const { ctx: base, usage } = contextOf(cwd, { out, wallMs });
     const view = laid.view();
     const ctx: RunContext = {
       ...base,
@@ -2181,7 +2284,7 @@ async function executeTrial(
     return {
       // Scored before `finally` removes the trial dir: a case scores the tree.
       score: await plan.score(ctx),
-      usage: ctx.usage,
+      usage,
       unanswered: unansweredCalls(ctx, stubCalls, stubs),
       context,
     };
@@ -2565,7 +2668,7 @@ type DoneResult = {
   readonly score: TrialScore;
   /** The case the trial measured; absent for a `checks`/`measure` spec. */
   readonly caseId?: string;
-  readonly usage: EvalUsage;
+  readonly usage: RunUsage;
   readonly unanswered: readonly StubCall[];
   /** The trial's context evidence; absent on results built elsewhere. */
   readonly context?: ContextEvidence;
@@ -4513,7 +4616,7 @@ async function runTriggerTrial(
   prompt: string,
   cfg: TriggerRunConfig,
   runner: AgentRunner,
-): Promise<{ fired: number; errored: boolean; usage: EvalUsage }> {
+): Promise<{ fired: number; errored: boolean; usage: RunUsage }> {
   const cwd = makeTmpDir("trigger");
   try {
     if (cfg.fixture) writeFiles(cwd, cfg.fixture);
@@ -4528,18 +4631,13 @@ async function runTriggerTrial(
     });
     // Usage comes from the parser (harness-neutral: Claude + Codex both fill it),
     // and a run costs tokens even when it errors — so accumulate it either way.
-    const ctx = makeContext(cwd, run, cfg.parse);
+    const { ctx, usage } = contextOf(cwd, run, cfg.parse);
     // An errored/rate-limited turn is NOT a "skill didn't fire" miss — it's
     // excluded from the rate, so e.g. a Codex usage limit can't read as recall 0.
     const fired = cfg.runError?.(run.out) ? "unknown" : cfg.fired(ctx);
     // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
-    if (fired === "unknown")
-      return { fired: 0, errored: true, usage: ctx.usage };
-    return {
-      fired: fired ? 1 : 0,
-      errored: false,
-      usage: ctx.usage,
-    };
+    if (fired === "unknown") return { fired: 0, errored: true, usage };
+    return { fired: fired ? 1 : 0, errored: false, usage };
   } finally {
     removeTrees([cwd]); // never throws (#626)
     await sleep(cfg.spacing);
@@ -4560,7 +4658,7 @@ async function runTriggerSet(
   n: number;
   errored: number;
   /** Per-run usage across this set (every run, errored or not — cost is cost). */
-  usages: EvalUsage[];
+  usages: RunUsage[];
 }> {
   // Flatten prompts × trials into one work list so concurrency spans both.
   const jobs = prompts.flatMap((prompt, promptIndex) =>

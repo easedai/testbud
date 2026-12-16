@@ -28,14 +28,36 @@ import type { StubCall } from "./stub-rules.js";
 import type { Reported } from "./reported.js";
 
 /**
- * What one run spent. The cost and the token counts are what the HARNESS
- * reported (each `unreported`, with the reason, when it wrote none, never 0);
- * the duration is the engine's own wall clock around the run, so it exists for
- * every harness and for a run the timeout killed.
+ * Per-run resource use, parsed from the terminal `result` event (0 when absent).
+ * The shape `runEval`'s `ctx.usage` has always had; the six-concept eval's
+ * `Run` carries {@link RunUsage}, which says when a value was not reported.
  *
  * @public
  */
 export interface EvalUsage {
+  /** `total_cost_usd` reported by the harness binary. */
+  readonly costUsd: number;
+  /** Wall-clock `duration_ms` of the run. */
+  readonly durationMs: number;
+  /** Fresh (uncached) input tokens, billed at full input price. */
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  /** Tokens written to the prompt cache this run (~1.25× input price). */
+  readonly cacheCreationTokens: number;
+  /** Tokens served from the prompt cache this run (~0.1× input price). */
+  readonly cacheReadTokens: number;
+}
+
+/**
+ * What one run spent, as the six-concept eval's `Run` reads it. The cost and
+ * the token counts are what the HARNESS reported (each `unreported`, with the
+ * reason, when it wrote none, never 0); the duration is the engine's own wall
+ * clock around the run, so it exists for every harness and for a run the
+ * timeout killed.
+ *
+ * @public
+ */
+export interface RunUsage {
   /** `total_cost_usd` the harness reported for the run, or why it reported none. */
   readonly costUsd: Reported<number>;
   /** Wall-clock ms the engine measured around the run. */
@@ -255,9 +277,9 @@ export interface ParsedModelRun {
   readonly skills?: SkillFacts;
   /**
    * What the harness reported the run spent. The duration is not here: the
-   * engine times the run itself and adds it (see {@link EvalUsage}).
+   * engine times the run itself and adds it (see {@link RunUsage}).
    */
-  readonly usage: Omit<EvalUsage, "durationMs">;
+  readonly usage: Omit<RunUsage, "durationMs">;
 }
 /**
  * A harness's parser from a real model run's raw output to the common run

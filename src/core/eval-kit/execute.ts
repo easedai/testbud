@@ -9,7 +9,7 @@
  */
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
-import type { EvalUsage } from "../eval-driver.js";
+import type { RunUsage } from "../eval-driver.js";
 import { unreported } from "../reported.js";
 import { cannotTell, isCannotTell } from "./cannot-tell.js";
 import type { EvalDef } from "./def.js";
@@ -35,7 +35,7 @@ interface Slot {
 }
 
 interface Base extends Slot {
-  readonly usage: EvalUsage;
+  readonly usage: RunUsage;
   /** The agent's own strings of this run (the report's provenance rule). */
   readonly agent: readonly string[];
 }
@@ -55,7 +55,7 @@ const message = (e: unknown): string =>
 export class LostRun extends Error {
   constructor(
     why: string,
-    readonly usage: EvalUsage,
+    readonly usage: RunUsage,
   ) {
     super(why);
     this.name = "LostRun";
@@ -63,7 +63,7 @@ export class LostRun extends Error {
 }
 
 /** What a run the engine could not see spent: its own clock, nothing reported. */
-function silentUsage(harness: string, durationMs: number): EvalUsage {
+function silentUsage(harness: string, durationMs: number): RunUsage {
   const why = "the run ended before the harness reported";
   return {
     costUsd: unreported(harness, why),
@@ -127,7 +127,7 @@ const charge = (ledger: object, o: Outcome): Outcome => {
   return o;
 };
 
-const errored = (at: Slot, why: string, usage: EvalUsage): Outcome => ({
+const errored = (at: Slot, why: string, usage: RunUsage): Outcome => ({
   index: at.index,
   trial: at.trial,
   kind: "errored",

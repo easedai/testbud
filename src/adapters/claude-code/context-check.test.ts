@@ -336,12 +336,12 @@ describe("what a trial expects, without the binary", () => {
 describe("a missing instruction file fails the eval", () => {
   const usage = {
     totalCostUsd: 0,
+    meanCostUsd: 0,
+    meanDurationMs: 0,
     totalInputTokens: 0,
     totalOutputTokens: 0,
     totalCacheCreationTokens: 0,
     totalCacheReadTokens: 0,
-    costUnreportedRuns: 0,
-    tokensUnreportedRuns: 0,
   };
   const report = (context: readonly ContextEvidence[]): EvalReport => ({
     name: "e",
