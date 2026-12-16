@@ -63,10 +63,7 @@ export function Lint() {
             nothing enforces the instruction anymore. testbud fails until the
             rule is back on.
           </p>
-          <Term
-            title="CLAUDE.md.spec.ts"
-            copyText={`${SPEC}\n\n$ npx testbud compile\n${RULE_OUTPUT}`}
-          >
+          <Term title="CLAUDE.md.spec.ts" copyText={SPEC}>
             <CodeBlock
               code={SPEC}
               language="typescript"
@@ -100,7 +97,7 @@ export function Lint() {
             <code className="font-mono text-[15px]">lint</code> fails when it
             grows past the size you recorded.
           </p>
-          <Term copyText={CREEP_OUTPUT}>
+          <Term>
             {CREEP_OUTPUT.split("\n").map((line, n) => (
               <pre key={n} className="whitespace-pre-wrap">
                 {line.startsWith("$ ") ? (

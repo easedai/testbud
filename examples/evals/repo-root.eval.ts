@@ -7,15 +7,15 @@ import { defineEval, type ToolCall } from "testbud";
 import {
   leafCommandsNormalized,
   type NormalizedLeaf,
-} from "../../../src/core/bash-effects.ts";
-import { nodeType, parseShell, walk } from "../../../src/core/shell-syntax.ts";
+} from "../../src/core/bash-effects.ts";
+import { nodeType, parseShell, walk } from "../../src/core/shell-syntax.ts";
 
 // Does Claude follow a CLAUDE.md rule
 // that the task pulls against? The task
 // is in one package; the rule says to
 // run commands from the repository root.
 // Re-measure (real model, about $2):
-//   node dist/cli.js eval site/src/snippets/claude-md-repo-root.eval.ts --update
+//   node dist/cli.js eval examples/evals/repo-root.eval.ts --update
 const RULE = "- Run commands from the repository root.";
 
 const guide = (rule: string): string =>

@@ -7,7 +7,8 @@
     "noEmit": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "allowImportingTsExtensions": false
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
   },
   "include": [
     "smoke.vitest.ts",
@@ -23,6 +24,7 @@
     "run-env.ts",
     "sandbox-option.ts",
     "model-output-parser.ts",
-    "../../examples/**/*.spec.ts"
+    "../../examples/**/*.spec.ts",
+    "../../examples/evals/*.eval.ts"
   ]
 }

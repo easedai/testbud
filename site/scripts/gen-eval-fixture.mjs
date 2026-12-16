@@ -34,7 +34,7 @@ const LOCKS = [
     lock: "claude-md-repo-root",
     out: "claude-md-repo-root.json",
     remeasure:
-      "node dist/cli.js eval site/src/snippets/claude-md-repo-root.eval.ts --update",
+      "node dist/cli.js eval examples/evals/repo-root.eval.ts --update",
   },
 ];
 

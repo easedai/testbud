@@ -116,7 +116,11 @@ function Output({ text }: { text: string }) {
 
 function PaneView({ pane }: { pane: Pane }) {
   return (
-    <Term copyText={pane.code} className="self-start">
+    <Term
+      title={pane.cmd.split(" ").at(-1)}
+      copyText={pane.code}
+      className="self-start"
+    >
       <CodeBlock
         code={pane.code.trim()}
         language="typescript"
