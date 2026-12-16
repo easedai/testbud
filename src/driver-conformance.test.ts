@@ -112,6 +112,8 @@ const plantedUsage = (base: TestableAdapter): void => {
     assert.equal(r.ok, false);
     assert.ok(r.failures.some((f) => f.includes("usage.costUsd")));
     assert.ok(r.failures.some((f) => f.includes("turns")));
+    // Guards (P0): the six-concept eval's run port carries the invented 0 to the scorer, so it is a finding there too.
+    assert.ok(r.failures.some((f) => f.startsWith("run port:")));
   });
 };
 

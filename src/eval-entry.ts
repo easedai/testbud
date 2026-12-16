@@ -6,12 +6,7 @@
  *
  * The order a run asks them in, and why, is in `./eval-run.ts`.
  */
-import {
-  isEvalDefinition,
-  type EvalKind,
-  type RemovedEvalKind,
-} from "./eval-define.js";
-import { isKitDef } from "./core/eval-kit/def.js";
+import { type EvalKind, type RemovedEvalKind } from "./eval-define.js";
 import type { EvalReport, TriggerRateReport } from "./eval.js";
 import {
   unansweredInReport,
@@ -200,17 +195,6 @@ export function notADescriptionMessage(file: string, why: string): string {
     `  It must NOT run the eval in the module body — importing such a file spends real\n` +
     `  money, which is why that shape was removed. See docs/harness-testing.md § Eval files.`
   );
-}
-
-/**
- * Why a description in the cases/task/score/report form does not run, or
- * undefined. TODO(#1246): it runs once its run port reaches a harness driver;
- * until then it is refused by name, never read as "declares nothing".
- */
-export function kitFormRefusal(exported: unknown): string | undefined {
-  return isEvalDefinition(exported) && isKitDef(exported)
-    ? "this eval declares cases, task, score and report, a form `testbud eval` does not run yet (testbud#1246): declare runEval, measureTriggerRate or measureSelectionMatrix for now"
-    : undefined;
 }
 
 /** The `why` line for each way a default export can fail to be a declaration. */

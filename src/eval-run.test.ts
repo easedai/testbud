@@ -4,7 +4,7 @@
  * measurement (testbud#1239). The run itself is exercised through child
  * processes in `entries/eval.test.ts` and `eval-entry.test.ts`.
  */
-import { test } from "vitest";
+import { it, test } from "vitest";
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -25,6 +25,19 @@ import {
 } from "./eval-entry.js";
 import { EVAL_DEFINITION } from "./eval-define.js";
 import { diskView } from "./host/disk-view.io.js";
+import { evalKitMachine } from "./host/eval-kit-machine.io.js";
+import { sharedSuite } from "./testing/harnesses.test-support.js";
+import type { HarnessAdapter } from "./core/adapter.js";
+import type {
+  AgentRunArgs,
+  ParsedModelRun,
+  RunOut,
+} from "./core/eval-driver.js";
+import type { GateView } from "./core/eval-kit/gate-types.js";
+import type { Run } from "./core/eval-kit/run.js";
+import type { Samples, ReduceInput } from "./core/eval-kit/samples.js";
+import { stat } from "./core/eval-kit/stat-build.js";
+import type { Stat } from "./core/eval-kit/stat.js";
 import {
   exitCodeOf,
   publicExitCodeOf,
@@ -132,30 +145,137 @@ test("a description with no `assert` ends `measured`, not `passed`, exit 0", asy
   assert.equal((await run(definition(() => undefined))).kind, "passed");
 });
 
-test("a six-concept description is refused loudly, and none of its pieces runs", async () => {
-  const called: string[] = [];
-  const piece = (name: string) => () => {
-    called.push(name);
-    throw new Error(`${name} ran`);
+/** `base`, its live runner and parser replaced: every run says `reply`. */
+async function fakeHarness(
+  base: HarnessAdapter,
+  reply: string,
+  seen: AgentRunArgs[] = [],
+): Promise<HarnessAdapter> {
+  if (!base.harnessTesting) throw new Error("not a live adapter");
+  const live = await base.liveDriver();
+  const runner = (a: AgentRunArgs) => {
+    seen.push(a);
+    return Promise.resolve({ code: 0, stdout: reply });
   };
-  const definition = {
-    [EVAL_DEFINITION]: true,
-    cases: piece("cases"),
-    trials: 1,
-    task: piece("task"),
-    score: piece("score"),
-    report: piece("report"),
-    skipIf: piece("skipIf"),
-  };
-  const outcome = await runDefinition(definition, {
-    label: "kit.eval.mjs",
-    trials: undefined,
-    host: undefined,
-    viewOf: diskView,
+  const parse = (out: RunOut): ParsedModelRun => ({
+    ...live.evalDriver.parse({ code: 0, stdout: "" }),
+    output: out.stdout,
   });
-  // Guards: until the live run is wired, the new form never reads as "declares nothing" or as passed.
-  assert.equal(outcome.kind, "refused");
-  assert.deepEqual(called, []);
+  return {
+    ...base,
+    liveDriver: () =>
+      Promise.resolve({
+        ...live,
+        evalDriver: { ...live.evalDriver, runner, parse },
+      }),
+  };
+}
+
+const kitRate = stat<number, number, { readonly n: number }>(
+  { id: "t:rate" },
+  (xs) => xs.filter((x) => x.value === 1).length / xs.length,
+);
+
+/** A six-concept description whose score is 1 when the agent said "yes". */
+const kitDefinition = (patch: object = {}) => ({
+  [EVAL_DEFINITION]: true,
+  cases: () => [{ n: 0 }],
+  trials: 2,
+  sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
+  task: () => ({ prompt: "say yes" }),
+  score: (run: Run) => (run.output === "yes" ? 1 : 0),
+  report: (s: Samples<{ readonly n: number }, number>, i: ReduceInput) => ({
+    rate: kitRate(s, i),
+  }),
+  assert: (r: GateView<{ readonly rate: Stat<number> }>) => r.rate.atLeast(0.9),
+  ...patch,
+});
+
+/** Run `definition` on `adapter`, every agent run answering `reply`. */
+const kitRunner =
+  (adapter: HarnessAdapter) =>
+  async (
+    definition: object,
+    reply: string,
+    o: { readonly trials?: number; readonly seen?: AgentRunArgs[] } = {},
+  ) =>
+    runDefinition(definition, {
+      label: "kit.eval.mjs",
+      trials: o.trials,
+      host: undefined,
+      viewOf: diskView,
+      adapter: await fakeHarness(adapter, reply, o.seen),
+      machine: evalKitMachine,
+    });
+
+const kitVerdictCases = (adapter: HarnessAdapter): void => {
+  const runKit = kitRunner(adapter);
+
+  it("a six-concept description runs on the harness, and its claim decides the exit code", async () => {
+    const pass = await runKit(kitDefinition(), "yes");
+    // Guards: a TRUE claim over measured runs passes (exit 0).
+    assert.equal(pass.kind, "passed");
+    assert.equal(exitCodeOf(pass), 0);
+    const fail = await runKit(kitDefinition(), "no");
+    // Guards (P0): a FALSE claim fails the run, never exit 0.
+    assert.equal(fail.kind, "failed");
+    assert.notEqual(exitCodeOf(fail), 0);
+  });
+
+  it("a six-concept run that left no evidence never passes", async () => {
+    const lost = await runKit(
+      kitDefinition({
+        score: (_run: Run, ctx: { cannotTell: (why: string) => unknown }) =>
+          ctx.cannotTell("no field"),
+      }),
+      "yes",
+    );
+    // Guards (P0): unknown evidence is a failed run, whatever the claim would say.
+    assert.equal(lost.kind, "failed");
+    assert.notEqual(exitCodeOf(lost), 0);
+  });
+};
+
+const kitRunCases = (adapter: HarnessAdapter): void => {
+  const runKit = kitRunner(adapter);
+  it("a six-concept description takes the runner's trial override and is measured without assert", async () => {
+    const seen: AgentRunArgs[] = [];
+    const measured = await runKit(kitDefinition({ assert: undefined }), "yes", {
+      trials: 3,
+      seen,
+    });
+    // Guards: `--trials` reaches the new form too, and no gate is never a pass.
+    assert.equal(measured.kind, "measured");
+    assert.equal(seen.length, 3);
+  });
+
+  it("a six-concept description that does not parse is refused, and none of its pieces runs", async () => {
+    const called: string[] = [];
+    const piece = (name: string) => () => {
+      called.push(name);
+      throw new Error(`${name} ran`);
+    };
+    const outcome = await runKit(
+      {
+        [EVAL_DEFINITION]: true,
+        cases: piece("cases"),
+        trials: 0,
+        task: piece("task"),
+        score: piece("score"),
+        report: piece("report"),
+        skipIf: piece("skipIf"),
+      },
+      "yes",
+    );
+    // Guards: a malformed new-form eval is refused before anything runs.
+    assert.equal(outcome.kind, "refused");
+    assert.deepEqual(called, []);
+  });
+};
+
+sharedSuite("a six-concept description through runDefinition", (adapter) => {
+  kitVerdictCases(adapter);
+  kitRunCases(adapter);
 });
 
 // --- `--check` never starts the harness (testbud#1239) ------------------------

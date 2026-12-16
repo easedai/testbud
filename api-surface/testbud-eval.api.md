@@ -5,7 +5,6 @@
 ```ts
 
 import type { AnyNonEmptyArray } from 'ts-essentials';
-import * as Schema from 'effect/Schema';
 
 // @public
 export type AbArm = Partial<Omit<RunRequest, "prompt">>;
@@ -200,6 +199,12 @@ export function defineEval(def: AnyEvalDefinitionInput): {
     [K in EvalKind]: EvalDefinition<K>;
 }[EvalKind];
 
+// Warning: (ae-forgotten-export) The symbol "KitEvalInput" needs to be exported by the entry point eval.d.ts
+// Warning: (ae-forgotten-export) The symbol "KitEvalDefinition" needs to be exported by the entry point eval.d.ts
+//
+// @public
+export function defineEval<C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
+
 // @public
 export interface DiffOptions {
     readonly alpha?: number;
@@ -224,17 +229,17 @@ export interface Dropped<C> {
 export type DropReason = "cannot-tell" | "errored" | "excluded";
 
 // @public
-export type EvalOutcome = {
+export type EvalOutcome<R = AnyReport> = {
     readonly kind: "passed";
-    readonly report: AnyReport;
+    readonly report: R;
 } | {
     readonly kind: "measured";
-    readonly report: AnyReport;
+    readonly report: R;
 } | {
     readonly kind: "failed";
     readonly code: number;
     readonly message: string;
-    readonly report: AnyReport | undefined;
+    readonly report: R | undefined;
 } | {
     readonly kind: "skipped";
     readonly reason: string;
@@ -409,6 +414,11 @@ export function paid_runEval(definition: {
 }): Promise<EvalOutcome>;
 
 // @public
+export function paid_runEval<C, V, R>(definition: KitEvalDefinition<C, V, R>, options?: {
+    readonly trials?: number;
+}): Promise<EvalOutcome<R>>;
+
+// @public
 export type ParsedMeta = PieceLabel & {
     readonly key?: unknown;
     readonly schema?: KeySchema;
@@ -515,10 +525,33 @@ export interface Run {
     readonly usage: EvalUsage;
 }
 
-// Warning: (ae-forgotten-export) The symbol "RunRequestSchema" needs to be exported by the entry point eval.d.ts
-//
 // @public
-export type RunRequest = typeof RunRequestSchema.Type;
+export interface RunRequest {
+    // (undocumented)
+    readonly effort?: string | number;
+    // (undocumented)
+    readonly model?: string;
+    readonly plugin?: string;
+    readonly project?: string | {
+        readonly files: {
+            readonly [path: string]: string;
+        };
+    };
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly settings?: {
+        readonly [key: string]: unknown;
+    };
+    // (undocumented)
+    readonly skillsDir?: string;
+    // (undocumented)
+    readonly stubSkillBodies?: boolean;
+    // (undocumented)
+    readonly timeoutMs?: number;
+    // (undocumented)
+    readonly tools?: readonly string[];
+}
 
 // @public
 export interface Sample<C, V> {

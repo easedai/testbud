@@ -52,7 +52,7 @@
  */
 import { basename } from "node:path";
 import * as Result from "effect/Result";
-import { isKitDef, parseDef } from "./core/eval-kit/def.js";
+import { isKitDef, parseDef, type EvalDef } from "./core/eval-kit/def.js";
 import { isEvalScript } from "./source-kinds.js";
 
 import type {
@@ -201,6 +201,29 @@ export type AnyEvalDefinitionInput = {
 }[EvalKind];
 
 /**
+ * An eval in the six-concept form: `cases`, `trials`, `task`, `score`,
+ * `report` and an optional `assert`, and no measurement key beside them. Each
+ * piece is typed from the others, so none needs an annotation: `score` gets
+ * the run and its case, `report` the samples of what `score` returned, and
+ * `assert` the report `report` built.
+ *
+ * @public
+ */
+export type KitEvalInput<C, V, R> = EvalDef<C, V, R> & {
+  readonly [P in EvalKind]?: never;
+} & { readonly evalDriver?: never };
+
+/**
+ * The branded value {@link defineEval} returns for an eval in the six-concept
+ * form; `testbud eval` and `paid_runEval` run it.
+ *
+ * @public
+ */
+export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
+  readonly [EVAL_DEFINITION]: true;
+};
+
+/**
  * The branded value {@link defineEval} returns.
  *
  * @public
@@ -338,6 +361,7 @@ export function ranAsEntryRefusal(argv1: string): string {
   );
 }
 
+/* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
  * Declare the eval a file describes. Returns a plain, branded value; it starts
  * nothing, spends nothing, and touches no filesystem.
@@ -368,7 +392,27 @@ export function ranAsEntryRefusal(argv1: string): string {
  */
 export function defineEval(
   def: AnyEvalDefinitionInput,
-): { [K in EvalKind]: EvalDefinition<K> }[EvalKind] {
+): { [K in EvalKind]: EvalDefinition<K> }[EvalKind];
+/**
+ * Declare an eval in the six-concept form: `cases`, `trials`, a `task` per
+ * case, a `score` per run, a `report` over the samples, and an `assert` over
+ * the report's claims. It is parsed here, and `testbud eval` runs it on the
+ * repository's harness.
+ *
+ * @throws a TypeError for a definition that does not parse (trials, the
+ *   `missing` share, a piece that is not a function, an unknown key).
+ *
+ * @public
+ */
+export function defineEval<C, V, R>(
+  def: KitEvalInput<C, V, R>,
+): KitEvalDefinition<C, V, R>;
+export function defineEval(
+  def: AnyEvalDefinitionInput | KitEvalInput<unknown, unknown, unknown>,
+):
+  | { [K in EvalKind]: EvalDefinition<K> }[EvalKind]
+  | KitEvalDefinition<unknown, unknown, unknown> {
+  /* eslint-enable no-redeclare */
   /* v8 ignore next 3 -- the entry-point branch is exercised through a child process (eval-define.test.ts) */
   const argv1 = process.argv[1];
   if (argv1 !== undefined && ranAsEntry(argv1))

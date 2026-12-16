@@ -5112,7 +5112,7 @@
       "count": 4
     },
     "no-console": {
-      "count": 5
+      "count": 3
     }
   },
   "src/eval.test.ts": {
@@ -5155,10 +5155,10 @@
       "count": 6
     },
     "functional/no-let": {
-      "count": 11
+      "count": 10
     },
     "functional/no-loop-statements": {
-      "count": 9
+      "count": 8
     },
     "functional/prefer-immutable-types": {
       "count": 31

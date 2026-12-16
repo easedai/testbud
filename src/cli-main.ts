@@ -10076,6 +10076,11 @@ function gitHead(cwd: string): string {
   }
 }
 
+/** The adapter name `testbud eval` hands its program: resolved, or the default. */
+function evalHarnessOf(cwd: string, harnessFlag: string | undefined): string {
+  const sel = resolveCommandHarness(cwd, harnessFlag);
+  return isNeedsChoice(sel) ? defaultAdapter.name : sel.adapter.name;
+}
 /**
  * Why a `testbud test` / `testbud eval` run matched no file — the message names
  * what was looked for, so a stale path, a wrong glob and an empty default
@@ -10297,7 +10302,14 @@ async function handleRunScripts(
   // it's part of the measurement definition, so it belongs in the spec
   // (`model` / `minModel`), version-controlled, not a hidden override.
   const trialsFlag = args.find((a) => a.startsWith("--trials="));
-  const env: NodeJS.ProcessEnv = { ...lockEnv };
+  // The harness a cases/task/score/report eval drives: `--harness=`, the
+  // repository's declaration, or what it holds; undetermined, the default
+  // harness, as the measurement forms have always run on.
+  const evalHarness =
+    kind === "eval"
+      ? { TESTBUD_EVAL_HARNESS: evalHarnessOf(cwd, harnessFlagFrom(args)) }
+      : {};
+  const env: NodeJS.ProcessEnv = { ...lockEnv, ...evalHarness };
   if (trialsFlag) env.TESTBUD_TRIALS = trialsFlag.split("=")[1];
 
   // `--changed=<ref>` narrows the set AFTER `--min` has counted discovery, so a

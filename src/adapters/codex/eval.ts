@@ -367,6 +367,7 @@ export const codexLiveDriver: HarnessLiveDriver = {
   // and the selection-collision matrix refuses this driver at the type level.
   firing: { kind: "inferred", caveat: CODEX_TRIGGER_RATE_EXPERIMENTAL },
   // No namespace: firing is the SKILL.md read, which carries the bare name.
+  skillId: (skill) => skill,
   firedFor:
     (skill) =>
     (t): boolean =>

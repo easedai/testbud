@@ -10,7 +10,9 @@
  * It is a COMPOSITION ROOT (listed in `CLI_ROOT`, eslint.config.mjs): it wires
  * the machine adapter that copies a repository and scores a regression case,
  * so `experimental_workspace` and `experimental_regressionCases` work from an
- * eval file the same way they do through `paid_runEval`.
+ * eval file the same way they do through `paid_runEval`, and the harness a
+ * cases/task/score/report eval runs on: the one `testbud eval` resolved for
+ * the repository (`TESTBUD_EVAL_HARNESS`); without one that form is refused.
  */
 import { trialsOverride } from "./eval-entry.js";
 import { main } from "./eval-run.js";
@@ -19,6 +21,8 @@ import { evalHost } from "./host/workspace-host.io.js";
 import { diskView } from "./host/disk-view.io.js";
 import { lockTrackingFor } from "./host/eval-tracked.io.js";
 import { terminalPaint } from "./term-colour.js";
+import { getAdapter } from "./adapter-registry.js";
+import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 
 const file = process.argv.at(2);
 if (file === undefined) {
@@ -27,8 +31,18 @@ if (file === undefined) {
   );
   process.exit(2);
 }
+const harness = process.env["TESTBUD_EVAL_HARNESS"];
+const adapter = harness === undefined ? undefined : getAdapter(harness);
+if (harness !== undefined && adapter === undefined) {
+  console.error(
+    `testbud: eval-entry was told to drive the harness "${harness ?? ""}", which no adapter registers.`,
+  );
+  process.exit(2);
+}
 process.exit(
   await main(file, {
+    ...(adapter === undefined ? {} : { adapter }),
+    machine: evalKitMachine,
     trials: trialsOverride(process.env["TESTBUD_TRIALS"]),
     host: evalHost,
     viewOf: diskView,

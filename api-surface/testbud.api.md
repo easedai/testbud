@@ -305,6 +305,9 @@ export function defineEval(def: AnyEvalDefinitionInput): {
 }[EvalKind];
 
 // @public
+export function defineEval<C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
+
+// @public
 export type DeliveryChannel =
 /** `hookSpecificOutput.additionalContext` on an event honouring `inject`. */
 "additional-context"
@@ -810,6 +813,20 @@ export type JudgeFn = (opts: {
     score: number;
     pass: boolean;
     reason?: string;
+};
+
+// Warning: (ae-forgotten-export) The symbol "EvalDef" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
+    readonly [EVAL_DEFINITION]: true;
+};
+
+// @public
+export type KitEvalInput<C, V, R> = EvalDef<C, V, R> & {
+    readonly [P in EvalKind]?: never;
+} & {
+    readonly evalDriver?: never;
 };
 
 // @public
@@ -1479,7 +1496,7 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:397:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
+// src/eval.ts:406:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

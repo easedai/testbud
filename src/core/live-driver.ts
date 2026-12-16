@@ -110,6 +110,14 @@ export interface HarnessLiveDriver {
     plugin: { readonly name: string | null },
   ): (t: Trace) => boolean;
   /**
+   * How this harness spells `skill` of `plugin` in a fire: the id a trace's
+   * skill facts carry and an eval names a skill by (`<plugin>:<skill>` on a
+   * harness that namespaces a plugin's skills). The six-concept eval reads it
+   * before any run, so a skill named in another harness's spelling is refused
+   * rather than measured as never firing. Absent means the bare skill name.
+   */
+  skillId?(skill: string, plugin: { readonly name: string | null }): string;
+  /**
    * May the probe rebuild the plugin to skills-only STUBS before measuring?
    *
    * `false` means the real bodies are installed. That is a MEASURED LIMITATION,

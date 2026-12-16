@@ -1194,13 +1194,13 @@ export function parseClaudeRun(out: RunOut): ParsedModelRun {
 }
 
 /** A run's output and the engine's own wall clock around it. */
-interface TimedOut {
+export interface TimedOut {
   readonly out: RunOut;
   readonly wallMs: number;
 }
 
 /** Call the runner and time it: the duration every harness has. */
-async function timedRun(
+export async function timedRun(
   runner: AgentRunner,
   args: AgentRunArgs,
 ): Promise<TimedOut> {
@@ -1209,22 +1209,33 @@ async function timedRun(
   return { out, wallMs: Math.round(performance.now() - start) };
 }
 
+/**
+ * A real-model run's output, parsed by its harness's parser. The one place
+ * every real-model trial's trace is read — `runEval`, `measureTriggerRate`,
+ * the selection runs and the six-concept eval's run port all pass through
+ * here — so the attribution is derived once, from what FIRED. A trigger-rate
+ * run installs competing skills on purpose (`installSet`); crediting the
+ * install set would credit a skill for LOSING selection. See coverage-probe.ts.
+ */
+export function parsedRun(
+  out: RunOut,
+  parse: ModelOutputParser,
+): ParsedModelRun {
+  const p = parse(out);
+  probeTrace({
+    toolCalls: p.toolCalls,
+    hooks: p.hooks.observable ? p.hooks.fired : [],
+  });
+  return p;
+}
+
 function makeContext(
   cwd: string,
   run: TimedOut,
   parse: ModelOutputParser = parseClaudeRun,
 ): RunContext {
   const { out, wallMs } = run;
-  const p = parse(out);
-  // The one place every real-model trial's trace is assembled — `runEval`,
-  // `measureTriggerRate` and the selection runs all pass through here — so the
-  // attribution is derived once, from what FIRED. A trigger-rate run installs
-  // competing skills on purpose (`installSet`); crediting the install set would
-  // credit a skill for LOSING selection. See coverage-probe.ts.
-  probeTrace({
-    toolCalls: p.toolCalls,
-    hooks: p.hooks.observable ? p.hooks.fired : [],
-  });
+  const p = parsedRun(out, parse);
   const ctx: RunContext = {
     cwd,
     exitCode: out.code,
@@ -4021,6 +4032,14 @@ export const claudeEvalDriver: EvalDriver = {
   harness: "claude-code",
 };
 
+/** Claude Code namespaces a plugin's skill as `<plugin>:<skill>`; a loose skill keeps its bare name. */
+function claudeCodeSkillId(
+  skill: string,
+  plugin: { readonly name: string | null },
+): string {
+  return plugin.name ? `${plugin.name}:${skill}` : skill;
+}
+
 /**
  * The Claude Code {@link HarnessLiveDriver} — the EXECUTING tiers' side of the
  * adapter, reached through `claudeCodeAdapter.liveDriver()`.
@@ -4049,12 +4068,11 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   firing: { kind: "event" },
   // Claude Code namespaces a plugin's skill as `<plugin>:<skill>`; the manifest
   // name is handed in by the domain, which read it off the layout.
+  skillId: claudeCodeSkillId,
   firedFor:
     (skill, plugin) =>
     (t): boolean =>
-      whichSkillsFired(t).includes(
-        plugin.name ? `${plugin.name}:${skill}` : skill,
-      ),
+      whichSkillsFired(t).includes(claudeCodeSkillId(skill, plugin)),
   // The probe may rebuild the plugin to skills-only stubs: this is the harness
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,
@@ -4295,13 +4313,13 @@ export function packageInstallSet(opts: {
 const LOOSE_SKILLS_NAMESPACE = "testbud-loose-skills";
 
 /** Where the skills come from: a complete plugin, or a loose skills dir. */
-interface SkillSource {
+export interface SkillSource {
   readonly pluginDir?: string;
   readonly skillsDir?: string;
 }
 
 /** A source resolved to something `--plugin-dir` accepts. */
-interface ResolvedInstall {
+export interface ResolvedInstall {
   /** The dir to install; undefined when the source names nothing. */
   readonly pluginDir?: string;
   /** Set iff testbud BUILT `pluginDir` and the caller must remove it. */
@@ -4329,7 +4347,7 @@ function installNamespace(src: SkillSource): string | undefined {
  * `pluginDir` / `skillsDir` may be set; neither resolves to nothing installed —
  * the caller decides whether that is legal (an arm: yes; a trigger run: no).
  */
-function resolveSkillInstall(
+export function resolveSkillInstall(
   src: SkillSource,
   opts: { caller: string; stub: boolean; installSet?: readonly string[] },
 ): ResolvedInstall {
@@ -4365,13 +4383,31 @@ function resolveSkillInstall(
 
 /** Number of `<name>/SKILL.md` skills installed in a plugin — the selection pool. */
 function countSkills(pluginDir: string): number {
+  return pluginSkills(pluginDir).skills.length;
+}
+
+/**
+ * What a plugin dir installs, read as an install reads it: the namespace its
+ * skill ids carry and the names of its `<name>/SKILL.md` skills.
+ */
+export function pluginSkills(pluginDir: string): {
+  readonly namespace: string;
+  readonly skills: readonly string[];
+} {
   const dir = skillsDirOf(pluginDir);
-  if (!existsSync(dir)) return 0;
-  let n = 0;
-  for (const e of readdirSync(dir, { withFileTypes: true }))
-    if (isSkillDirEntry(dir, e) && existsSync(join(dir, e.name, "SKILL.md")))
-      n++;
-  return n;
+  const skills = existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter(
+          (e) =>
+            isSkillDirEntry(dir, e) &&
+            existsSync(join(dir, e.name, "SKILL.md")),
+        )
+        .map((e) => e.name)
+    : [];
+  return {
+    namespace: pluginName(pluginDir) ?? LOOSE_SKILLS_NAMESPACE,
+    skills,
+  };
 }
 
 function resolveTriggerPluginDir(spec: TriggerRateSpec): {

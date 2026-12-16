@@ -266,6 +266,9 @@ export interface HarnessLiveDriver {
     }): (t: Trace) => boolean;
     readonly firing: SkillFiringSignal;
     readonly installsStubs: boolean;
+    skillId?(skill: string, plugin: {
+        readonly name: string | null;
+    }): string;
 }
 
 // @public

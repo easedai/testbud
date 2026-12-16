@@ -93,6 +93,11 @@ test("codexSkillFired detects a skill via its SKILL.md read", () => {
   );
 });
 
+test("codexLiveDriver.skillId is the bare skill name, as its fire carries it", () => {
+  // Firing is the SKILL.md read, which names the skill's directory only.
+  assert.equal(codexLiveDriver.skillId?.("foo", { name: "myplugin" }), "foo");
+});
+
 test("codexRunError detects a rate-limit / errored turn (not a clean miss)", () => {
   // Real usage-limit capture — must be distinguished from "skill didn't fire".
   const RATE_LIMITED = [
