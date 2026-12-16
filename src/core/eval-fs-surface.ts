@@ -57,6 +57,8 @@ export const UNRECORDED_FS: Readonly<Record<string, readonly string[]>> = {
     "chownSync",
     "createWriteStream",
     "lchmod",
+    // macOS only: Node on Linux has no lchmodSync, so only the macOS job sees it.
+    "lchmodSync",
     "lchown",
     "lchownSync",
     "link",
