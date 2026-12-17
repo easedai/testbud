@@ -235,8 +235,8 @@ const kitVerdictCases = (adapter: HarnessAdapter): void => {
       }),
       "yes",
     );
-    // Guards (P0): unknown evidence is a failed run, whatever the claim would say.
-    assert.equal(lost.kind, "failed");
+    // Guards (P0): unknown evidence never passes, whatever the claim would say, and reads as incomplete, not as a false claim (#1268).
+    assert.equal(lost.kind, "incomplete");
     assert.notEqual(exitCodeOf(lost), 0);
   });
 };

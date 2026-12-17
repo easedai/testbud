@@ -41,7 +41,7 @@ import type { Metrics } from "./core/eval-aggregate.js";
 import { projectSchema } from "./core/project.js";
 import type { ToolIntercept } from "./tool-intercept.js";
 import type { EvalArm, EvalSpec, RunContext } from "./eval.js";
-import { checkMetricKeys } from "./eval-check-report.js";
+import { checkMetricKeys, checkRow } from "./eval-check-report.js";
 
 /** The name of the one arm of an eval declared without `arms`. */
 export const DEFAULT_ARM = "default";
@@ -370,10 +370,7 @@ function scoringOf(spec: EvalShapeInput): ShapeScoring {
   return {
     kind: "trial",
     task: spec.task,
-    measure: (ctx) =>
-      Object.fromEntries(
-        keyed.map(([k, c]) => [k, c.eval(ctx).verdict === "pass"]),
-      ),
+    measure: (ctx) => checkRow(keyed, ctx),
     checks: Object.fromEntries(keyed.map(([k, c]) => [k, c.toJSON()])),
   };
 }

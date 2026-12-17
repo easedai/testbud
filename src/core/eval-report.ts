@@ -115,6 +115,14 @@ export interface ArmReport {
    */
   readonly context?: readonly ContextEvidence[];
   /**
+   * The trials whose scoring could not tell (a judge that gave no verdict, a
+   * check the run carries no evidence for), with why. A lost trial is not in
+   * `runs`/`metrics`/`stats` (its cost still is in `usage`), and a report
+   * that has one is not a measurement: no lock is written and the eval fails.
+   * Absent when no trial was lost.
+   */
+  readonly lost?: readonly { readonly trial: number; readonly why: string }[];
+  /**
    * The plugin namespace this arm's skills installed under — the `<plugin>`
    * half of the `<plugin>:<skill>` id a `skill()` check matches. Absent when
    * the arm installed nothing (no plugin extension). Reported because the

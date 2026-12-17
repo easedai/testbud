@@ -9,6 +9,7 @@ import { billOf } from "./core/eval-kit/bill.js";
 import { paidUsage } from "./core/eval-kit/fake-run.test-support.js";
 import { unreported } from "./core/reported.js";
 import { budgetWarning, kitVerdict } from "./eval-kit-run.js";
+import { exitCodeOf, INCOMPLETE_EXIT_CODE } from "./eval-outcome.js";
 
 test("a six-concept outcome counts each claim its gate judged as a check", () => {
   const bill = billOf([paidUsage(1)]);
@@ -33,4 +34,18 @@ test("budgetWarning: a cap over runs that reported no cost says so, once", () =>
   assert.deepEqual(budgetWarning(1, { ...ran, replayed: true }), []);
   const paid = { ...ran, bill: billOf([paidUsage(0.5)]) };
   assert.deepEqual(budgetWarning(1, paid), []);
+});
+
+test("an incomplete eval reads as its own outcome and exit code, never as a failed claim", () => {
+  const bill = billOf([paidUsage(1)]);
+  const lost = kitVerdict({ kind: "incomplete", why: "lost", bill }, "x");
+  const failed = kitVerdict({ kind: "failed", why: "f", bill, claims: 1 }, "x");
+  // Guards: "the evidence is missing" and "the claim is false" stay apart for a caller and for CI (#1268).
+  assert.equal(lost.outcome.kind, "incomplete");
+  assert.equal(exitCodeOf(lost.outcome), INCOMPLETE_EXIT_CODE);
+  assert.notEqual(exitCodeOf(lost.outcome), exitCodeOf(failed.outcome));
+  assert.notEqual(
+    INCOMPLETE_EXIT_CODE,
+    exitCodeOf({ kind: "passed", report: {} }),
+  );
 });

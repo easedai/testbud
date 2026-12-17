@@ -241,6 +241,9 @@ export type EvalOutcome<R = AnyReport> = {
     readonly message: string;
     readonly report: R | undefined;
 } | {
+    readonly kind: "incomplete";
+    readonly message: string;
+} | {
     readonly kind: "skipped";
     readonly reason: string;
 } | {
@@ -756,7 +759,7 @@ export type WithMeta<F> = F & {
 
 // Warnings were encountered during analysis:
 //
-// src/check.ts:1475:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
+// src/check.ts:1508:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
 
 // (No @packageDocumentation comment for this package)
 

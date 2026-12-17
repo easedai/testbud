@@ -105,7 +105,8 @@ const skillResolved = (t: Trace, id: string): boolean =>
   check.skill(id).eval(t).verdict === "pass";
 const outputContains = (t: Trace, needle: string): boolean =>
   check.output(needle).eval(t).verdict === "pass";
-import { tool, output, turns, judged } from "./check.js";
+import { tool, output, turns, judged, CannotTellError } from "./check.js";
+import { lostInReport } from "./core/eval-report-failures.js";
 import { parseIntercepts } from "./tool-intercept.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { ARGV_REST } from "./core/stub-rules.js";
@@ -5080,4 +5081,116 @@ describe("a local eval trial's agent process, through the real sandbox", () => {
       assert.equal(p.seen(), 1);
     },
   );
+});
+
+/** A runner whose every trial finishes with one result line. */
+const resultRunner = (): Promise<{ code: number; stdout: string }> =>
+  Promise.resolve({
+    code: 0,
+    stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
+  });
+/** What the real judge throws when it has no verdict. */
+const outage = (): CannotTellError =>
+  new CannotTellError([
+    {
+      verdict: "unknown",
+      message: "the judge gave no verdict: the judge timed out after 60000 ms",
+      harness: "judge",
+      why: "the judge timed out after 60000 ms",
+    },
+  ]);
+const lostBase = {
+  env: INHERIT,
+  arms: { a: { project: { files: { "a.txt": "hi" } } } },
+  task: "do it",
+  trials: 4,
+  spacingSec: 0,
+  concurrency: 1,
+} as const;
+
+describe("a trial whose scoring cannot tell is lost, never scored 0 (#1268)", () => {
+  test("a legacy measure with a judge outage on trial 2: the report comes back, trial 2 is lost, the rest are scored", async () => {
+    let scored = 0;
+    const report = await runEvalWith(
+      {
+        ...lostBase,
+        measure: () => {
+          scored += 1;
+          if (scored === 2) throw outage();
+          return { quality: 0.8, ok: true };
+        },
+      },
+      resultRunner,
+    );
+    const arm = report.arms.a;
+    // Guards (P0): one outage no longer rejects the eval and discards the paid trials.
+    assert.equal(arm?.runs, 3);
+    // Guards: the lost trial is in no rate: the three scored trials all passed.
+    assert.equal(arm?.metrics.ok, 1);
+    assert.equal(arm?.stats.ok?.n, 3);
+    assert.deepEqual(arm?.lost, [
+      { trial: 1, why: "the judge timed out after 60000 ms" },
+    ]);
+    // Guards: a report with a lost trial is not a measurement: the lock refuses it and the eval fails.
+    assert.notEqual(lostInReport(report), undefined);
+  });
+
+  test("a legacy measure's other throw still rejects the eval", async () => {
+    // Guards: only "cannot tell" is a lost trial; a bug in the measure stays loud.
+    await assert.rejects(
+      runEvalWith(
+        {
+          ...lostBase,
+          measure: () => {
+            throw new Error("bug in my measure");
+          },
+        },
+        resultRunner,
+      ),
+      /bug in my measure/,
+    );
+  });
+});
+
+describe("a legacy check that cannot tell loses the trial (#1268)", () => {
+  test("legacy checks: a judged check with no verdict loses the trial instead of counting false", async () => {
+    let calls = 0;
+    const report = await runEvalWith(
+      {
+        ...lostBase,
+        checks: [
+          judged("is it good", {
+            judge: () => {
+              calls += 1;
+              if (calls === 3) throw outage();
+              return { score: 1, pass: true };
+            },
+          }),
+        ],
+      },
+      resultRunner,
+    );
+    const arm = report.arms.a;
+    // Guards: `paid_judged` with no verdict never maps to false: the rate is over the 3 graded trials.
+    assert.equal(arm?.runs, 3);
+    assert.deepEqual(Object.values(arm?.metrics ?? {}), [1]);
+    assert.deepEqual(
+      arm?.lost?.map((l) => l.trial),
+      [2],
+    );
+  });
+
+  test("an arm with no lost trial carries no `lost` field", async () => {
+    const report = await runEvalWith(
+      {
+        ...lostBase,
+        trials: 1,
+        measure: () => ({ ok: true }),
+      },
+      resultRunner,
+    );
+    // Guards: a report without a lost trial is byte-identical to before (committed locks stay valid).
+    assert.equal("lost" in (report.arms.a ?? {}), false);
+    assert.equal(lostInReport(report), undefined);
+  });
 });

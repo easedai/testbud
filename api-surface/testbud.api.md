@@ -36,6 +36,10 @@ export type ArgvToken = string | Readonly<RegExp>;
 // @public
 export interface ArmReport {
     readonly context?: readonly ContextEvidence[];
+    readonly lost?: readonly {
+        readonly trial: number;
+        readonly why: string;
+    }[];
     readonly metrics: Record<string, number>;
     readonly namespace?: string;
     // (undocumented)
@@ -1507,7 +1511,7 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:418:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
+// src/eval.ts:420:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

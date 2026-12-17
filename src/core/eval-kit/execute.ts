@@ -2,16 +2,20 @@
  * SCORE: every planned (case, trial) runs once and is scored while its run is
  * still live (its sandbox, its tree), through the RUN PORT the runner wires.
  *
- * Every planned run ends in exactly one outcome. A run that threw, a scorer
- * that threw and a run the budget stopped are `errored`, with the reason; a
- * scorer that answered "cannot tell" is `cannot-tell`. None of them is a
- * value, and each keeps its usage, so the bill counts what it spent.
+ * Every planned run ends in exactly one outcome. A run that threw and a run
+ * the budget stopped are `errored`, with the reason; a scorer that answered
+ * "cannot tell" (`ctx.cannotTell`, or a thrown `CannotTellError`: a judge
+ * with no verdict) is `cannot-tell`. Those are lost runs. A scorer that threw
+ * anything else is `broken`: a bug in the eval, which fails it outright and
+ * is never absorbed by `missing`. None of them is a value, and each keeps its
+ * usage, so the bill counts what it spent.
  */
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
 import { unreported } from "../reported.js";
 import { cannotTell, isCannotTell } from "./cannot-tell.js";
+import { CannotTellError, cannotTellWhy } from "../cannot-tell-error.js";
 import type { EvalDef } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
@@ -53,7 +57,9 @@ interface Base extends Slot {
 /** How one planned run ended. */
 export type Outcome =
   | (Base & { readonly kind: "scored"; readonly value: unknown })
-  | (Base & { readonly kind: "errored" | "cannot-tell"; readonly why: string });
+  | (Base & { readonly kind: "errored" | "cannot-tell"; readonly why: string })
+  /** A scorer that threw something other than "cannot tell": a bug in the eval. */
+  | (Base & { readonly kind: "broken"; readonly why: string });
 
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
@@ -109,9 +115,17 @@ async function scoreRun<C, V, R>(
       ? { ...base, kind: "cannot-tell", why: v.why }
       : { ...base, kind: "scored", value: v };
   } catch (e) {
-    return { ...base, kind: "errored", why: `the scorer threw: ${message(e)}` };
+    return { ...base, ...thrown(e) };
   }
 }
+
+/** A scorer's throw: "cannot tell" is a lost run, anything else a bug in the eval. */
+const thrown = (
+  e: unknown,
+): { readonly kind: "cannot-tell" | "broken"; readonly why: string } =>
+  e instanceof CannotTellError
+    ? { kind: "cannot-tell", why: cannotTellWhy(e) }
+    : { kind: "broken", why: `the scorer threw: ${message(e)}` };
 
 /**
  * The eval's budget while runs are in flight: what finished runs reported,

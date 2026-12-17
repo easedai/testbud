@@ -75,7 +75,8 @@ export default defineEval({
     const fired = run.skills.fired.some(
       (s) => s.id === "my-plugin:my-skill" && !s.isError,
     );
-    // paid_judge bills one model call (haiku by default) per run it grades
+    // paid_judge bills one model call (haiku by default) per run it grades;
+    // a judge with no verdict throws, so the run is lost, never scored 0
     const judged = paid_judge({
       output: run.output,
       rubric: "the answer correctly does X and avoids Y",
