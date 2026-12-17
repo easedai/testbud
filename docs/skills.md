@@ -329,7 +329,7 @@ Related: [`spec-format.md`](spec-format.md) for `result()` and the `output:` con
 
 A skill's **firing** and its **gates** are testable without a spec, from the public testing API — see [`docs/harness-testing.md`](harness-testing.md) and [`docs/api/README.md`](api/README.md#picking-a-runner):
 
-- **Does the description actually fire?** The `measureTriggerRate` eval (`defineEval`, run by `npx testbud eval`) reports recall and precision against prompts that should and should not reach the skill.
+- **Does the description actually fire?** The `triggerRate` eval (`defineEval`, run by `npx testbud eval`) reports recall and precision against prompts that should and should not reach the skill.
 - **Does the gate ladder behave?** `testbud hook-runtime run-skill <SKILL.md>` runs the markers directly, so a test can assert the exit code.
 - **Live loop** (`examples/harness/agent-loop.harness.mjs`, `npm run test:harness`): drives the _real_ `claude` CLI against the scripted mock model, asserting the tool-use loop and Stop-hook enforcement with no real model.
 

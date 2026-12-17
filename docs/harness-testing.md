@@ -974,54 +974,9 @@ Three consequences worth knowing up front:
 - **`trials` comes from the eval**, and `testbud eval --trials=N` overrides it.
   No eval file reads `process.argv` or `TESTBUD_TRIALS`.
 
-#### The older shape: one measurement key
-
-An eval file can still declare its measurement under the runner's own name,
-`runEval`, `measureTriggerRate` or `measureSelectionMatrix`, and gate it with
-`assertRates`, `assertImproves` or `assertNoRegression`. Those keys and readers
-keep working and are marked `@deprecated`. Their reference is
-[the older `runEval` shape](api/eval-legacy.md). Moving a file over:
-
-| Before                                                  | After                                                                  |
-| ------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `measureTriggerRate: { …spec…, trials }`                | `...triggerRate({ plugin, skill, prompts, irrelevant })` plus `trials` |
-| `fired: check.skill("my-plugin:greet")`                 | `skill: "my-plugin:greet"` (as it fires)                               |
-| `irrelevantPrompts: [...]`                              | `irrelevant: [...]`                                                    |
-| `runEval: { arms, task, measure, trials }`              | `...abTest({ cases, arms, task, score, baseline, treatment, better })` |
-| `assert: (report) => assertRates(report, { min: 0.8 })` | `assert: (r) => r.rate.atLeast(0.8, (v) => v.interval.lo)`             |
-| `assertImproves(report, { significant: true, … })`      | `assert: (r) => r.deltas.<field>.equals("better", (v) => v.verdict)`   |
-
-#### Migrating an eval file that ran itself (BREAKING, v57)
-
-Take the runner call out of the module body and make it a key. Everything else
-is deletion. In `x.eval.mjs`, replace
-
-```js
-const trials = Number(process.env.TESTBUD_TRIALS || process.argv[2] || 3);
-const report = await paid_measureTriggerRate({ …spec…, trials }); // removed in v57
-console.log(formatTriggerRateReport(report));
-if (report.n === 0) throw new Error("no runs executed");
-assertRates(report, { min: 0.8 });
-```
-
-with
-
-```js
-export default defineEval({
-  measureTriggerRate: { …spec…, trials: 3 },
-  assert: (report) => assertRates(report, { min: 0.8 }),
-});
-```
-
-This drops the `testbud/eval` import, the trials line, the `format…` print and
-the `report.n === 0` check, because the runner now does all four. A capability
-probe that used to sit at the top of the file becomes `skipIf()`. The old
-`paid_measureSelectionMatrix` call's directory argument becomes a `pluginDir`
-field of the eval spec, and `paid_measureTriggerRate(spec, { evalDriver })`'s
-second argument becomes a top-level `evalDriver` key. Run with
-`testbud eval x.eval.mjs`. A file that still runs itself fails with a message
-naming this section, never silently. The table above then takes it to the
-`cases`/`task`/`score`/`report` form.
+Coming from an eval file that declares `runEval`, `measureTriggerRate` or
+`measureSelectionMatrix`, or one that ran itself? The steps are in
+[Migrating an eval](api/migrating.md#migrating-an-eval-to-cases-task-score-and-report).
 
 A skip is **loud** (`⊘ SKIPPED`, tallied separately), never a silent green. Pass
 `--no-skip` in a job that asserts the capability is present. For a machine
@@ -1099,7 +1054,7 @@ paying for a real model only at the eval tier.
 - [`plugin-cohesion.harness.mjs`](../examples/harness/plugin-cohesion.harness.mjs), load a whole plugin, assert multiple hooks fire together.
 - [`railway-result.harness.mjs`](../examples/harness/railway-result.harness.mjs), assert a subagent's typed outcome (`experimental_assertAgentOk`/`Err`/`Result`), deterministic, no key.
 - [`effect-boundary.harness.mjs`](../examples/harness/effect-boundary.harness.mjs), assert a unit stayed inside its declared write surface (`check.writes` / `check.tool(…, { max: 0 })`), deterministic, no key.
-- [`skill-trigger-rate.eval.mjs`](../examples/harness/skill-trigger-rate.eval.mjs), does a skill's description _fire_? (`triggerRate`)
+- [`oh-my-claudecode-eval.eval.mjs`](../examples/harness/oh-my-claudecode-eval.eval.mjs), does a skill's description _fire_? (`triggerRate`)
 - [`skill-outcome.eval.mjs`](../examples/harness/skill-outcome.eval.mjs), does a skill change the agent's output?
 - [`orphan-process.eval.mjs`](../examples/harness/orphan-process.eval.mjs), is a background process the agent started gone before the attempt is scored? (`env: { kind: "docker" }`, needs Docker. [why](evals.md#ending-every-process-an-attempt-started-docker)). Its twin [`orphan-process-host.eval.mjs`](../examples/harness/orphan-process-host.eval.mjs) runs the same task on the host and scores the orphan as alive.
 

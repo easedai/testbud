@@ -39,6 +39,8 @@ console.log(r.output.includes("HELLO_CODEX"), r.modelRequests.length);
 ### Measure a skill's trigger rate on Codex
 
 Pass the eval driver. The report is stamped experimental and a warning is printed.
+The `evalDriver` key belongs to the older eval shape
+([its reference](eval-legacy.md)). It moves to the new shape later.
 
 It is **refused by default**: `codex exec` runs with Codex's own sandbox bypassed, and testbud has no
 sandbox for it yet, so every command the model chooses would run with your rights. On a machine you

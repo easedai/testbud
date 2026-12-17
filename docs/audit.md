@@ -293,7 +293,7 @@ The first matching row wins:
 `--yes` does **not** mean yes here: like `--no-interactive`, it means "nobody is
 here to answer", so the checks are skipped. There is no flag that runs them.
 For automation, test the harness through the [testing API](harness-testing.md)
-and [evals](evals.md) (`measureTriggerRate`), which exist for exactly that.
+and [evals](evals.md) (`triggerRate`), which exist for exactly that.
 
 ### Changing your answer
 

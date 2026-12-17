@@ -2,6 +2,115 @@
 
 The migration tables for names the testing API and the adapter kit renamed or moved, with what to write instead.
 
+## Migrating an eval to `cases`, `task`, `score` and `report`
+
+An eval file used to declare one measurement key, `runEval`,
+`measureTriggerRate` or `measureSelectionMatrix`, and gate its report with
+`assertRates`, `assertImproves`, `assertNoRegression` or `compare`. Those keys
+and readers still work, are marked `@deprecated`, and are deleted at the next
+major. Their reference is [the older shape](eval-legacy.md). A new eval is
+`defineEval({ cases, trials, task, score, report, assert })`, usually with a
+battery spread in: [`testbud/eval`](eval.md).
+
+Before:
+
+```ts
+import { check, defineEval, type TriggerRateReport } from "testbud";
+import { assertRates } from "testbud/eval";
+
+export default defineEval({
+  measureTriggerRate: {
+    pluginDir: ".",
+    prompts: ["say hi to the team", "greet the new hire"],
+    irrelevantPrompts: ["sum 2 and 3"],
+    fired: check.skill("my-plugin:greet"),
+    trials: 5,
+  },
+  assert: (report: TriggerRateReport) =>
+    assertRates(report, { min: 0.8, maxFalsePositive: 0.1 }),
+});
+```
+
+After:
+
+```ts
+import { defineEval, triggerRate } from "testbud/eval";
+
+export default defineEval({
+  ...triggerRate({
+    plugin: ".",
+    skill: "my-plugin:greet",
+    prompts: ["say hi to the team", "greet the new hire"],
+    irrelevant: ["sum 2 and 3"],
+  }),
+  name: "greet-fires",
+  trials: 5,
+  model: "sonnet", // measureTriggerRate ran on sonnet; a new eval defaults to haiku
+  assert: (r) => [
+    r.rate.atLeast(0.8, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.1, (v) => v.rate),
+  ],
+});
+```
+
+### Old to new, one construct at a time
+
+| Before                                                       | After                                                                                                                                                          |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `measureTriggerRate: { pluginDir, prompts, trials }`         | `...triggerRate({ plugin, skill, prompts })`, with `trials` beside it                                                                                          |
+| `fired: check.skill("my-plugin:greet")`                      | `skill: "my-plugin:greet"`, checked against the plugin's skills before any run                                                                                 |
+| `irrelevantPrompts: ["…"]`                                   | `irrelevant: ["…"]`                                                                                                                                            |
+| `stubSkillBodies: true` in a trigger-rate spec               | nothing: `triggerRate` always stubs skill bodies                                                                                                               |
+| the trigger-rate default model, `"sonnet"`                   | `model: "sonnet"` on `defineEval`; left out, a run uses `"haiku"`                                                                                              |
+| `skillsDir: ".claude/skills"` or `fixture: { … }`            | a hand-written eval: `task: (c) => ({ prompt: c.prompt, skillsDir, project: { files } })`                                                                      |
+| `runEval: { arms, task, measure, trials }`                   | `...abTest({ cases, arms, task, score, baseline, treatment, better })`                                                                                         |
+| `task: "…"` (one string)                                     | `cases: () => [{ prompt: "…" }]` and `task: (c) => ({ prompt: c.prompt })`                                                                                     |
+| `project: { dir: "." }`                                      | `project: "."` in the request `task` returns                                                                                                                   |
+| `extensions: [{ kind: "plugin", dir: "./p" }]`               | `plugin: "./p"` in the request                                                                                                                                 |
+| `name` inside the measurement spec                           | `name` on `defineEval`                                                                                                                                         |
+| `measure: (ctx) => ({ ok: ctx.file("a") !== null })`         | `score: (run) => ({ ok: run.file("a") !== null })`                                                                                                             |
+| `checks: [check.skill(id)]` with no `arms`                   | `score: (run, ctx) => run.skills.observable ? run.skills.fired.some((s) => s.id === id) : ctx.cannotTell(run.skills.why)`, `report: summary({ rate: rate() })` |
+| `checks: [paid_judged(rubric)]`                              | `score: (run) => paid_judge({ output: run.output, rubric }).pass`, `report: summary({ rate: rate() })`                                                         |
+| `ctx.usage` and a cost gate                                  | `score: cost()`, `report: usage()`, `assert: (r) => r.cost.atMost(0.05, (v) => v.mean)`                                                                        |
+| `assertRates(report, { min: 0.8 })`                          | `r.rate.atLeast(0.8, (v) => v.rate)`; `(v) => v.interval.lo` is the `bound: "lower"` form                                                                      |
+| `assertRates(report, { maxFalsePositive: 0.1 })`             | `r.falsePositiveRate.atMost(0.1, (v) => v.rate)`                                                                                                               |
+| `assertImproves(report, { arm, metric, significant: true })` | `r.deltas.<metric>.equals("better", (v) => v.verdict)`                                                                                                         |
+
+Not in the new shape yet, so these stay on the older one for now:
+`measureSelectionMatrix` with `assertNoCollision`, `compare(weak, strong)`,
+`assertNoRegression` and baseline files, and the `runEval` options
+`interceptTools`, `stubs`, `cache`, `experimental_workspace` and
+`experimental_regressionCases`.
+
+### An eval file that ran itself (v57)
+
+A file that called a runner at the top level fails with a message naming
+[Eval files describe their eval](../harness-testing.md#eval-files-describe-their-eval).
+Take the runner call out of the module body and make the file a description:
+
+```js
+// before: removed in v57
+const trials = Number(process.env.TESTBUD_TRIALS || process.argv[2] || 3);
+const report = await paid_measureTriggerRate({ …spec…, trials });
+console.log(formatTriggerRateReport(report));
+if (report.n === 0) throw new Error("no runs executed");
+assertRates(report, { min: 0.8 });
+```
+
+```js
+// after
+export default defineEval({
+  ...triggerRate({ plugin, skill, prompts }),
+  trials: 3,
+  assert: (r) => r.rate.atLeast(0.8, (v) => v.rate),
+});
+```
+
+`testbud eval` reads `trials`, prints the report and fails a run that executed
+zero trials, so the trials line, the print and the `report.n === 0` check go. A
+capability probe that sat at the top of the file becomes `skipIf()`. Run it
+with `testbud eval x.eval.mjs`.
+
 ## The battery's bypass refuses what it cannot honour
 
 `runGuardrail` and `experimental_runPluginGuards` parse `unconfinedBattery`

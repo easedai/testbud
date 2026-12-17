@@ -107,8 +107,10 @@ than pass on nothing.
 ## Eval tier: does a real model follow it?
 
 A style is not chosen by the model, so there is no trigger rate to measure
-(`measureTriggerRate` does not apply). Compare runs with and without the style,
-and check every reply of each run.
+(`triggerRate` does not apply). Compare runs with and without the style,
+and check every reply of each run. `experimental_outputStyleArms` builds arms
+for the older `runEval` shape, so this eval stays on that shape until the arms
+move to the new one.
 
 ```ts
 import { check, defineEval } from "testbud";

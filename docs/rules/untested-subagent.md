@@ -19,7 +19,7 @@ and this is the split the coverage nudge now reflects:
 | tier                             | model          | what it establishes                                                                                                       |
 | -------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | deterministic (`runHarnessTest`) | scripted mock  | the contract parses and the rail holds — `check.subagent(...)`, `check.tool(…, { max: 0 })`, `experimental_assertAgentOk` |
-| eval (`runEval`)                 | **real**, paid | a real model, handed this agent's prompt, stays inside the contract                                                       |
+| eval (older `runEval` shape)     | **real**, paid | a real model, handed this agent's prompt, stays inside the contract                                                       |
 
 Keep the same assertions across both; only the model changes. The typed-outcome
 helpers are model-free by design — see

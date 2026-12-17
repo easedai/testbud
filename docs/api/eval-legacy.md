@@ -7,7 +7,7 @@
 > deleted at the next major. A new eval is written as `cases`, `task`, `score`
 > and `report`: see [`testbud/eval`](eval.md) and
 > [What an eval can measure](../eval-measurements.md). Moving a file over:
-> [the older shape](../harness-testing.md#the-older-shape-one-measurement-key).
+> [the older shape](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
 
 Eval files are run with `npx testbud eval`, not with `node`.
 

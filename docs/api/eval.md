@@ -271,25 +271,8 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 An eval can still declare one measurement key, `runEval`, `measureTriggerRate`
 or `measureSelectionMatrix`, and gate its report with the readers `compare`,
-`assertImproves`, `assertRates` and `assertNoRegression`:
-
-```ts
-import { check, defineEval, type TriggerRateReport } from "testbud";
-import { assertRates } from "testbud/eval";
-
-export default defineEval({
-  measureTriggerRate: {
-    pluginDir: ".",
-    prompts: ["say hi to the team"],
-    fired: check.skill("my-plugin:greet"),
-    trials: 2,
-  },
-  assert: (report: TriggerRateReport) => assertRates(report, { min: 0.8 }),
-});
-```
-
-The keys and the four readers keep working, are marked `@deprecated`, and are
+`assertImproves`, `assertRates` and `assertNoRegression`. The keys and the four readers keep working, are marked `@deprecated`, and are
 deleted at the next major. Their options, `experimental_workspace`,
 `experimental_regressionCases`, the significance and regression gates and their
 types are on [the older shape's page](eval-legacy.md). Moving a file over:
-[the older shape](../harness-testing.md#the-older-shape-one-measurement-key).
+[migrating an eval](migrating.md#migrating-an-eval-to-cases-task-score-and-report).

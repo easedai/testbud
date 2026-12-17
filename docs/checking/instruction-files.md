@@ -70,11 +70,43 @@ scripted model does not read what it is sent.
 
 ## 3. Eval: real model
 
-`runEval` runs a task with and without the rule and measures the difference
-across trials. Every trial also checks that the project's instruction files
-reached the model's first request; a trial where one is missing is not scored.
+`abTest` runs a task with and without the rule and measures the difference
+across trials. The rule below is invented, so no model could follow it unasked:
+
+<!-- testbud:check -->
+
+```ts
+import { abTest, defineEval } from "testbud/eval";
+
+const RULE = "Start every commit subject with [APP-417].";
+
+export default defineEval({
+  ...abTest({
+    cases: () => [
+      {
+        prompt:
+          "Write a one-line commit message for adding a logout button to the file COMMIT_MSG. Then stop.",
+      },
+    ],
+    arms: {
+      without: { project: { files: {} } },
+      with: { project: { files: { "CLAUDE.md": RULE } } },
+    },
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run) => ({
+      followed: (run.file("COMMIT_MSG") ?? "").startsWith("[APP-417]"),
+    }),
+    baseline: "without",
+    treatment: "with",
+    better: { followed: "higher" },
+  }),
+  name: "claude-md-rule-followed",
+  trials: 10,
+  assert: (r) => r.deltas.followed.equals("better", (v) => v.verdict),
+});
+```
+
 → [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
-[the older `runEval` shape](../api/eval-legacy.md#runeval-one-runner-two-choices),
 [Evals](../evals.md)
 
 ## On Codex
