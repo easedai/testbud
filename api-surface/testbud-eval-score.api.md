@@ -5,13 +5,14 @@
 ```ts
 
 // Warning: (ae-forgotten-export) The symbol "Aggregator" needs to be exported by the entry point score.d.ts
+// Warning: (ae-forgotten-export) The symbol "Score" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "Stat" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "AbDeltaValue" needs to be exported by the entry point score.d.ts
 //
-// @public
+// @beta
 export function abDelta<C, const A extends string>(arm: (c: C) => A, given: AbDeltaOptions<NoInfer<A>>): Aggregator<Score, Stat<AbDeltaValue>, C>;
 
-// @public
+// @beta
 export interface AbDeltaOptions<A extends string> {
     readonly alpha?: number;
     readonly baseline: A;
@@ -23,52 +24,41 @@ export interface AbDeltaOptions<A extends string> {
 // Warning: (ae-forgotten-export) The symbol "Scorer" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "Run" needs to be exported by the entry point score.d.ts
 //
-// @public
+// @beta
 export const cost: <C = unknown>() => Scorer<number, C, Pick<Run, "usage">>;
 
 // Warning: (ae-forgotten-export) The symbol "InputReader" needs to be exported by the entry point score.d.ts
 //
-// @public
+// @beta
 export function cross<C, const A extends string>(cases: (io: InputReader) => readonly C[], variants: readonly A[]): (io: InputReader) => readonly {
     readonly case: C;
     readonly arm: A;
 }[];
 
-// @public
+// @beta
+export const experimental_skillFired: <C = unknown>(id: string) => Scorer<boolean, C, Pick<Run, "skills">>;
+
+// @beta
 export function groupBy<V, R, C, const K extends string>(key: (c: C) => K, groups: readonly K[], agg: Aggregator<V, R, C>): Aggregator<V, Readonly<Partial<Record<K, R>>>, C>;
 
-// @public
+// @beta
 export function onCase<V, In, C, D>(s: Scorer<V, C, In>, f: (d: D) => C): Scorer<V, D, In>;
 
-// @public
-export interface PassCheck<T> {
-    readonly eval: (target: T) => {
-        readonly verdict: "pass" | "fail";
-    } | {
-        readonly verdict: "unknown";
-        readonly why: string;
-    };
-    readonly kind: string;
-    readonly requires?: readonly string[];
-    toJSON(): unknown;
-}
-
-// @public
+// Warning: (ae-forgotten-export) The symbol "PassCheck" needs to be exported by the entry point score.d.ts
+//
+// @beta
 export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T>;
 
 // Warning: (ae-forgotten-export) The symbol "RateValue" needs to be exported by the entry point score.d.ts
 //
-// @public
+// @beta
 export const rate: <C = unknown>() => Aggregator<boolean, Stat<RateValue>, C>;
-
-// @public
-export type Score = number | boolean;
 
 // Warning: (ae-forgotten-export) The symbol "MembersValue" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "ReportOf" needs to be exported by the entry point score.d.ts
 // Warning: (ae-forgotten-export) The symbol "MembersSampleCase" needs to be exported by the entry point score.d.ts
 //
-// @public
+// @beta
 export function summary<const F extends {
     readonly [k: string]: Piece;
 }>(pieces: F): Aggregator<MembersValue<F>, {
@@ -77,24 +67,24 @@ export function summary<const F extends {
 
 // Warning: (ae-forgotten-export) The symbol "UsageValue" needs to be exported by the entry point score.d.ts
 //
-// @public
+// @beta
 export const usage: <C = unknown>() => Aggregator<unknown, UsageValue, C>;
 
-// @public
+// @beta
 export function welch(a: readonly number[], b: readonly number[]): {
     readonly delta: number;
     readonly pValue: number;
 };
 
-// @public
+// @beta
 export function where<V, R, C>(keep: (c: C) => boolean, agg: Aggregator<V, R, C>): Aggregator<V, R, C>;
 
-// @public
+// @beta
 export const whichSkill: <C = unknown>() => Scorer<string | null, C, Pick<Run, "skills">>;
 
 // Warning: (ae-forgotten-export) The symbol "Interval" needs to be exported by the entry point score.d.ts
 //
-// @public
+// @beta
 export function wilson(k: number, n: number, alpha?: number): Interval;
 
 // Warnings were encountered during analysis:
