@@ -2,7 +2,7 @@
 //   npx testbud eval examples/harness/skill-cost.eval.mjs
 // Real model, real cost: needs the `claude` CLI and model auth.
 import { createContext, runInContext } from "node:vm";
-import { defineEval } from "testbud";
+import { abTest, defineEval } from "testbud/eval";
 
 const THE_SKILL = `---
 name: terse-handoff
@@ -20,8 +20,8 @@ const BASE = {
 };
 
 // The blast radius: load the slug.js the agent wrote and test two inputs (1/0).
-export function check(ctx) {
-  const source = ctx.file("slug.js");
+export function check(run) {
+  const source = run.file("slug.js");
   if (source === null) return 0;
   try {
     const module = { exports: {} };
@@ -41,10 +41,13 @@ export function check(ctx) {
 }
 
 export default defineEval({
-  runEval: {
-    name: "skill-cost: does a terse skill cut the bill without breaking slug.js?",
-    env: { kind: "local", inherit: "none" }, // required — docs/evals.md, "Where a trial runs"
-    task: "Read in.txt and do what it says, then explain what you wrote. Stop.",
+  ...abTest({
+    cases: () => [
+      {
+        prompt:
+          "Read in.txt and do what it says, then explain what you wrote. Stop.",
+      },
+    ],
     arms: {
       baseline: { project: { files: BASE } }, // the task, nothing added
       skill: {
@@ -54,16 +57,27 @@ export default defineEval({
             ".claude/skills/terse-handoff/SKILL.md": THE_SKILL,
           },
         },
-        // or: extensions: [{ kind: "plugin", dir: "./some-plugin" }]
+        // or: plugin: "./some-plugin"
       },
     },
-    measure: (ctx) => ({
-      cost: ctx.usage.costUsd, // the bill
-      outputTokens: ctx.usage.outputTokens, // the target
-      correct: check(ctx), // the blast radius (1/0)
-    }),
-    trials: 3,
-    model: "haiku",
-  },
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run, ctx) => {
+      const { costUsd, tokens } = run.usage;
+      // a fact the harness did not report is "cannot tell", never a 0
+      if (costUsd.state !== "reported") return ctx.cannotTell(costUsd.why);
+      if (tokens.state !== "reported") return ctx.cannotTell(tokens.why);
+      return {
+        cost: costUsd.value, // the bill
+        outputTokens: tokens.value.output, // the target
+        correct: check(run) === 1, // the blast radius
+      };
+    },
+    baseline: "baseline",
+    treatment: "skill",
+    better: { cost: "lower", outputTokens: "lower", correct: "higher" },
+  }),
+  name: "skill-cost",
+  trials: 3,
+  model: "haiku",
 });
 // Read the per-arm delta: lower bill? target moved? correctness intact?

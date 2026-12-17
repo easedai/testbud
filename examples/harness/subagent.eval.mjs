@@ -1,6 +1,9 @@
 /**
  * Dogfood — the `subagent` (nested-trace) check on a REAL subagent.
  *
+ * `check.subagent` scores the older `runEval` eval shape; it moves to
+ * `defineEval({ cases, task, score, report })` later.
+ *
  * testbud's own plugin ships no subagents, so we dogfood on the vendored,
  * pinned **oh-my-claudecode** plugin, which registers a `code-reviewer` agent.
  * `runEval` drives a task that should dispatch it via the `Task` tool;

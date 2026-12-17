@@ -1,6 +1,9 @@
 /**
  * Canonical example — a skill *selection-collision* eval (`defineEval({ measureSelectionMatrix })`).
  *
+ * The selection matrix is still on the older eval shape (a measurement key);
+ * it moves to `defineEval({ cases, task, score, report })` later.
+ *
  * Per-skill trigger-rate asks each skill in ISOLATION. It can't see the failure
  * that actually breaks a MULTI-skill plugin: one skill hijacking a SIBLING's
  * prompt. The selection matrix installs the whole plugin, runs each skill's

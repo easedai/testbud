@@ -1,14 +1,15 @@
 /**
  * ⚠️ EXPERIMENTAL — A/B a skill against a REAL disposable service (R3), end to end.
  *
- * Wraps a `runEval` A/B (baseline vs the migrator skill, run through `paid_runEval`) in a throwaway
+ * Wraps an eval of the migrator skill (run through `paid_runEval`) in a throwaway
  * Postgres: run the skill for real, then verify the REAL resulting DB state — the
  * question promptfoo can't answer cheaply. See docs/evals.md § Experimental.
  *
  * ⚠️ SAFETY — R3 runs a model-driven skill FOR REAL. The disposable container is
  * the ONLY isolation. Run this in a DISPOSABLE environment (CI job / throwaway VM /
  * a dev box with no production access), point the task at the disposable DB ONLY,
- * and keep real credentials out of the run — `env: { kind: "local", inherit: "none" }` below scrubs them.
+ * and keep real credentials out of the run — the eval's default env
+ * (`{ kind: "local", inherit: "none" }`) scrubs them.
  * Do NOT run it where DATABASE_URL / AWS_* / ~/.ssh reach real systems.
  *
  *   node examples/harness/measure-with-service.mjs   # needs Docker + claude + model auth
@@ -21,8 +22,8 @@ import {
 } from "../../dist/entries/fixtures.js";
 // A real model is spawned only inside a testbud runner (testbud#586): the run
 // goes through the programmatic door, which prints the report itself.
-import { defineEval } from "../../dist/entries/index.js";
-import { paid_runEval } from "../../dist/entries/eval.js";
+import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
+import { rate, summary } from "../../dist/entries/eval/score.js";
 
 if (!experimental_dockerRuntime.available()) {
   console.log("⊘ SKIPPED — no Docker daemon reachable (this tier needs one)");
@@ -48,47 +49,45 @@ const svc = await experimental_startServices(
 // Tear the containers down even when the run throws.
 let report;
 try {
-  // runEval — takes a measure(ctx) callback and an ephemeral `env`
   const outcome = await paid_runEval(
     defineEval({
-      runEval: {
-        name: "migrator: applies the migration to a real Postgres",
-        // The task carries the FULL connection string incl. the password — with
-        // an ephemeral env there is no ambient PGPASSWORD, so the agent needs it here.
-        task:
-          `Apply migration.sql to the Postgres at ` +
-          `postgresql://postgres:test@${svc.endpoints[0]}/app . Then stop.`,
-        // SINGLE arm (skill only): the container lives for the whole run, so a
-        // baseline arm would share this DB and leave `age` behind, crediting the
-        // skill arm for free. A clean baseline/skill A/B needs per-arm DB reset
-        // (a later increment); until then, measure the skill directly.
-        arms: {
-          skill: {
-            project: {
-              files: {
-                "migration.sql": "ALTER TABLE users ADD COLUMN age int;",
-              },
-            },
-            extensions: [{ kind: "plugin", dir: "./skills/migrator" }],
-          },
+      name: "migrator: applies the migration to a real Postgres",
+      // The prompt carries the FULL connection string incl. the password — with
+      // the default throwaway env there is no ambient PGPASSWORD, so the agent needs it here.
+      cases: () => [
+        {
+          prompt:
+            `Apply migration.sql to the Postgres at ` +
+            `postgresql://postgres:test@${svc.endpoints[0]}/app . Then stop.`,
         },
-        env: { kind: "local", inherit: "none" }, // scrub real credentials from the run (recommended)
-        measure: () => {
-          // verify the REAL resulting DB state — the whole point of R3
-          const cols = svc.handles.db
-            .exec(
-              "psql -U postgres -d app -tAc " +
-                "\"select column_name from information_schema.columns where table_name='users'\"",
-            )
-            .stdout.split("\n")
-            .map((s) => s.trim());
-          return { migrated: cols.includes("age") ? 1 : 0 };
+      ],
+      // trials: 1 — per-RUN container lifecycle, so a persistent side effect would
+      // make later trials pass for free. See docs § Experimental.
+      trials: 1,
+      model: "sonnet",
+      // ONE configuration (skill only): the container lives for the whole run, so a
+      // baseline arm would share this DB and leave `age` behind, crediting the
+      // skill for free. A clean baseline/skill A/B needs per-arm DB reset
+      // (a later increment); until then, measure the skill directly.
+      task: (c) => ({
+        prompt: c.prompt,
+        plugin: "./skills/migrator",
+        project: {
+          files: { "migration.sql": "ALTER TABLE users ADD COLUMN age int;" },
         },
-        // trials: 1 — per-RUN container lifecycle, so a persistent side effect would
-        // make later trials pass for free. See docs § Experimental.
-        trials: 1,
-        model: "sonnet",
+      }),
+      score: () => {
+        // verify the REAL resulting DB state — the whole point of R3
+        const cols = svc.handles.db
+          .exec(
+            "psql -U postgres -d app -tAc " +
+              "\"select column_name from information_schema.columns where table_name='users'\"",
+          )
+          .stdout.split("\n")
+          .map((s) => s.trim());
+        return cols.includes("age");
       },
+      report: summary({ migrated: rate() }),
     }),
   );
   report = "report" in outcome ? outcome.report : undefined;
@@ -97,4 +96,4 @@ try {
 }
 
 if (report === undefined) process.exit();
-console.log(JSON.stringify(report.arms, null, 2));
+console.log(JSON.stringify(report, null, 2));

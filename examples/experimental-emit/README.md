@@ -61,7 +61,7 @@ prototype: the same verdict, carried by a tool call instead of a shell command.
 
 - **Triggering.** The task names the skill, so skill activation is not being
   sampled here. Whether the skill would have fired on its own is a separate
-  question with its own instrument (`measureTriggerRate`).
+  question with its own instrument (the `triggerRate` eval).
 - **A rate.** The published run is N=3 on one skill and one model. It answers
   "does it land at all". Three of three bounds the true failure rate at roughly
   63% and says nothing more.

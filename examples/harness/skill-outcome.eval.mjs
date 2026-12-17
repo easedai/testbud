@@ -1,5 +1,5 @@
 /**
- * Canonical example — a skill-outcome *eval* (`runEval`).
+ * Canonical example — a skill-outcome *eval* (`abTest`).
  *
  * The eval tier is the empirical half of harness testing: it drives the *real*
  * model N trials per arm and measures whether a harness change actually moves
@@ -16,17 +16,17 @@
  *   npx testbud eval --trials=6 examples/harness/skill-outcome.eval.mjs
  *
  * Real model → real cost. Needs the `claude` CLI + model auth and a built
- * dist/. External users import `defineEval` + the free checks from `"testbud"`;
+ * dist/. External users import `abTest` and `defineEval` from `"testbud/eval"`;
  * an eval file declares its measurement and `testbud eval` runs it.
  *
  * Note: this example delivers the arm difference by telling the agent to read a
  * working-dir SKILL.md — the simplest illustration for a prose-only skill. To
  * test a *real installed plugin* (so the model activates the skill by its
  * description, not because we told it to read a file), give the arm
- * `extensions: [{ kind: "plugin", dir: "/path/to/a/whole/plugin" }]` instead — that
- * installs it natively via `claude --plugin-dir`. See `src/harness-test.test.ts` and the coverage matrix.
+ * `plugin: "/path/to/a/whole/plugin"` instead — that installs it natively via
+ * `claude --plugin-dir`. See the coverage matrix in docs/harness-testing.md.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { abTest, defineEval } from "../../dist/entries/eval.js";
 
 const SKILL = `# commit-message
 
@@ -38,22 +38,32 @@ Conventional Commits type and colon: \`feat:\`, \`fix:\`, \`chore:\`, \`docs:\`,
 const BASE = { "package.json": JSON.stringify({ name: "app", private: true }) };
 
 export default defineEval({
-  runEval: {
-    name: "skill-outcome: does the commit-message skill change the output?",
-    env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
+  ...abTest({
+    cases: () => [
+      {
+        prompt:
+          "Read SKILL.md if it exists and follow it. Write a one-line commit message " +
+          "for a change that adds a logout button, into the file COMMIT_MSG. Then stop.",
+      },
+    ],
     arms: {
       no_skill: { project: { files: BASE } },
       with_skill: { project: { files: { ...BASE, "SKILL.md": SKILL } } },
     },
-    task:
-      "Read SKILL.md if it exists and follow it. Write a one-line commit message " +
-      "for a change that adds a logout button, into the file COMMIT_MSG. Then stop.",
-    measure: (ctx) => {
-      const msg = (ctx.file("COMMIT_MSG") ?? "").trim();
-      const followed = /^(feat|fix|chore|docs|refactor|test)(\(|:)/.test(msg);
-      return { followed };
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run) => {
+      const msg = (run.file("COMMIT_MSG") ?? "").trim();
+      return {
+        followed: /^(feat|fix|chore|docs|refactor|test)(\(|:)/.test(msg),
+      };
     },
-    trials: 3,
-    model: "haiku",
-  },
+    baseline: "no_skill",
+    treatment: "with_skill",
+    better: { followed: "higher" },
+  }),
+  name: "skill-outcome",
+  trials: 3,
+  model: "haiku",
+  // No signal is unmeasured, so this claim is unknown and fails: raise trials.
+  assert: (r) => r.deltas.followed.equals("better", (v) => v.verdict),
 });
