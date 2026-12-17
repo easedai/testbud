@@ -6,11 +6,11 @@
 
 import type { AnyNonEmptyArray } from 'ts-essentials';
 
-// @public
-export function assertNoCollision(report: SelectionReport, opts?: {
-    maxOffDiagonal?: number;
-    maxPluginCollision?: number;
-}): void;
+// @public @deprecated
+export const assertNoCollision: (report: SelectionReport, opts?: {
+    readonly maxOffDiagonal?: number;
+    readonly maxPluginCollision?: number;
+}) => void;
 
 // @public
 export function claudeAvailable(): boolean;

@@ -154,12 +154,10 @@ This is the **one** tier that needs model auth, so — unlike Tiers 0–2 — it
 
 **Multi-skill plugin? Also gate _selection collision_.** `triggerRate`
 tests one skill in isolation; for a plugin where several skills do similar things,
-`defineEval({ measureSelectionMatrix: { pluginDir, … }, assert })` with
-`assertNoCollision` catches one skill hijacking a
-sibling's prompt. It's **Claude-Code-only** (it reads which skill the selector
-chose) — `assertNoCollision` comes from `testbud/harness/claude-code`, and see the
-[`testbud/harness/claude-code` reference](api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts).
-The selection matrix is still on the older eval shape and moves to the new one later.
+`defineEval({ ...experimental_selectionMatrix({ plugin, prompts }), trials, assert })`
+catches one skill hijacking a sibling's prompt: claim
+`r.collision.every((c) => c.atMost(0.2, (v) => v.rate))`. See
+[catch one skill stealing a sibling's prompts](api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts).
 
 ## Test the whole machine (`project` and `extensions`)
 

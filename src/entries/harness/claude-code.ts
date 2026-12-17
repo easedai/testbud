@@ -17,6 +17,10 @@ import {
 } from "../../plugin-loader.js";
 import { claudeCodeLayout } from "../../adapters/claude-code/layout.js";
 import { diskView } from "../../host/disk-view.io.js";
+import {
+  assertNoCollision as noCollision,
+  type SelectionReport,
+} from "../../scan-behavioral.js";
 
 // The adapter object is the door: its ports (`claudeCodeAdapter.layout`,
 // `.dialect`, `.runtime`, `.hookProtocol`, `.modelMock`,
@@ -77,7 +81,25 @@ export {
 // The skill-selection matrix: which of your skills a real model picks. It is
 // RUN by an eval file (`defineEval({ measureSelectionMatrix: … })`, testbud#586);
 // this door keeps the gate over its report and the report's types.
-export { assertNoCollision } from "../../scan-behavioral.js";
+/**
+ * Assert a plugin's skills don't hijack each other: the gate over the report of
+ * the `measureSelectionMatrix` eval. With neither cap set it demands zero
+ * collision; it throws when nothing was measured.
+ *
+ * @deprecated Spread `experimental_selectionMatrix` from `testbud/eval` into
+ * `defineEval` and gate in its `assert`: `maxOffDiagonal` is
+ * `r.collision.every((c) => c.atMost(max, (v) => v.rate))`, and
+ * `maxPluginCollision` is `r.collisionRate.atMost(max, (v) => v.rate)`.
+ * Deleted at the next major.
+ * @public
+ */
+export const assertNoCollision: (
+  report: SelectionReport,
+  opts?: {
+    readonly maxOffDiagonal?: number;
+    readonly maxPluginCollision?: number;
+  },
+) => void = noCollision;
 export type {
   SelectionReport,
   SkillSelectionStat,

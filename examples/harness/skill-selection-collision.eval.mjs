@@ -1,44 +1,46 @@
 /**
- * Canonical example — a skill *selection-collision* eval (`defineEval({ measureSelectionMatrix })`).
- *
- * The selection matrix is still on the older eval shape (a measurement key);
- * it moves to `defineEval({ cases, task, score, report })` later.
+ * Canonical example — a skill *selection-collision* eval
+ * (`defineEval({ ...experimental_selectionMatrix({ plugin, prompts }) })`).
  *
  * Per-skill trigger-rate asks each skill in ISOLATION. It can't see the failure
  * that actually breaks a MULTI-skill plugin: one skill hijacking a SIBLING's
  * prompt. The selection matrix installs the whole plugin, runs each skill's
- * own prompts against the entire set, and records WHICH skill fired — an N×N
- * matrix whose diagonal is recall and whose off-diagonal mass is collision.
- * `assertNoCollision` gates it: fail the build when a sibling steals the prompt.
+ * own prompts against the entire set, and records WHICH skill fired — a matrix
+ * whose diagonal is recall and whose off-diagonal mass is collision. The claims
+ * in `assert` gate it: fail the build when a sibling steals the prompt.
  *
  *   npx testbud eval examples/harness/skill-selection-collision.eval.mjs
  *
- * Claude-Code-only (it reads which skill the selector chose — Codex has no
- * skill-selection event), so it imports from `testbud/harness/claude-code`. Prompts are
- * auto-derived from each skill's description here (zero setup); pass your own for
- * a curated benchmark. Real model → real cost; needs `claude` + auth + a built dist/.
+ * Skills are spelled as they fire on Claude Code (`<plugin>:<skill>`). The
+ * battery runs on Sonnet unless `model` is written after the spread. Real model
+ * → real cost; needs `claude` + auth + a built dist/.
  */
-import { defineEval } from "../../dist/entries/index.js";
-import { assertNoCollision } from "../../dist/entries/harness/claude-code.js";
+import {
+  defineEval,
+  experimental_selectionMatrix,
+} from "../../dist/entries/eval.js";
 import { fileURLToPath } from "node:url";
 
 // A real, pinned vendored plugin with several skills — the case collisions matter.
-const pluginDir = fileURLToPath(
+const plugin = fileURLToPath(
   new URL("../../test/dogfood/superpowers@6fd4507", import.meta.url),
 );
 
 export default defineEval({
-  measureSelectionMatrix: {
-    // The old runner took its directory positionally; a
-    // description has no argument positions, so the directory is a field.
-    pluginDir,
-    // no `prompts` → auto-derived from each skill's description (zero setup)
-    trials: 1,
-  },
-  assert: (report) => {
-    // Gate: no skill may hijack a sibling's prompt more than 20% of the time.
-    // (Loosen maxOffDiagonal, or set maxPluginCollision, to taste.)
-    assertNoCollision(report, { maxOffDiagonal: 0.2 });
-    console.log(`\n✓ no collisions above threshold across ${report.n} run(s).`);
-  },
+  ...experimental_selectionMatrix({
+    plugin,
+    prompts: {
+      "superpowers:systematic-debugging": [
+        "The checkout test started failing after the last merge; find out why.",
+        "Requests to /api/orders hang about one time in ten. What is going on?",
+      ],
+      "superpowers:test-driven-development": [
+        "Add an `isEven(n)` function to utils.js — write it test-first.",
+        "Implement a stack class in stack.js. Use TDD.",
+      ],
+    },
+  }),
+  trials: 1,
+  // Gate: no skill may hijack a sibling's prompt more than 20% of the time.
+  assert: (r) => r.collision.every((c) => c.atMost(0.2, (v) => v.rate)),
 });
