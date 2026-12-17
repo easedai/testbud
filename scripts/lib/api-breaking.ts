@@ -1,0 +1,416 @@
+/**
+ * "Does this change to `api-surface/*.api.md` break a STABLE export?" — the pure
+ * half of the add-only gate (`scripts/check-api-breaking.ts` is the I/O half).
+ *
+ * After launch the public API only grows: a pull request that removes or changes
+ * a stable declaration must say so with a breaking Conventional-Commit title
+ * (`feat!:`), which is what cuts the major. Stable means a `@public` release tag,
+ * no `@deprecated`, and a name without the `experimental_` prefix; `@beta` and
+ * `@alpha` declarations carry no promise and are never findings.
+ *
+ * WHY A PARSER, AND PER DECLARATION. A declaration spans several report lines,
+ * so a line diff cannot tell an added optional field from a removed one. The
+ * report's markdown goes through markdown-it (the `ts` fences) and each fence
+ * through the TypeScript parser; every top-level statement is one declaration,
+ * keyed by its exported name (an `export { Local_2 as Name }` alias included).
+ *
+ * WHAT COUNTS AS BREAKING (semver-ts.org, where it is cheap to decide):
+ *   - a stable export removed or renamed (a move to another entry is a removal:
+ *     the import path a user wrote stops resolving);
+ *   - an interface or object-type member removed, made required, made optional,
+ *     or changed, or a required member added;
+ *   - a function, method or constructor whose parameter list changed other than
+ *     by appending optional parameters, or whose return type changed;
+ *   - an overload removed or changed.
+ * Anything else that changes a stable declaration's text is reported as breaking
+ * too: a union widened or narrowed, a generic constraint moved. The direction of
+ * a type's use (input or output) is not in the report, so the gate cannot tell a
+ * safe widening from an unsafe one; the honest escape is the `!` title.
+ *
+ * NOT FINDINGS: an added declaration, an added optional member, an appended
+ * optional parameter, a new overload, a member or declaration that was `@beta`,
+ * `@alpha`, `@deprecated` or `experimental_` at the base, a doc-comment or
+ * warning-comment change, and deprecating a stable declaration in place.
+ */
+import MarkdownIt from "markdown-it";
+import ts from "typescript";
+
+/** Why one stable declaration breaks its users. */
+export type Reason =
+  | { readonly kind: "removed" }
+  | { readonly kind: "member-removed"; readonly member: string }
+  | { readonly kind: "member-required"; readonly member: string }
+  | { readonly kind: "member-optional"; readonly member: string }
+  | { readonly kind: "member-added-required"; readonly member: string }
+  | { readonly kind: "member-changed"; readonly member: string }
+  | { readonly kind: "signature-changed" }
+  | { readonly kind: "changed" };
+
+/** One breaking change: which report, which declaration, why. */
+export interface Finding {
+  readonly file: string;
+  readonly name: string;
+  readonly reason: Reason;
+}
+
+/** One top-level declaration of a report, possibly several statements (overloads, merges). */
+interface Decl {
+  readonly name: string;
+  readonly stable: boolean;
+  readonly nodes: readonly ts.Statement[];
+  readonly source: ts.SourceFile;
+}
+
+const printer = ts.createPrinter({ removeComments: true });
+
+/** The `ts` code fences of an API Extractor report, read by a markdown parser. */
+function codeBlocks(markdown: string): string[] {
+  return new MarkdownIt()
+    .parse(markdown, {})
+    .filter((t) => t.type === "fence" && t.info.trim() === "ts")
+    .map((t) => t.content);
+}
+
+/**
+ * The `@tag` words of a node's leading `//` comments. API Extractor writes the
+ * release tags as one generated comment line (`// @public @deprecated`); the
+ * TypeScript scanner finds the comment, and the words are that emitter's tokens.
+ */
+function tagsOf(node: ts.Node, source: ts.SourceFile): Set<string> {
+  const text = source.getFullText();
+  const ranges = ts.getLeadingCommentRanges(text, node.getFullStart()) ?? [];
+  const words = ranges.flatMap((r) =>
+    text
+      .slice(r.pos + 2, r.end)
+      .trim()
+      .split(/\s+/),
+  );
+  return new Set(words.filter((w) => w.startsWith("@")));
+}
+
+/** Not `@beta`/`@alpha`/`@deprecated`, and no `experimental_` name. */
+function isStable(name: string, tags: ReadonlySet<string>): boolean {
+  if (name.startsWith("experimental_")) return false;
+  return !["@beta", "@alpha", "@deprecated", "@internal"].some((t) =>
+    tags.has(t),
+  );
+}
+
+/** The name a statement declares, if it declares exactly one. */
+function declaredName(stmt: ts.Statement): string | undefined {
+  if (ts.isVariableStatement(stmt)) {
+    const [first] = stmt.declarationList.declarations;
+    return first && ts.isIdentifier(first.name) ? first.name.text : undefined;
+  }
+  const named = stmt as ts.Statement & { name?: ts.Node };
+  return named.name &&
+    (ts.isIdentifier(named.name) || ts.isStringLiteral(named.name))
+    ? named.name.text
+    : undefined;
+}
+
+/** `export { Local_2 as Name }` — local name to exported name. */
+function aliases(source: ts.SourceFile): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const stmt of source.statements) {
+    if (!ts.isExportDeclaration(stmt) || stmt.moduleSpecifier) continue;
+    const clause = stmt.exportClause;
+    if (!clause || !ts.isNamedExports(clause)) continue;
+    for (const s of clause.elements)
+      out.set((s.propertyName ?? s.name).text, s.name.text);
+  }
+  return out;
+}
+
+/** Every declaration of one report, keyed by its exported name. */
+export function parseReport(markdown: string): Map<string, Decl> {
+  const out = new Map<string, Decl>();
+  for (const code of codeBlocks(markdown)) {
+    const source = ts.createSourceFile(
+      "report.d.ts",
+      code,
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    const alias = aliases(source);
+    for (const stmt of source.statements) {
+      const local = declaredName(stmt);
+      if (local === undefined) continue;
+      const name = alias.get(local) ?? local;
+      const prev = out.get(name);
+      // A merged or overloaded name is stable only if every statement of it is.
+      const stable =
+        isStable(name, tagsOf(stmt, source)) && (prev?.stable ?? true);
+      out.set(name, {
+        name,
+        stable,
+        source,
+        nodes: [...(prev?.nodes ?? []), stmt],
+      });
+    }
+  }
+  return out;
+}
+
+const print = (n: ts.Node, s: ts.SourceFile): string =>
+  printer.printNode(ts.EmitHint.Unspecified, n, s);
+
+type Member = ts.TypeElement | ts.ClassElement;
+
+/** A member's key: its name, or the kind of an unnamed signature. */
+function memberKey(m: Member, s: ts.SourceFile): string {
+  if (m.name) return m.name.getText(s);
+  if (ts.isCallSignatureDeclaration(m)) return "()";
+  if (ts.isConstructSignatureDeclaration(m) || ts.isConstructorDeclaration(m))
+    return "constructor";
+  if (ts.isIndexSignatureDeclaration(m)) return "[index]";
+  return print(m, s);
+}
+
+function groupMembers(
+  members: readonly Member[],
+  s: ts.SourceFile,
+): Map<string, Member[]> {
+  const out = new Map<string, Member[]>();
+  for (const m of members) {
+    const k = memberKey(m, s);
+    out.set(k, [...(out.get(k) ?? []), m]);
+  }
+  return out;
+}
+
+type SignatureLike = ts.SignatureDeclarationBase;
+
+const isOptionalParam = (p: ts.ParameterDeclaration): boolean =>
+  Boolean(p.questionToken ?? p.initializer ?? p.dotDotDotToken);
+
+/** Same type parameters and return type, base parameters a prefix, the rest optional. */
+function signatureCompatible(
+  b: SignatureLike,
+  bs: ts.SourceFile,
+  h: SignatureLike,
+  hs: ts.SourceFile,
+): boolean {
+  const list = (xs: ts.NodeArray<ts.Node> | undefined, s: ts.SourceFile) =>
+    (xs ?? []).map((x) => print(x, s)).join(",");
+  const opt = (x: ts.Node | undefined, s: ts.SourceFile) =>
+    x ? print(x, s) : "";
+  if (list(b.typeParameters, bs) !== list(h.typeParameters, hs)) return false;
+  if (opt(b.type, bs) !== opt(h.type, hs)) return false;
+  if (h.parameters.length < b.parameters.length) return false;
+  const prefixSame = b.parameters.every(
+    (p, i) => print(p, bs) === print(h.parameters[i] as ts.Node, hs),
+  );
+  return (
+    prefixSame && h.parameters.slice(b.parameters.length).every(isOptionalParam)
+  );
+}
+
+const isSignature = (n: ts.Node): n is ts.Node & SignatureLike =>
+  ts.isFunctionDeclaration(n) ||
+  ts.isMethodSignature(n) ||
+  ts.isMethodDeclaration(n) ||
+  ts.isConstructorDeclaration(n) ||
+  ts.isConstructSignatureDeclaration(n) ||
+  ts.isCallSignatureDeclaration(n);
+
+/**
+ * Base nodes against head nodes of one name (overloads included): every base
+ * node must survive unchanged, or a lone node may grow optional parameters.
+ */
+function nodesCompatible(
+  base: readonly ts.Node[],
+  bs: ts.SourceFile,
+  head: readonly ts.Node[],
+  hs: ts.SourceFile,
+): boolean {
+  const headTexts = new Set(head.map((n) => print(n, hs)));
+  if (base.every((n) => headTexts.has(print(n, bs)))) return true;
+  const [b] = base;
+  const [h] = head;
+  if (base.length !== 1 || head.length !== 1 || !b || !h) return false;
+  return isSignature(b) && isSignature(h) && signatureCompatible(b, bs, h, hs);
+}
+
+const memberStable = (m: Member, s: ts.SourceFile): boolean =>
+  isStable(memberKey(m, s), tagsOf(m, s));
+
+const isOptionalMember = (m: Member): boolean =>
+  Boolean((m as { questionToken?: ts.Node }).questionToken);
+
+/** A property with its `?` dropped, to tell "became required" from "changed". */
+function withoutQuestion(m: Member, s: ts.SourceFile): string {
+  if (ts.isPropertySignature(m))
+    return print(
+      ts.factory.updatePropertySignature(
+        m,
+        m.modifiers,
+        m.name,
+        undefined,
+        m.type,
+      ),
+      s,
+    );
+  return print(m, s);
+}
+
+function memberReason(
+  key: string,
+  b: readonly Member[],
+  bs: ts.SourceFile,
+  h: readonly Member[] | undefined,
+  hs: ts.SourceFile,
+): Reason | undefined {
+  if (!b.every((m) => memberStable(m, bs))) return undefined;
+  if (!h) return { kind: "member-removed", member: key };
+  if (nodesCompatible(b, bs, h, hs)) return undefined;
+  const [bm] = b;
+  const [hm] = h;
+  if (b.length === 1 && h.length === 1 && bm && hm) {
+    if (withoutQuestion(bm, bs) === withoutQuestion(hm, hs)) {
+      return isOptionalMember(bm)
+        ? { kind: "member-required", member: key }
+        : { kind: "member-optional", member: key };
+    }
+  }
+  return { kind: "member-changed", member: key };
+}
+
+/** Member-level reasons for two member lists of the same kind of container. */
+function memberReasons(
+  base: readonly Member[],
+  bs: ts.SourceFile,
+  head: readonly Member[],
+  hs: ts.SourceFile,
+  isClass: boolean,
+): Reason[] {
+  const b = groupMembers(base, bs);
+  const h = groupMembers(head, hs);
+  const changed = [...b].flatMap(([key, ms]) => {
+    const r = memberReason(key, ms, bs, h.get(key), hs);
+    return r ? [r] : [];
+  });
+  // A class is built by its constructor, never by an object literal, so a new
+  // class member breaks nobody; a new required interface member breaks every
+  // caller that builds the object.
+  const added = isClass
+    ? []
+    : [...h]
+        .filter(([key, ms]) => !b.has(key) && !ms.every(isOptionalMember))
+        .map(
+          ([key]): Reason => ({ kind: "member-added-required", member: key }),
+        );
+  return [...changed, ...added];
+}
+
+/** The members of a declaration whose shape is a member list, if it is one. */
+function membersOf(n: ts.Statement):
+  | {
+      readonly members: readonly Member[];
+      readonly header: ts.Node[];
+      readonly isClass: boolean;
+    }
+  | undefined {
+  if (ts.isInterfaceDeclaration(n))
+    return {
+      members: n.members,
+      header: [...(n.typeParameters ?? []), ...(n.heritageClauses ?? [])],
+      isClass: false,
+    };
+  if (ts.isClassDeclaration(n))
+    return {
+      members: n.members,
+      header: [
+        ...(n.modifiers ?? []),
+        ...(n.typeParameters ?? []),
+        ...(n.heritageClauses ?? []),
+      ],
+      isClass: true,
+    };
+  if (ts.isTypeAliasDeclaration(n) && ts.isTypeLiteralNode(n.type))
+    return {
+      members: n.type.members,
+      header: [...(n.typeParameters ?? [])],
+      isClass: false,
+    };
+  return undefined;
+}
+
+/** Why a stable declaration that still exists breaks its users, or nothing. */
+function changeReasons(base: Decl, head: Decl): Reason[] {
+  const [b] = base.nodes;
+  const [h] = head.nodes;
+  const lone = base.nodes.length === 1 && head.nodes.length === 1 && b && h;
+  const bm = lone ? membersOf(b) : undefined;
+  const hm = lone ? membersOf(h) : undefined;
+  if (bm && hm && b && h && b.kind === h.kind) {
+    const headerOf = (x: typeof bm, s: ts.SourceFile) =>
+      x.header.map((n) => print(n, s)).join(" ");
+    const header: Reason[] =
+      headerOf(bm, base.source) === headerOf(hm, head.source)
+        ? []
+        : [{ kind: "changed" }];
+    return [
+      ...header,
+      ...memberReasons(
+        bm.members,
+        base.source,
+        hm.members,
+        head.source,
+        bm.isClass,
+      ),
+    ];
+  }
+  if (nodesCompatible(base.nodes, base.source, head.nodes, head.source))
+    return [];
+  const fn = base.nodes.every(isSignature) && head.nodes.every(isSignature);
+  return [fn ? { kind: "signature-changed" } : { kind: "changed" }];
+}
+
+/**
+ * Every breaking change between two sets of reports, keyed by file name. A file
+ * missing on the head side removes every declaration it held.
+ */
+export function breakingChanges(
+  base: ReadonlyMap<string, string>,
+  head: ReadonlyMap<string, string>,
+): Finding[] {
+  return [...base].flatMap(([file, baseText]) => {
+    const before = parseReport(baseText);
+    const headText = head.get(file);
+    const after =
+      headText === undefined ? new Map<string, Decl>() : parseReport(headText);
+    return [...before.values()]
+      .filter((d) => d.stable)
+      .flatMap((d) => {
+        const now = after.get(d.name);
+        const reasons: Reason[] = now
+          ? changeReasons(d, now)
+          : [{ kind: "removed" }];
+        return reasons.map((reason) => ({ file, name: d.name, reason }));
+      });
+  });
+}
+
+/** One line per finding, the form the CLI prints. */
+export function formatFinding(f: Finding): string {
+  const at = `${f.file}: ${f.name}`;
+  switch (f.reason.kind) {
+    case "removed":
+      return `${at} — stable export removed`;
+    case "member-removed":
+      return `${at} — member \`${f.reason.member}\` removed`;
+    case "member-required":
+      return `${at} — member \`${f.reason.member}\` became required`;
+    case "member-optional":
+      return `${at} — member \`${f.reason.member}\` became optional`;
+    case "member-added-required":
+      return `${at} — required member \`${f.reason.member}\` added`;
+    case "member-changed":
+      return `${at} — member \`${f.reason.member}\` changed`;
+    case "signature-changed":
+      return `${at} — parameters or return type changed (only appending optional parameters is additive)`;
+    case "changed":
+      return `${at} — declaration changed`;
+  }
+}

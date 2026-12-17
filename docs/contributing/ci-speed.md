@@ -39,6 +39,8 @@ Added on 2026-12-11 for [#743](https://github.com/zernie/testbud/issues/743), me
 
 Added on 2026-12-13 for [#1215](https://github.com/zernie/testbud/issues/1215): one step in the `check` job, after `npm run check`, type-checks the published declarations under TypeScript 7.0.2 (`npx -p typescript@7.0.2 tsc --noEmit -p test/types/tsconfig.json`, the project `types:test` already compiles). Measured locally (Linux container, one run): 0.65 s for the compile including the npx start, 0.22 s with the compiler already on disk. The same project under TypeScript 5.9 took 1.75 s. It has `timeout-minutes: 2` and adds no new job, no checkout and no `npm ci`.
 
+Added on 2026-12-17: the `api-breaking` gate (`scripts/check-api-breaking.ts`), one more command in the parallel stage of `npm run check` in the `check` job, plus the `PR_TITLE` variable on that step. Measured locally (Linux container, three runs against `origin/main`): 0.67 to 0.80 s wall-clock, all of it parsing 14 reports twice with markdown-it and the TypeScript parser. Its test, `scripts/lib/api-breaking.test.ts`, took 2.8 s in vitest (1.5 s of it the one CLI run over a temporary git repository) and lands in one `test-shard`. No new job, no checkout, no `npm ci`: the `check` job already fetches full history for `check-budget-shrink.mjs`.
+
 ## The per-file budget
 
 The `test` job prints every test file that ran longer than the budget in [`test/file-budget.json`](../../test/file-budget.json), as a warning annotation on that file. `scripts/test-file-budget.ts` reads vitest's JSON report. The workflow only passes it the report path.

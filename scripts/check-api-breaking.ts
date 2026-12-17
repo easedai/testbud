@@ -1,0 +1,106 @@
+/**
+ * The add-only gate on the public API: a pull request that removes or changes a
+ * STABLE declaration in `api-surface/*.api.md` fails unless its title is a
+ * breaking Conventional Commit (`feat!:`, `fix(scope)!:`). The classifier is
+ * `scripts/lib/api-breaking.ts`; this file only reads git and prints.
+ *
+ * The base is the merge-base of HEAD and `--base`, like `check-budget-shrink.mjs`:
+ * the reports cannot vouch for themselves. On a push to `main` the merge-base is
+ * HEAD, so nothing differs and the gate passes. Whether a title is breaking is
+ * asked of the release's own parser (`judge` in `check-pr-title.ts`), so the gate
+ * and semantic-release cannot disagree about a `!`.
+ *
+ * Usage: node scripts/check-api-breaking.ts --base <ref> [--title "<pr title>"]
+ * Exit: 0 no breaking change (or a breaking title), 1 a breaking change, 2 usage or git.
+ */
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { breakingChanges, formatFinding } from "./lib/api-breaking.ts";
+import { analyzerOptions, judge } from "./check-pr-title.ts";
+
+const DIR = "api-surface";
+
+const git = (...args: string[]): string =>
+  execFileSync("git", args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+/** The `*.api.md` reports at a commit, by file name. */
+function reportsAt(commit: string): Map<string, string> {
+  const names = git("ls-tree", "--name-only", `${commit}:${DIR}`)
+    .split("\n")
+    .filter((n) => n.endsWith(".api.md"));
+  return new Map(names.map((n) => [n, git("show", `${commit}:${DIR}/${n}`)]));
+}
+
+/** The `*.api.md` reports in the working tree, by file name. */
+function reportsOnDisk(root: string): Map<string, string> {
+  const names = readdirSync(join(root, DIR)).filter((n) =>
+    n.endsWith(".api.md"),
+  );
+  return new Map(
+    names.map((n) => [n, readFileSync(join(root, DIR, n), "utf8")]),
+  );
+}
+
+/**
+ * Does this title cut a major when it lands on main? An empty title is no pull
+ * request (a push to main). The release options are this repository's own.
+ */
+export async function titleIsBreaking(title: string): Promise<boolean> {
+  if (title.trim() === "") return false;
+  const options = analyzerOptions(join(import.meta.dirname, ".."));
+  const verdict = await judge(title, options);
+  return verdict.kind === "ok" && verdict.release === "major";
+}
+
+async function main(): Promise<number> {
+  const { values } = parseArgs({
+    options: { base: { type: "string" }, title: { type: "string" } },
+  });
+  if (values.base === undefined) {
+    console.error("api-breaking: --base <ref> is required");
+    return 2;
+  }
+  let mergeBase: string;
+  try {
+    mergeBase = git("merge-base", "HEAD", values.base).trim();
+  } catch (error) {
+    console.error(
+      `✗ api-breaking: cannot find the merge-base of HEAD and ${values.base} (${String(error).split("\n")[0]}). ` +
+        "Fetch the base branch (CI: actions/checkout with fetch-depth: 0).",
+    );
+    return 2;
+  }
+  const findings = breakingChanges(
+    reportsAt(mergeBase),
+    reportsOnDisk(process.cwd()),
+  );
+  const at = `${values.base} (${mergeBase.slice(0, 7)})`;
+  if (findings.length === 0) {
+    console.log(
+      `✓ api-breaking: no stable export removed or changed against ${at}`,
+    );
+    return 0;
+  }
+  if (await titleIsBreaking(values.title ?? "")) {
+    console.log(
+      `✓ api-breaking: ${String(findings.length)} breaking change(s) against ${at}, declared by the title's "!"`,
+    );
+    return 0;
+  }
+  for (const f of findings) console.error(`✗ ${formatFinding(f)}`);
+  console.error(
+    `api-breaking: ${String(findings.length)} stable declaration(s) removed or changed against ${at}. ` +
+      "Make it additive (a new optional field or parameter, a new export, deprecate instead of remove), " +
+      'or mark the pull request breaking with a "!" title (feat!: …) and push again (a re-run reads the old title); see STABILITY.md.',
+  );
+  return 1;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  process.exitCode = await main();
+}
