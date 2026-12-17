@@ -14,7 +14,9 @@
  *      promises, so a module that awaits nothing cannot have run one;
  *   2. no import of a paid runner at all — after the migration the paid subpath
  *      is not part of an eval file's vocabulary;
- *   3. a `defineEval({…})` default export declaring EXACTLY ONE measurement.
+ *   3. a `defineEval({…})` default export declaring EXACTLY ONE form: one
+ *      measurement key, or the six-concept shape (a spread battery, or
+ *      `cases`, `task`, `score` and `report` written out).
  *
  * None is the whole property alone. (1) without (2) would pass a file that
  * called a runner and dropped the promise; (2) without (1) would pass a file
@@ -120,6 +122,37 @@ export function declaredKeys(sf: ts.SourceFile): string[] {
     .filter((n) => (KINDS as readonly string[]).includes(n));
 }
 
+/** The batteries a six-concept eval spreads in, as `testbud/eval` exports them. */
+const BATTERIES = ["triggerRate", "abTest"] as const;
+const BATTERY_NAMES: ReadonlySet<string> = new Set(BATTERIES);
+
+/** The four pieces a hand-written six-concept eval spells out. */
+const SIX_CONCEPT = ["cases", "task", "score", "report"] as const;
+
+/**
+ * The forms a `defineEval({…})` literal declares: each measurement key it
+ * names, plus `"six-concept"` when it spreads a battery or spells out all of
+ * cases, task, score and report. Pure. A correct file declares exactly one.
+ */
+export function declaredForms(sf: ts.SourceFile): string[] {
+  const arg = defineEvalArg(sf);
+  if (arg === null) return [];
+  const names = arg.properties.map(
+    (pr) => pr.name?.getText().replace(/^["']|["']$/g, "") ?? "",
+  );
+  const spreadsBattery = arg.properties.some(
+    (pr) =>
+      ts.isSpreadAssignment(pr) &&
+      ts.isCallExpression(pr.expression) &&
+      BATTERY_NAMES.has(pr.expression.expression.getText()),
+  );
+  const spelledOut = SIX_CONCEPT.every((k) => names.includes(k));
+  return [
+    ...declaredKeys(sf),
+    ...(spreadsBattery || spelledOut ? ["six-concept"] : []),
+  ];
+}
+
 /** The three measurements, mirrored from `EVAL_KINDS` (asserted below). */
 const KINDS = [
   "runEval",
@@ -151,9 +184,9 @@ describe("every eval file in this repo describes its eval", () => {
       `${f}: the module body awaits — importing this file does work`,
     );
     assert.deepEqual(
-      declaredKeys(sf).length,
+      declaredForms(sf).length,
       1,
-      `${f}: must declare EXACTLY one measurement (found ${JSON.stringify(declaredKeys(sf))})`,
+      `${f}: must declare EXACTLY one form (found ${JSON.stringify(declaredForms(sf))})`,
     );
     const paid = importedNames(sf).filter((n) =>
       (PAID as readonly string[]).includes(n),
@@ -259,4 +292,60 @@ test("the exactly-one check fires on a typo and on a double declaration", () => 
     `module.exports = defineEval({ measureTriggerRate: {} });\n`,
   );
   assert.deepEqual(declaredKeys(cjs), ["measureTriggerRate"]);
+});
+
+test("the exactly-one-form check accepts the six-concept shape and refuses a mix", () => {
+  // Guards: a battery spread is one form, so a rewritten example passes.
+  assert.deepEqual(
+    declaredForms(
+      parse(
+        "x.eval.mjs",
+        `export default defineEval({ ...triggerRate({}), trials: 3 });\n`,
+      ),
+    ),
+    ["six-concept"],
+  );
+  // Guards: the four pieces written out are the same form.
+  assert.deepEqual(
+    declaredForms(
+      parse(
+        "x.eval.mjs",
+        `export default defineEval({ cases, trials: 1, task, score, report });\n`,
+      ),
+    ),
+    ["six-concept"],
+  );
+  // Guards: three of the four pieces is not a form, so a dropped piece fails.
+  assert.deepEqual(
+    declaredForms(
+      parse(
+        "x.eval.mjs",
+        `export default defineEval({ cases, task, score });\n`,
+      ),
+    ),
+    [],
+  );
+  // Guards: an old key beside a battery is two forms, not one.
+  assert.deepEqual(
+    declaredForms(
+      parse(
+        "x.eval.mjs",
+        `export default defineEval({ runEval: {}, ...abTest({}) });\n`,
+      ),
+    ),
+    ["runEval", "six-concept"],
+  );
+  // Guards: a spread of something that is not a battery declares nothing.
+  assert.deepEqual(
+    declaredForms(
+      parse("x.eval.mjs", `export default defineEval({ ...other() });\n`),
+    ),
+    [],
+  );
+});
+
+test("the battery list here names what testbud/eval exports", async () => {
+  // Guards: a renamed battery would make every file that spreads it fail here.
+  const entry: Record<string, unknown> = await import("./entries/eval.js");
+  for (const b of BATTERIES) assert.equal(typeof entry[b], "function", b);
 });
