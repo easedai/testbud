@@ -1,7 +1,5 @@
 # `testbud/eval/score` and `testbud/eval/testing`
 
-> **Beta.** Usable, but may change in a minor release. See [STABILITY.md](../../STABILITY.md).
-
 The pieces an eval scores its runs with, and the kit to test them without a
 model run.
 
@@ -46,7 +44,7 @@ it. So every piece here keeps the gap visible:
 
 ### When `abDelta` gives a verdict
 
-Its options are `AbDeltaOptions`: the `baseline` and `treatment` arms, which direction is `better`, and the significance level `alpha` (0.05 when omitted).
+Its options are `AbDeltaOptions`: the `baseline` and `treatment` arms, which direction is `better`, and the significance level `alpha` (0.05 when omitted). What each run scores for it is a `Score`: a number, or a boolean counted as 1 or 0. The check `passes` takes has the type `PassCheck`, the shape of any `check.*` from `testbud`.
 
 `abDelta` answers `"better"` or `"worse"` only when the two arms differ beyond
 noise; otherwise it is cannot tell. The test follows the score's type:

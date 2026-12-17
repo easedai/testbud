@@ -8,7 +8,7 @@
 // Warning: (ae-forgotten-export) The symbol "Sample" needs to be exported by the entry point testing.d.ts
 // Warning: (ae-forgotten-export) The symbol "Dropped" needs to be exported by the entry point testing.d.ts
 //
-// @beta
+// @public
 export function runReport<V, R, C>(agg: Aggregator<V, R, C>, samples: readonly Sample<C, V>[], dropped: readonly Dropped<C>[]): R;
 
 // (No @packageDocumentation comment for this package)

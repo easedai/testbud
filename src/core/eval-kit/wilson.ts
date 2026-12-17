@@ -15,7 +15,7 @@ import { wilson, type Interval } from "../evidence.js";
  * @param n - runs, a whole number >= 1
  * @param alpha - 1 - confidence, in (0, 1); 0.05 by default
  *
- * @beta
+ * @public
  */
 export function wilsonBounds(k: number, n: number, alpha = 0.05): Interval {
   if (!Number.isInteger(n) || n < 1 || !Number.isInteger(k) || k < 0 || k > n)

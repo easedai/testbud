@@ -169,11 +169,13 @@ BUILD + TOOLING + GENERATED:
       },
     ),
 
-    "experimental-names-carry-the-warning": guidance(
-      "If we EXPORT it and it is not stable, its NAME starts with `experimental_`.",
+    "export-naming": enforce(
+      "local/experimental-name",
+      "Unstable exports carry an `experimental_` name, `@experimental` and `@beta`, each implying the others (this lint), and stable ones `@public`; a name has one entry bar a `@deprecated` copy (scripts/export-gates.test.ts); `paid_` marks the last name before money is spent (scripts/check-export-prefixes.mjs); verb, noun, combinator and `define…` naming is guidance only.",
       {
-        details: file("docs/contributing/rules.md"),
-        anchor: "experimental-names-carry-the-warning",
+        render: "line",
+        details: file("STABILITY.md"),
+        anchor: "naming",
       },
     ),
     "never-skip-tests": guidance("All tests must pass.", {

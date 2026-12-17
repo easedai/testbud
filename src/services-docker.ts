@@ -229,6 +229,7 @@ function numericNow(): number {
  * lifecycle is unit-testable with fakes.
  *
  * @experimental
+ * @beta
  */
 export function experimental_makeDockerRuntime(
   deps: {

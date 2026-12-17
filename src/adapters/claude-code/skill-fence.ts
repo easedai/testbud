@@ -342,6 +342,7 @@ export const claudeCodeSkillFence: SkillFencePort = {
  *   ],
  *
  * @experimental
+ * @beta
  */
 export function experimental_skillTarget(
   options: ClaudeCodeSkillOptions,

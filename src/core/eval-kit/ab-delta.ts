@@ -45,7 +45,7 @@ export interface AbDeltaValue {
 /**
  * The two arms an A/B compares, which way is better, and the test's level.
  *
- * @beta
+ * @public
  */
 export interface AbDeltaOptions<A extends string> {
   /** The arm compared against. */
@@ -87,7 +87,13 @@ type Plan<C> = {
   readonly alpha: number;
   readonly arm: (c: C) => string;
 };
-type Score = number | boolean;
+/**
+ * What one run scores for {@link abDelta}: a number (a duration, a count) or a
+ * pass/fail, which counts as 1 or 0.
+ *
+ * @public
+ */
+export type Score = number | boolean;
 type Arms<C> = {
   readonly b: readonly Sample<C, Score>[];
   readonly t: readonly Sample<C, Score>[];
@@ -212,7 +218,7 @@ function planOf<C>(
  * @param given.better - which way is an improvement
  * @param given.alpha - the test's level, 0 < alpha < 1 (default 0.05)
  *
- * @beta
+ * @public
  */
 export function abDelta<C, const A extends string>(
   arm: (c: C) => A,

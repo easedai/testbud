@@ -36,12 +36,14 @@ const tester = new RuleTester({
 });
 
 const doc = (tag: string) => `/**\n * ${tag}\n */\n`;
+/** The doc of an unstable export: `@experimental`, and the `@beta` API Extractor reads. */
+const unstable = doc("@experimental\n * @beta");
 
 tester.run("experimental-name", rule as never, {
   valid: [
     {
       name: "carries the prefix",
-      code: doc("@experimental") + "export function experimental_widget() {}",
+      code: unstable + "export function experimental_widget() {}",
     },
     {
       name: "no tag at all — most of the codebase",
@@ -52,11 +54,11 @@ tester.run("experimental-name", rule as never, {
       // Every prefixed symbol on the pre-gate surface was a function, while
       // ServiceSpec / ServiceHandle / ContainerRuntime were plain. Pulling types
       // in opens with 6 cosmetic renames against 1 real finding.
-      code: doc("@experimental") + "export type Widget = { a: number };",
+      code: unstable + "export type Widget = { a: number };",
     },
     {
       name: "an INTERFACE — same reason",
-      code: doc("@experimental") + "export interface Widget { a: number }",
+      code: unstable + "export interface Widget { a: number }",
     },
     {
       name: "a FILE-level tag documents the module, not the symbol under it",
@@ -70,7 +72,7 @@ tester.run("experimental-name", rule as never, {
     },
     {
       name: "not exported — the rule is about what we ship",
-      code: doc("@experimental") + "function widget() {}",
+      code: unstable + "function widget() {}",
     },
     {
       name: "a re-export that KEEPS the prefix",
@@ -93,7 +95,7 @@ tester.run("experimental-name", rule as never, {
     {
       name: "a tagged local that already carries the prefix, exported separately",
       code:
-        doc("@experimental") +
+        unstable +
         "const experimental_widget = () => {};\nexport { experimental_widget };",
     },
     {
@@ -102,15 +104,13 @@ tester.run("experimental-name", rule as never, {
     },
     {
       name: "a default export that already carries the prefix",
-      code:
-        doc("@experimental") +
-        "export default function experimental_widget() {}",
+      code: unstable + "export default function experimental_widget() {}",
     },
     {
       name: "an ANONYMOUS default — no name to carry the marker",
       // Not an oversight: a name-based convention has nothing to say about a
       // call site that names nothing. Stated so the silence is readable.
-      code: doc("@experimental") + "export default function () {};",
+      code: unstable + "export default function () {};",
     },
     {
       name: "an UNtagged default export",
@@ -133,16 +133,13 @@ tester.run("experimental-name", rule as never, {
     },
     {
       name: "a destructured export that already carries the prefix",
-      code:
-        doc("@experimental") + "export const { experimental_widget } = source;",
+      code: unstable + "export const { experimental_widget } = source;",
     },
     {
       name: "a same-named local from ANOTHER module — not ours to judge",
       // `export { widget } from "./x.js"` re-exports someone else's `widget`;
       // the tagged local of the same name in this file is a different binding.
-      code:
-        doc("@experimental") +
-        'const widget = 1;\nexport { widget } from "./x.js";',
+      code: unstable + 'const widget = 1;\nexport { widget } from "./x.js";',
     },
   ],
   invalid: [
@@ -161,7 +158,7 @@ tester.run("experimental-name", rule as never, {
     },
     {
       name: "tagged, exported, unprefixed",
-      code: doc("@experimental") + "export function widget() {}",
+      code: unstable + "export function widget() {}",
       // Matched on the rendered MESSAGE, not the id: the id alone would pass
       // even if the rule named the wrong symbol or suggested the wrong
       // replacement, and both are the substance of what it reports.
@@ -174,18 +171,19 @@ tester.run("experimental-name", rule as never, {
       // `pipe`) was invisible: 2 of 8 `@experimental` and 31 of 39 `@internal`
       // declarations were skipped. Deleting this test restores that blindness.
       code:
-        doc("@experimental — surface may change without a major bump.") +
-        "export function widget() {}",
+        doc(
+          "@experimental — surface may change without a major bump.\n * @beta",
+        ) + "export function widget() {}",
       errors: 1,
     },
     {
       name: "a const, not only a function",
-      code: doc("@experimental") + "export const widget = () => {};",
+      code: unstable + "export const widget = () => {};",
       errors: 1,
     },
     {
       name: "a class",
-      code: doc("@experimental") + "export class Widget {}",
+      code: unstable + "export class Widget {}",
       errors: 1,
     },
     {
@@ -193,7 +191,7 @@ tester.run("experimental-name", rule as never, {
       // An unexplained exemption is how a gate gets emptied one silent line at
       // a time. `\s+\S` alone would be satisfied by the newline plus the JSDoc
       // continuation `*`, so the reason must be on the marker's own line.
-      code: "/**\n * testbud:experimental-name-ok\n * @experimental\n */\nexport function widget() {}",
+      code: "/**\n * testbud:experimental-name-ok\n * @experimental\n * @beta\n */\nexport function widget() {}",
       errors: 1,
     },
     {
@@ -202,16 +200,14 @@ tester.run("experimental-name", rule as never, {
       // sees it (no `export` modifier) and the aliasing branch skipped it (the
       // local has no prefix to strip), so a tagged callable reached consumers
       // under a stable-looking name with nothing complaining.
-      code:
-        doc("@experimental") + "const widget = () => {};\nexport { widget };",
+      code: unstable + "const widget = () => {};\nexport { widget };",
       errors: [{ message: /is tagged @experimental and is exported here/u }],
     },
     {
       name: "…and the export may legally PRECEDE the declaration it names",
       // Which is why the judgement is deferred to Program:exit rather than made
       // when the specifier is visited.
-      code:
-        "export { widget };\n" + doc("@experimental") + "function widget() {}",
+      code: "export { widget };\n" + unstable + "function widget() {}",
       errors: 1,
     },
     {
@@ -219,35 +215,34 @@ tester.run("experimental-name", rule as never, {
       // 🔴 ExportNamedDeclaration never fires for `export default`, so this
       // shipped unchecked while the rule's header and STABILITY.md both claimed
       // every exported declaration was covered.
-      code: doc("@experimental") + "export default function widget() {}",
+      code: unstable + "export default function widget() {}",
       errors: [{ message: /`widget`.*not named `experimental_widget`/u }],
     },
     {
       name: "a tagged default-exported CLASS, same path",
-      code: doc("@experimental") + "export default class Widget {}",
+      code: unstable + "export default class Widget {}",
       errors: 1,
     },
     {
       name: "a DESTRUCTURED export binding — object pattern",
       // `export const { widget } = source` binds a real name; filtering to
       // top-level Identifiers returned nothing for it and let it through.
-      code: doc("@experimental") + "export const { widget } = source;",
+      code: unstable + "export const { widget } = source;",
       errors: [{ message: /`widget`.*not named `experimental_widget`/u }],
     },
     {
       name: "a destructured export with a RENAME — the bound name is what ships",
-      code: doc("@experimental") + "export const { inner: widget } = source;",
+      code: unstable + "export const { inner: widget } = source;",
       errors: 1,
     },
     {
       name: "an ARRAY destructured export",
-      code: doc("@experimental") + "export const [widget] = source;",
+      code: unstable + "export const [widget] = source;",
       errors: 1,
     },
     {
       name: "a destructured export with a DEFAULT",
-      code:
-        doc("@experimental") + "export const { widget = fallback } = source;",
+      code: unstable + "export const { widget = fallback } = source;",
       errors: 1,
     },
     {
@@ -255,8 +250,158 @@ tester.run("experimental-name", rule as never, {
       // This is the case the predecessor let through. Nothing here says the
       // symbol is public, and it is still reported: an internal reader trusts
       // the name exactly as an external one does. See the header.
-      code: doc("@experimental") + "export function internalHelper() {}",
+      code: unstable + "export function internalHelper() {}",
       errors: 1,
+    },
+  ],
+});
+
+/**
+ * The three directions added beside "tagged ⇒ named": the prefix, `@experimental`
+ * and `@beta` each imply the other two. Each direction fires on its planted
+ * defect and stays silent on the correct input next door.
+ */
+tester.run("experimental-name: prefix ⇔ @experimental ⇔ @beta", rule as never, {
+  valid: [
+    // Guards: a stable export is never reported (silent on correct).
+    {
+      name: "a stable export: plain name, @public",
+      code: doc("@public") + "export function widget() {}",
+    },
+    // Guards: types stay out of scope, as decided.
+    {
+      name: "a @beta TYPE under a plain name — types stay exempt",
+      code: doc("@beta") + "export type Widget = { a: number };",
+    },
+    // Guards: a second tag on the same line is still read as a tag.
+    {
+      name: "the tags on one line count as tags",
+      code: "/** @experimental @beta */\nexport function experimental_widget() {}",
+    },
+    // Guards: prose that names a tag is not a tag (no false positive).
+    {
+      name: "@beta mentioned in prose is not a tag",
+      code:
+        doc("Was @beta until it was promoted.\n * @public") +
+        "export function widget() {}",
+    },
+    // Guards: an overloaded body without its own doc is not reported as untagged.
+    {
+      name: "an overloaded function: the doc on its first signature counts for the body",
+      code:
+        unstable +
+        "export function experimental_widget(a: string): string;\n" +
+        "export function experimental_widget(a: number): number;\n" +
+        "export function experimental_widget(a: unknown): unknown {\n  return a;\n}",
+    },
+    // Guards: a re-export from another file is not judged here.
+    {
+      name: "a prefixed name re-exported from another module is judged where it is declared",
+      code: 'export { experimental_widget } from "./x.js";',
+    },
+    // Guards: a file-level @module block does not condemn the export under it.
+    {
+      name: "the declaration's OWN doc decides, not a file-level @module block above it",
+      code:
+        "/**\n * @experimental\n * @module demo\n */\n\n" +
+        doc("@public") +
+        "export function widget() {}",
+    },
+    // Guards: the opt-out with a reason lifts the new directions too.
+    {
+      name: "a @beta export opted out with a reason",
+      code: "/**\n * testbud:experimental-name-ok pinned for an external caller\n * @beta\n */\nexport function widget() {}",
+    },
+  ],
+  invalid: [
+    // Guards: prefix ⇒ @experimental: an untagged experimental_ name is caught.
+    {
+      name: "prefixed, no doc at all",
+      code: "export function experimental_widget() {}",
+      errors: [
+        { message: /`experimental_widget` is named `experimental_` but/u },
+      ],
+    },
+    // Guards: prefix ⇒ @experimental: @public does not stand in for the tag.
+    {
+      name: "prefixed and @public — the name and the release tag disagree",
+      code: doc("@public") + "export const experimental_widget = 1;",
+      errors: [{ messageId: "untagged" }],
+    },
+    // Guards: prefix ⇒ @experimental: one finding, not two, for one missing tag.
+    {
+      name: "prefixed and @beta but not @experimental — one finding, one fix",
+      code: doc("@beta") + "export function experimental_widget() {}",
+      errors: [{ messageId: "untagged" }],
+    },
+    // Guards: prefix ⇒ @experimental through the specifier path.
+    {
+      name: "a prefixed local exported separately, untagged",
+      code: "const experimental_widget = 1;\nexport { experimental_widget };",
+      errors: [{ messageId: "untagged" }],
+    },
+    // Guards: @beta ⇒ @experimental: a @beta export under a plain name is caught.
+    {
+      name: "@beta under a plain name",
+      code: doc("@beta") + "export function widget() {}",
+      errors: [{ message: /`widget` is tagged @beta but not @experimental/u }],
+    },
+    // Guards: @beta ⇒ @experimental through the specifier path.
+    {
+      name: "@beta on a local exported separately",
+      code: doc("@beta") + "const widget = 1;\nexport { widget };",
+      errors: [{ messageId: "betaNotExperimental" }],
+    },
+    // Guards: @beta ⇒ @experimental through the default-export path.
+    {
+      name: "@beta on a default export",
+      code: doc("@beta") + "export default function widget() {}",
+      errors: [{ messageId: "betaNotExperimental" }],
+    },
+    // Guards: an overloaded name is judged once.
+    {
+      name: "@beta on an overloaded function is reported once, not once per signature",
+      code:
+        doc("@beta") +
+        "export function widget(a: string): string;\n" +
+        "export function widget(a: unknown): unknown {\n  return a;\n}",
+      errors: [{ messageId: "betaNotExperimental" }],
+    },
+    // Guards: the declaration's own doc is read even below a @module block.
+    {
+      name: "a @module block above does not hide the declaration's own @beta",
+      code:
+        "/**\n * @module demo\n */\n\n" +
+        doc("@beta") +
+        "export function widget() {}",
+      errors: [{ messageId: "betaNotExperimental" }],
+    },
+    // Guards: @experimental ⇒ @beta: API Extractor would otherwise publish it under another release tag.
+    {
+      name: "@experimental without @beta",
+      code: doc("@experimental") + "export function experimental_widget() {}",
+      errors: [
+        {
+          message:
+            /`experimental_widget` is tagged @experimental but not @beta/u,
+        },
+      ],
+    },
+    // Guards: @experimental ⇒ @beta: @public is not enough.
+    {
+      name: "@experimental with @public instead of @beta",
+      code:
+        doc("@experimental\n * @public") +
+        "export function experimental_widget() {}",
+      errors: [{ messageId: "notBeta" }],
+    },
+    // Guards: @experimental ⇒ @beta through the specifier path.
+    {
+      name: "@experimental without @beta on a local exported separately",
+      code:
+        doc("@experimental") +
+        "const experimental_widget = 1;\nexport { experimental_widget };",
+      errors: [{ messageId: "notBeta" }],
     },
   ],
 });

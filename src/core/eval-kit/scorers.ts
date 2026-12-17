@@ -14,7 +14,7 @@ import type { Run } from "./run.js";
  * "cannot tell" on an adapter that does not observe skill firing (never "none
  * fired").
  *
- * @beta
+ * @public
  */
 export const whichSkill = <C = unknown>(): Scorer<
   string | null,
@@ -33,7 +33,7 @@ export const whichSkill = <C = unknown>(): Scorer<
  * The run's cost in USD; "cannot tell" when the harness reported none (a
  * harness that reports no USD, a run the timeout killed), never 0.
  *
- * @beta
+ * @public
  */
 export const cost = <C = unknown>(): Scorer<number, C, Pick<Run, "usage">> =>
   scorer<number, C, Pick<Run, "usage">>({ id: "testbud:cost" }, (run, ctx) =>

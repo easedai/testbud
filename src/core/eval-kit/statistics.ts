@@ -69,7 +69,7 @@ export interface RateValue {
 /**
  * The share of boolean scores that are true, with its Wilson interval; over no scored run it is unmeasured.
  *
- * @beta
+ * @public
  */
 export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
   typed<boolean, Stat<RateValue>, C>(
@@ -150,7 +150,7 @@ const meanOf = <C>(id: string) =>
 /**
  * Mean cost and mean duration over the scored runs; totals over every run are the engine's bill.
  *
- * @beta
+ * @public
  */
 export const usage = <C = unknown>(): Aggregator<unknown, UsageValue, C> =>
   aggregator<unknown, UsageValue, C>({ id: "testbud:usage" }, (s, info) => ({

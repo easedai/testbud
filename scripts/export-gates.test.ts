@@ -6,7 +6,8 @@
  * `check-dist-types.mjs`, each proved here against a fixture that must FAIL):
  *
  *   1. every export carries a release tag   — the fixture below fails untagged
- *   2. one name, one entry                  — no name in two entries' exports
+ *   2. one name, one entry                  — no name in two entries' exports,
+ *                                             bar a copy @deprecated at its declaration
  *   3. a function budget per entry          — api-surface/budget.json
  *   4. the entry table lists every entry   — docs/api/README.md equals package.json exports
  *
@@ -54,33 +55,83 @@ describe("gate 2: one name, one entry", () => {
     experimental_agent:
       "generic builder in testbud/spec; testbud/harness/claude-code re-exports it typed against Claude Code's tool catalog. Goes away with #517 (tools typed from the declared harnesses, not from the import path).",
     experimental_skill: "same pair as experimental_agent; goes away with #517.",
-    defineEval:
-      "the free root declares an eval; testbud/eval re-exports the same function beside the eval kit's pieces, so a file built from them imports from one door. Goes away when the root's eval kind keys are deleted at the next major.",
   };
 
-  function homes(): Map<string, string[]> {
+  /**
+   * Each name's LIVE homes: the entries that export it, minus those whose copy
+   * is `@deprecated` at its declaration. A deprecated copy left at an old door
+   * (the root's `defineEval`) is how a name moves without breaking an import,
+   * and the editor strikes it through, so it is not a second home.
+   */
+  function homes(of: Entries): Map<string, string[]> {
     const byName = new Map<string, string[]>();
-    for (const [key, e] of entries) {
+    for (const [key, e] of of) {
       for (const name of new Set([...e.values.keys(), ...e.types])) {
+        if (e.deprecated.has(name)) continue;
         byName.set(name, [...(byName.get(name) ?? []), key]);
       }
     }
     return byName;
   }
 
-  test("no runtime or type name is exported by two entries (bar the reasoned list)", () => {
-    const collisions = [...homes()]
+  const collisions = (of: Entries): string[] =>
+    [...homes(of)]
       .filter(([name, keys]) => keys.length > 1 && !(name in SHARED))
       .map(([name, keys]) => `${name}: ${keys.join(", ")}`);
+
+  test("no runtime or type name is exported by two entries (bar a @deprecated copy and the reasoned list)", () => {
+    // Guards: one name, one entry, over every entry of package.json exports.
     assert.deepEqual(
-      collisions,
+      collisions(entries),
       [],
-      "a name has ONE home: move it to its audience's entry and delete the other export",
+      "a name has ONE home: move it to its audience's entry, and delete the other export or declare it there with @deprecated",
     );
   });
 
+  test("a duplicate fails unless one copy is @deprecated at its declaration", () => {
+    const dir = mkdtempSync(join(tmpdir(), "one-home-"));
+    try {
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "fx",
+          type: "module",
+          exports: { ".": "./root.ts", "./eval": "./eval.ts" },
+        }),
+      );
+      writeFileSync(
+        join(dir, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: { module: "nodenext", strict: true },
+        }),
+      );
+      writeFileSync(join(dir, "impl.ts"), "export function widget() {}\n");
+      writeFileSync(
+        join(dir, "eval.ts"),
+        'export { widget } from "./impl.js";\n',
+      );
+      const root = (doc: string): Entries => {
+        writeFileSync(
+          join(dir, "root.ts"),
+          'import { widget as impl } from "./impl.js";\n' +
+            `${doc}export const widget: typeof impl = impl;\n`,
+        );
+        return entryExports(dir);
+      };
+      // Guards: a name exported by two entries is a collision.
+      assert.deepEqual(collisions(root("")), ["widget: ., ./eval"]);
+      // Guards: a copy @deprecated at its own declaration is not a second home.
+      assert.deepEqual(
+        collisions(root('/** @deprecated Import widget from "fx/eval". */\n')),
+        [],
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("every name on the shared list still collides (delete it when it stops)", () => {
-    const byName = homes();
+    const byName = homes(entries);
     for (const name of Object.keys(SHARED)) {
       assert.ok(
         (byName.get(name) ?? []).length > 1,

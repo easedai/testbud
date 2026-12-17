@@ -10,6 +10,8 @@ For signatures and option types, see the generated [API reference](https://zerni
 | -------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------ | --------- |
 | `testbud`                        | anyone testing a harness: run a hook, script or agent, assert with `check`   | [testbud.md](testbud.md)                         | stable    |
 | `testbud/eval`                   | measuring on a real model: A/B runs, skill trigger rates, reading the report | [eval.md](eval.md)                               | stable    |
+| `testbud/eval/score`             | the scorers, statistics and combinators an eval reduces runs with            | [eval-score.md](eval-score.md)                   | stable    |
+| `testbud/eval/testing`           | unit-testing an eval's own statistics on recorded runs, no model             | [eval-score.md](eval-score.md)                   | stable    |
 | `testbud/spec`                   | authors of a `.spec.ts` instruction-file spec                                | [spec.md](spec.md)                               | stable    |
 | `testbud/hook/testing`           | proving a guard blocks, and testing a compiled hook in process               | [hook-testing.md](hook-testing.md)               | stable    |
 | `testbud/harness/claude-code`    | tests that drive or read Claude Code specifically                            | [harness-claude-code.md](harness-claude-code.md) | stable    |
@@ -21,18 +23,16 @@ For signatures and option types, see the generated [API reference](https://zerni
 
 Usable, but they may change in a minor release. Each page says so under its title.
 
-| Entry                  | Who it is for                                                     | Page                           | Stability |
-| ---------------------- | ----------------------------------------------------------------- | ------------------------------ | --------- |
-| `testbud/hook`         | authors of a compiled hook                                        | [hook.md](hook.md)             | beta      |
-| `testbud/fixtures`     | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)     | beta      |
-| `testbud/rule-proof`   | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md) | beta      |
-| `testbud/eval/score`   | the scorers, statistics and combinators an eval reduces runs with | [eval-score.md](eval-score.md) | beta      |
-| `testbud/eval/testing` | unit-testing an eval's own statistics on recorded runs, no model  | [eval-score.md](eval-score.md) | beta      |
+| Entry                | Who it is for                                                     | Page                           | Stability |
+| -------------------- | ----------------------------------------------------------------- | ------------------------------ | --------- |
+| `testbud/hook`       | authors of a compiled hook                                        | [hook.md](hook.md)             | beta      |
+| `testbud/fixtures`   | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)     | beta      |
+| `testbud/rule-proof` | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md) | beta      |
 
 ## Which entry do I import from?
 
 - **"Does my hook block?"** `testbud` (`runHook`, `check`, `assertChecks`).
-- **"Does my skill fire, does my change help?"** declare it with `defineEval` from `testbud`, run it with `npx testbud eval`, or call the runners from `testbud/eval`.
+- **"Does my skill fire, does my change help?"** declare it with `defineEval` from `testbud/eval`, run it with `npx testbud eval`, or call the runners from `testbud/eval`.
 - **"I write the spec for my CLAUDE.md."** `testbud/spec`.
 - **"I write a hook that must not be wrong."** `testbud/hook`, and test it with `testbud/hook/testing`.
 - **"Does my safety guard really block `rm -rf` and force-push, in every spelling?"** `testbud/hook/testing` (`runGuardrail`, `guardrail`).
