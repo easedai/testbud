@@ -87,7 +87,16 @@ const solved = runReport(
     { case: {}, index: 0, trial: 0, value: true, usage },
     { case: {}, index: 1, trial: 0, value: false, usage },
   ],
-  [{ case: {}, index: 2, trial: 0, reason: "errored", why: "rate limit" }],
+  [
+    {
+      case: {},
+      index: 2,
+      trial: 0,
+      reason: "errored",
+      cause: { kind: "harness-error" },
+      why: "rate limit",
+    },
+  ],
 );
 
 solved.need(); // throws: 1 of 3 planned runs left no evidence
@@ -97,3 +106,33 @@ solved.need({ missing: 0.34 }).rate; // 0.5
 A score that is `NaN`, `Infinity` or `undefined` becomes an errored run, as it
 does in the engine. A bare number or boolean in a report, outside a `Stat`,
 throws: it would carry no coverage beside it.
+
+## Test a scorer, `cases` and `task`
+
+`fakeRun(partial)` is a finished run in which nothing happened (no reply, no
+tool call, no skill fired, every usage fact unreported, no file), with the
+fields you give instead. Build a test's run with it rather than a literal:
+`Run` gains fields in minor releases, and `fakeRun` gives each a default.
+`fakeContext(case)` is the context a scorer gets beside the run, and
+`fakeIo({ plugin, skills, skillIds, files })` is the declared inputs your
+`cases(io)` and `task(case, io)` read.
+
+```ts
+import { experimental_skillFired } from "testbud/eval/score";
+import { fakeContext, fakeIo, fakeRun } from "testbud/eval/testing";
+
+const run = fakeRun({
+  skills: {
+    observable: true,
+    fired: [{ id: "demo:greet", isError: false, resultText: "" }],
+  },
+});
+await experimental_skillFired("demo:greet")(run, fakeContext({})); // true
+
+const io = fakeIo({
+  plugin: "demo",
+  skills: ["greet"],
+  skillIds: ["demo:greet"],
+});
+io.skillIds("./plugin"); // ["demo:greet"]
+```

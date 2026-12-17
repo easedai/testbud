@@ -1,0 +1,62 @@
+/**
+ * `fakeRun` and `fakeIo` (`./fake.ts`): the public doubles a user tests a
+ * scorer, `cases` and `task` with.
+ */
+import { describe, expect, it } from "vitest";
+import { experimental_skillFired } from "./scorers.js";
+import { isCannotTell } from "./cannot-tell.js";
+import { fakeContext, fakeIo, fakeRun } from "./fake.js";
+
+describe("fakeRun", () => {
+  it("is a run in which nothing happened, never one that reported zeros", () => {
+    const run = fakeRun();
+    // Guards: an unset usage fact is unreported, so a cost scorer reads "cannot tell", not $0.
+    expect(run.usage.costUsd.state).toBe("unreported");
+    expect(run.turns.state).toBe("unreported");
+    // Guards: no file and no shell unless the test gives them.
+    expect(run.file("any").state).toBe("absent");
+    expect(run.sh("true").state).toBe("not-started");
+  });
+
+  it("takes the fields the test is about and scores like a real run", async () => {
+    const fired = fakeRun({
+      output: "done",
+      skills: {
+        observable: true,
+        fired: [{ id: "p:a", isError: false, resultText: "" }],
+      },
+    });
+    const ctx = fakeContext(undefined);
+    // Guards: a scorer reads the given field off the fake as off a live run.
+    expect(await experimental_skillFired("p:a")(fired, ctx)).toBe(true);
+    expect(fired.output).toBe("done");
+    const blind = fakeRun({
+      skills: { observable: false, harness: "h", why: "not streamed" },
+    });
+    // Guards: a fake can stand for a harness that cannot see the fact.
+    expect(isCannotTell(await experimental_skillFired("p:a")(blind, ctx))).toBe(
+      true,
+    );
+  });
+});
+
+describe("fakeIo", () => {
+  it("reads one plugin's skills as the harness under test spells them", () => {
+    const io = fakeIo({
+      plugin: "demo",
+      skills: ["greet"],
+      skillIds: ["demo:greet"],
+    });
+    // Guards: names and ids are separate facts, as on a real harness.
+    expect(io.skillNames("./any")).toEqual(["greet"]);
+    expect(io.skillIds("./any")).toEqual(["demo:greet"]);
+    expect(io.pluginName("./any")).toBe("demo");
+  });
+
+  it("reads a declared file and refuses one it was not given", () => {
+    const io = fakeIo({ files: { "a.md": "text" } });
+    // Guards: a missing declared file is refused, never read as empty.
+    expect(io.read("a.md")).toBe("text");
+    expect(() => io.read("b.md")).toThrow();
+  });
+});

@@ -332,7 +332,8 @@ Only a run that completed reaches a scorer: one the timeout killed, one that
 crashed and one whose turn the harness marked failed are dropped as `errored`
 first, each with its `cause` (`timed-out`, `exited`, `signal`,
 `harness-error`, …), so a run carries no exit code of its own. `Run` gains
-fields in minor releases.
+fields in minor releases: build a test's run with `fakeRun` from
+`testbud/eval/testing` rather than a literal of every field.
 
 `run.sh` returns `{ state: "exited", exitCode, stdout }` only for a command that
 ran. A timeout, a kill and a command that never started are separate states

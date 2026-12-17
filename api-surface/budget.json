@@ -37,9 +37,19 @@
       "unnameable": 14
     },
     "./eval/testing": {
-      "ceiling": 1,
+      "ceiling": 4,
       "grandfathered": [],
-      "unnameable": 3
+      "unnameable": 6,
+      "raise": {
+        "from": 1,
+        "to": 4,
+        "reason": "fakeRun, fakeContext and fakeIo: the doubles a user unit-tests a scorer, cases and task with, so a test does not spell a Run literal that a field added in a minor release would break"
+      },
+      "unnameableRaise": {
+        "from": 3,
+        "to": 6,
+        "reason": "fakeRun, fakeContext and fakeIo return Run, ScoreContext and InputReader, which the ./eval entry owns; a name may be exported from one entry only"
+      }
     },
     "./rule-proof": {
       "ceiling": 0,

@@ -109,7 +109,8 @@ export type RunFile =
  * What one finished run carries. Only a run that COMPLETED reaches a scorer
  * (one the timeout killed, a crash, a turn the harness marked failed is
  * dropped as errored first), so there is no exit code or timeout flag here.
- * Fields are added in minor releases.
+ * Fields are added in minor releases: build a test's run with `fakeRun`
+ * (`testbud/eval/testing`) rather than a literal of every field.
  *
  * @public
  */
