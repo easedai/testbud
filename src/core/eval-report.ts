@@ -31,6 +31,8 @@ export interface CheckJSON {
 /**
  * Per-metric summary statistics across an arm's runs.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface MetricStat {
@@ -62,6 +64,8 @@ export interface MetricStat {
 /**
  * Aggregated cost / latency / tokens across an arm's runs.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface ArmUsage {
@@ -92,6 +96,8 @@ export interface ArmUsage {
  * significance stats, usage and the evidence that the context reached the model.
  * Read it from `EvalReport.arms`.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface ArmReport {
@@ -137,6 +143,8 @@ export interface ArmReport {
  * whether a budget cap stopped the run. Pass it to `compare`, `assertRates` or
  * the baseline readers to turn a run into a verdict.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface EvalReport {
@@ -227,6 +235,8 @@ export interface EvalReport {
  * them solved the case, and the trials left unscored for integrity.
  *
  * @experimental
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface CaseArmResult {
@@ -244,6 +254,8 @@ export interface CaseArmResult {
  * replayed lock prints from it, so it shows what was measured.
  *
  * @experimental
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface CaseResult {
@@ -276,6 +288,8 @@ export interface CaseResult {
 /**
  * Per-prompt trigger result: how many of its trials fired.
  *
+ * @deprecated Part of the older eval shape; use `triggerRate` from "testbud/eval" (`TriggerRateOptions`, `TriggerReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface PromptTriggerStat {
@@ -291,6 +305,8 @@ export interface PromptTriggerStat {
  * should match (recall) and, when irrelevant prompts were given, on ones it
  * should not. Gate it with `assertRates` or diff two runs with `compare`.
  *
+ * @deprecated Part of the older eval shape; use `triggerRate` from "testbud/eval" (`TriggerRateOptions`, `TriggerReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface TriggerRateReport {

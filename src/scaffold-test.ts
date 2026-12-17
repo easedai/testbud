@@ -158,7 +158,7 @@ console.log(battery.pass ? "✓ ${input.name}: " + battery.message : battery.mes
 `;
 }
 
-/** A skill → the eval tier (`measureTriggerRate`): does its description FIRE? */
+/** A skill → the eval tier (`triggerRate`): does its description FIRE? */
 function skillScaffold(input: ScaffoldInput): string {
   const id = `${input.pluginName ?? PLUGIN_TODO}:${input.name}`;
   const note = input.userInvoked
@@ -168,31 +168,32 @@ function skillScaffold(input: ScaffoldInput): string {
     `Starter trigger-rate eval for the \`${id}\` skill (recall + precision).`,
     `npx testbud eval ${suggestedPath(input)}   # real model, on your subscription`,
   )}
-import { check } from "testbud";
-import { defineEval, assertRates } from "testbud/eval";
+import { defineEval, triggerRate } from "testbud/eval";
 import { fileURLToPath } from "node:url";
 ${note}
 // TODO: point at the plugin root (the dir holding .claude-plugin/ or skills/).
-const pluginDir = fileURLToPath(new URL("../../", import.meta.url));
-const skill = ${JSON.stringify(id)};
+const plugin = fileURLToPath(new URL("../../", import.meta.url));
 
 // This file DESCRIBES the eval; \`testbud eval\` runs it (a real model, so it costs).
+// Skill bodies are stubbed, since firing is a frontmatter property.
 export default defineEval({
-  measureTriggerRate: {
-    pluginDir,
-    stubSkillBodies: true, // firing is a frontmatter property — stub bodies, pay less
+  ...triggerRate({
+    plugin,
+    skill: ${JSON.stringify(id)},
     prompts: [
       // TODO: >=5 varied prompts that SHOULD fire ${input.name} (recall).
       "TODO: a realistic task that should trigger ${input.name}",
     ],
-    irrelevantPrompts: [
+    irrelevant: [
       // TODO: >=5 unrelated prompts that should NOT fire it (precision).
       "TODO: an unrelated coding task",
     ],
-    fired: check.skill(skill),
-    trials: 1, // \`testbud eval --trials=N\` overrides it
-  },
-  assert: (report) => assertRates(report, { min: 0.8, maxFalsePositive: 0.3 }),
+  }),
+  trials: 1, // \`testbud eval --trials=N\` overrides it
+  assert: (r) => [
+    r.rate.atLeast(0.8, (v) => v.rate),
+    r.falsePositiveRate.atMost(0.3, (v) => v.rate),
+  ],
 });
 `;
 }

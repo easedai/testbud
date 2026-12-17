@@ -4,12 +4,34 @@
 > measurement key (`runEval`, `measureTriggerRate`, `measureSelectionMatrix`)
 > and gated with `compare`, `assertImproves`, `assertRates` or
 > `assertNoRegression`. They keep working, are marked `@deprecated`, and are
-> deleted at the next major. A new eval is written as `cases`, `task`, `score`
+> deleted in the major that removes the older eval shape. A new eval is written as `cases`, `task`, `score`
 > and `report`: see [`testbud/eval`](eval.md) and
 > [What an eval can measure](../eval-measurements.md). Moving a file over:
 > [the older shape](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
 
 Eval files are run with `npx testbud eval`, not with `node`.
+
+## What leaves with the older shape
+
+Each row is a part of the older shape and what replaces it in the
+cases/task/score/report form. "No replacement yet" means the form has no
+equivalent today: keep the older shape for that eval until one ships.
+
+| Older shape                                                                           | Replacement                                                          |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `runEval` with `arms`                                                                 | `abTest({ arms, field })`, its verdicts in `report.deltas`           |
+| `measureTriggerRate`                                                                  | `triggerRate({ plugin, skill, prompts, irrelevant })`                |
+| `measureSelectionMatrix`                                                              | `experimental_selectionMatrix({ plugin, prompts })`                  |
+| `compare`, `assertImproves`, `assertRates`, `assertNoRegression`                      | claims in `assert` over the report's `Stat`s                         |
+| `evalDriver: paid_claudeEvalDriver` / `paid_codexEvalDriver`                          | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })` |
+| `env: { kind: "local", … }`                                                           | `env` on the definition (local only)                                 |
+| `env: { kind: "inherit" }` / `{ kind: "ephemeral" }`                                  | `env: { kind: "local", inherit: "all" \| "none", … }`                |
+| `cache`, `cacheDir`                                                                   | the eval lock: `testbud eval --check` replays a recorded run         |
+| `env: { kind: "docker" }`                                                             | no replacement yet                                                   |
+| `stubs`                                                                               | no replacement yet                                                   |
+| `interceptTools`                                                                      | no replacement yet                                                   |
+| `experimental_workspace`, `experimental_regressionCases`, `experimental_contextCheck` | no replacement yet                                                   |
+| `toBeatBaseline` (the vitest / jest matcher)                                          | `abTest`'s `report.deltas` in `assert`                               |
 
 ## Typical tasks
 

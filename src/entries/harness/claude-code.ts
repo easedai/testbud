@@ -90,7 +90,7 @@ export {
  * `defineEval` and gate in its `assert`: `maxOffDiagonal` is
  * `r.collision.every((c) => c.atMost(max, (v) => v.rate))`, and
  * `maxPluginCollision` is `r.collisionRate.atMost(max, (v) => v.rate)`.
- * Deleted at the next major.
+ * Deleted in the major that removes the older eval shape.
  * @public
  */
 export const assertNoCollision: (

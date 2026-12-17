@@ -5039,7 +5039,7 @@ function formatTriggerNudge(triggerableSkills: number): string {
   const n = triggerableSkills;
   return (
     `ℹ Do your ${String(n)} skill${n === 1 ? "" : "s"} actually fire? The deterministic read can't tell; ` +
-    `run \`audit\` interactively to measure, or add a \`*.eval.mjs\` declaring \`measureTriggerRate\` (testbud).`
+    `run \`audit\` interactively to measure, or add a \`*.eval.mjs\` spreading \`triggerRate\` (testbud).`
   );
 }
 

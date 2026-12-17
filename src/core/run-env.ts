@@ -178,6 +178,8 @@ export interface HomeSeed {
  * cannot break the containment. It has no `inherit`: a container never sees
  * your real HOME or environment.
  *
+ * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface DockerRunEnv extends ContainerOptions {
@@ -203,6 +205,8 @@ export interface DockerRunEnv extends ContainerOptions {
  * `{ kind: "inherit" }` and `{ kind: "ephemeral" }` still parse, as the first
  * two, and print one deprecation warning naming the new spelling.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form takes a local `env`.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type RunEnv =

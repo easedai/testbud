@@ -33,12 +33,19 @@ their exit codes. Most of the churn is in the library API underneath it.
     an eval file DESCRIBES its eval, it does not run one; see
     [eval files describe their eval](docs/harness-testing.md#eval-files-describe-their-eval)
     for the migration.
-  - `testbud/eval` — the measurement API: `defineEval`, which declares what a
-    `*.eval.mjs` file measures, the model-calling runners, each
-    carrying a `paid_` prefix (`paid_runEval`, which takes an eval description
-    from `defineEval`, `paid_judge`, `paid_judged`, `paid_claudeEvalDriver`), and the free readers
-    of their report (`compare`, `assertRates`, `assertImproves`,
-    `assertNoRegression`), which carry none.
+  - `testbud/eval` — the measurement API. Stable: `defineEval` in its
+    cases/task/score/report form, the builders `scorer`, `aggregator` and
+    `stat`, the batteries `triggerRate` and `abTest`, the runners
+    `paid_runEval` (which takes the description and, with `{ adapter }`, the
+    harness it runs on), `paid_judge` and `paid_judged`, and the types they
+    speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …).
+    **Deprecated, removed in the major that removes the older eval shape:** the
+    `runEval` / `measureTriggerRate` / `measureSelectionMatrix` keys and the
+    `defineEval` / `paid_runEval` overloads that take them, the report readers
+    (`compare`, `assertRates`, `assertImproves`, `assertNoRegression`) and
+    their gate types, `AnyReport`, the drivers `paid_claudeEvalDriver` and
+    `paid_codexEvalDriver`, and the older shape's types on the root
+    ([what leaves, and what replaces it](docs/api/eval-legacy.md#what-leaves-with-the-older-shape)).
     `assertTriggerRate` folded into `assertRates` and `readBaseline` /
     `writeBaseline` into `assertNoRegression`'s `baseline` option in v52 (see the
     [migration table](docs/api/migrating.md#migrating-to-v52)); the two
@@ -60,7 +67,9 @@ their exit codes. Most of the churn is in the library API underneath it.
     stubs on PATH) and `experimental_startServices` / `experimental_dockerRuntime`
     (disposable services). All experimental; nothing here is stable yet.
   - `testbud/harness/claude-code`, `testbud/harness/codex` — the per-harness surfaces.
-    `testbud/harness/codex` is experimental. It is built and tested for what the capability probes prove:
+    `testbud/harness/codex` is a beta entry, and its names carry no
+    `experimental_` prefix: the whole entry may change in a minor release
+    until the Codex gaps below are closed or written down as permanent. It is built and tested for what the capability probes prove:
     text turns and scripted shell calls through `runHarnessTest`, with `tools`,
     `extensions` and per-reply checks refused by name
     ([what the probes cover](docs/harnesses.md#what-the-codex-probes-cover)).

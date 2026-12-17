@@ -9,7 +9,7 @@ import type { AnyNonEmptyArray } from 'ts-essentials';
 // @public
 export type AgentResultExpectation = "ok" | "err" | ((r: ParsedAgentResult) => boolean);
 
-// @public
+// @public @deprecated
 export type AnyEvalDefinitionInput = {
     [K in EvalKind]: {
         readonly [P in K]-?: NonNullable<EvalMeasurements[P]>;
@@ -33,7 +33,7 @@ export interface ArgvRest {
 // @public
 export type ArgvToken = string | Readonly<RegExp>;
 
-// @public
+// @public @deprecated
 export interface ArmReport {
     readonly context?: readonly ContextEvidence[];
     readonly lost?: readonly {
@@ -51,14 +51,14 @@ export interface ArmReport {
 
 // Warning: (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point index.d.ts
 //
-// @public
+// @public @deprecated
 export type ArmSettingsField<A extends HarnessAdapter, All extends HarnessAdapter = A> = true extends (A extends unknown ? [All["name"]] extends [A["name"]] ? false : true : never) ? {
     readonly settings?: Refused<"settings: a settings record is one harness's format; this arm is typed over several harnesses">;
 } : {
     readonly settings?: Readonly<Record<string, unknown>>;
 };
 
-// @public
+// @public @deprecated
 export interface ArmUsage {
     readonly costUnreportedRuns?: number;
     readonly meanCostUsd: number;
@@ -87,7 +87,7 @@ export interface CaBundle {
     readonly path: string;
 }
 
-// @public
+// @public @deprecated
 export type CacheMode = "off" | "read" | "readwrite";
 
 // @public
@@ -97,14 +97,14 @@ export class CannotTellError extends Error {
     readonly results: readonly CheckResult[];
 }
 
-// @public
+// @public @deprecated
 export interface CaseArmResult {
     readonly scored: number;
     readonly solved: number;
     readonly unscored: number;
 }
 
-// @public
+// @public @deprecated
 export interface CaseResult {
     readonly arms: Readonly<Record<string, CaseArmResult>>;
     readonly build: {
@@ -331,7 +331,7 @@ export interface DirProject {
     readonly ref?: string;
 }
 
-// @public
+// @public @deprecated
 export interface DockerRunEnv extends ContainerOptions {
     // (undocumented)
     readonly home?: HomeSeed;
@@ -408,7 +408,7 @@ export interface EmitTrackSchema {
     readonly type: "string";
 }
 
-// @public
+// @public @deprecated
 export type EvalArm<A extends HarnessAdapter = HarnessAdapter> = {
     readonly project?: Project;
     readonly extensions?: HarnessTestSpec<EvalAdapter>["extensions"];
@@ -417,15 +417,15 @@ export type EvalArm<A extends HarnessAdapter = HarnessAdapter> = {
     readonly effort?: string | number;
 } & ArmSettingsField<A>;
 
-// @public
+// @public @deprecated
 export type EvalDefinition<K extends EvalKind = EvalKind> = EvalDefinitionInput<K> & {
     readonly [EVAL_DEFINITION]: true;
 };
 
-// @public
+// @public @deprecated
 export type EvalDefinitionInput<K extends EvalKind> = Pick<EvalMeasurements, K> & EvalHooks<K>;
 
-// @public
+// @public @deprecated
 export interface EvalHooks<K extends EvalKind> {
     readonly assert?: (report: EvalReports[K]) => void | Promise<void>;
     // Warning: (ae-forgotten-export) The symbol "EvalDriver" needs to be exported by the entry point index.d.ts
@@ -433,10 +433,10 @@ export interface EvalHooks<K extends EvalKind> {
     readonly skipIf?: () => string | false | undefined | null;
 }
 
-// @public
+// @public @deprecated
 export type EvalKind = keyof EvalMeasurements;
 
-// @public
+// @public @deprecated
 export interface EvalLockOptions {
     readonly dir?: string;
     readonly env?: readonly string[];
@@ -444,7 +444,7 @@ export interface EvalLockOptions {
     readonly mode?: LockMode_2;
 }
 
-// @public
+// @public @deprecated
 export interface EvalMeasurements {
     // @deprecated
     readonly measureSelectionMatrix?: SelectionMatrixSpec;
@@ -454,7 +454,7 @@ export interface EvalMeasurements {
     readonly runEval?: EvalSpec;
 }
 
-// @public
+// @public @deprecated
 export interface EvalReport {
     readonly aborted: boolean;
     // (undocumented)
@@ -500,7 +500,7 @@ export interface EvalReport {
     readonly unknownCostRuns?: number;
 }
 
-// @public
+// @public @deprecated
 export interface EvalReports {
     // Warning: (ae-forgotten-export) The symbol "SelectionReport" needs to be exported by the entry point index.d.ts
     //
@@ -512,7 +512,7 @@ export interface EvalReports {
     readonly runEval: EvalReport;
 }
 
-// @public
+// @public @deprecated
 export type EvalSpec<M extends Metrics = Metrics> = {
     readonly name?: string;
     readonly experimental_workspace?: RepoWorkspace;
@@ -852,7 +852,7 @@ export interface LoadFacts {
     readonly skills: Facts<string>;
 }
 
-// @public
+// @public @deprecated
 type LockMode_2 = "off" | "check" | "update";
 export { LockMode_2 as LockMode }
 
@@ -862,10 +862,10 @@ export interface MatcherOutput {
     pass: boolean;
 }
 
-// @public
+// @public @deprecated
 export type Metrics = Record<string, number | boolean>;
 
-// @public
+// @public @deprecated
 export interface MetricStat {
     readonly mean: number;
     readonly n: number;
@@ -948,7 +948,7 @@ export interface PathWritesOptions {
 // @public
 export type Project = DirProject | FilesProject;
 
-// @public
+// @public @deprecated
 export interface PromptTriggerStat {
     // (undocumented)
     readonly fired: number;
@@ -971,12 +971,12 @@ export interface Refused<Why extends string> {
     readonly [noValue]: Why;
 }
 
-// @public
+// @public @deprecated
 export type RegressionCaseEntry = RegressionCaseSpec & {
     readonly id: string;
 };
 
-// @public
+// @public @deprecated
 export interface RegressionCaseSpec {
     readonly build: {
         readonly kind: "command";
@@ -1019,7 +1019,7 @@ export type Reported<T> = {
     readonly why: string;
 };
 
-// @public
+// @public @deprecated
 export interface RepoWorkspace {
     readonly deps: {
         readonly kind: "node-modules";
@@ -1032,7 +1032,7 @@ export interface RepoWorkspace {
     readonly ref: string;
 }
 
-// @public
+// @public @deprecated
 export interface RunContext extends Trace {
     // (undocumented)
     readonly cwd: string;
@@ -1047,7 +1047,7 @@ export interface RunContext extends Trace {
     readonly usage: EvalUsage;
 }
 
-// @public
+// @public @deprecated
 export type RunEnv = {
     readonly kind: "local";
     readonly inherit: "all";
@@ -1143,7 +1143,7 @@ export interface ScriptRunResult {
 
 // Warning: (ae-forgotten-export) The symbol "SelectionMatrixOptions" needs to be exported by the entry point index.d.ts
 //
-// @public
+// @public @deprecated
 export interface SelectionMatrixSpec extends SelectionMatrixOptions {
     readonly env?: TriggerRateSpec["env"];
     readonly pluginDir: string;
@@ -1326,7 +1326,7 @@ export interface ToolCall {
     readonly shell?: string;
 }
 
-// @public
+// @public @deprecated
 export interface ToolIntercept {
     readonly denyReason?: string;
     readonly tool: string;
@@ -1372,7 +1372,7 @@ export interface Trace {
     readonly turns: number;
 }
 
-// @public
+// @public @deprecated
 export interface TrialWorkspaceView {
     readonly arm: string;
     readonly armPaths: readonly string[];
@@ -1380,7 +1380,7 @@ export interface TrialWorkspaceView {
     readonly gitDir: string;
 }
 
-// @public
+// @public @deprecated
 export interface TriggerRateReport {
     readonly competitors: number;
     readonly errored?: number;
@@ -1396,7 +1396,7 @@ export interface TriggerRateReport {
     readonly usage: ArmUsage;
 }
 
-// @public
+// @public @deprecated
 export interface TriggerRateSpec {
     readonly allowedTools?: readonly string[];
     readonly concurrency?: number;
@@ -1512,7 +1512,7 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:420:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
+// src/eval.ts:424:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

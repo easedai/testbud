@@ -111,7 +111,12 @@ export const testbudMatchers = {
         `expected the hook ${pass ? "not " : ""}to block (exit ${String(received.exitCode)}, decision ${String(received.decision)})`,
     };
   },
-  /** Assert an eval arm beat the baseline arm on one metric by more than `by`, the A/B verdict of `runEval`. */
+  /**
+   * Assert an eval arm beat the baseline arm on one metric by more than `by`, the A/B verdict of `runEval`.
+   *
+   * @deprecated It reads the older eval shape's `EvalReport`. Gate an `abTest` eval in its
+   * `assert` on `report.deltas` instead. Removed in the major that removes the older eval shape.
+   */
   // eslint-disable-next-line max-params -- jest/vitest matchers take positional args
   toBeatBaseline(
     received: EvalReport,

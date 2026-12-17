@@ -26,6 +26,7 @@ import {
   RULE_IDS_NOT_IN_STRINGS,
 } from "./eslint-rules/fence-names.mjs";
 import { ZOD_GRANDFATHERED } from "./eslint-rules/zod-grandfathered.mjs";
+import { OLDER_EVAL_SHAPE } from "./eslint-rules/older-eval-shape.mjs";
 import {
   APP_LIBRARIES,
   AS_UNKNOWN_AS,
@@ -703,6 +704,11 @@ export default [
     rules: {
       "local/experimental-name": "error",
       ...tseslint.configs["strict-type-checked"]?.rules,
+      // The older eval shape: deprecated for users, still run by testbud itself.
+      "@typescript-eslint/no-deprecated": [
+        "error",
+        { allow: OLDER_EVAL_SHAPE },
+      ],
       // TypeScript handles these better than ESLint
       "no-undef": "off",
       "no-unused-vars": "off",

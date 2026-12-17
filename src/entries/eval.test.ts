@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { EVAL_KINDS } from "../eval-define.js";
 
 const DIST = resolve("dist");
 
@@ -123,6 +124,11 @@ test("`{ adapter }` picks the harness a cases/task/score/report eval runs on", (
   assert.match(r.stdout, /OUTCOME=failed/);
 });
 
+/** The older shape's measurement keys a text writes as an object key. */
+function olderKeysTaught(text: string): readonly string[] {
+  return EVAL_KINDS.filter((k) => new RegExp(`\\b${k}\\s*:`).test(text));
+}
+
 test("a bare spec — the pre-#586 call — is refused with the migration, before any run", () => {
   const r = runScript(
     IMPORTS +
@@ -131,7 +137,9 @@ test("a bare spec — the pre-#586 call — is refused with the migration, befor
   );
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /OUTCOME=refused/);
-  assert.match(r.stderr, /defineEval\(\{ runEval:/);
+  assert.match(r.stderr, /defineEval\(\{/);
+  // Guards: the migration teaches the current shape, never a deprecated key.
+  assert.deepEqual(olderKeysTaught(r.stderr), []);
 });
 
 test("a real-model runner called OUTSIDE any testbud runner refuses before spawning", () => {

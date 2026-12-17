@@ -24,6 +24,7 @@ import {
   unansweredFailure,
   UNANSWERED_STUB_EXIT_CODE,
 } from "./eval-entry.js";
+import { EVAL_KINDS } from "./eval-define.js";
 import type { EvalReport } from "./eval.js";
 import { ContainerRefusalError } from "./eval-container.js";
 import { aggregateUsage } from "./core/eval-aggregate.js";
@@ -84,6 +85,11 @@ test("the not-a-description message teaches the shape, not just the failure", ()
   assert.match(m, /x\.eval\.mjs/);
   assert.match(m, /export default defineEval/);
   assert.match(m, /spends real/);
+  // Guards: the message teaches the current shape, never a deprecated key.
+  assert.deepEqual(
+    EVAL_KINDS.filter((k) => new RegExp(`\\b${k}\\s*:`).test(m)),
+    [],
+  );
   assert.match(
     declarationProblem({ why: "declares-nothing" }),
     /declares no measurement/,

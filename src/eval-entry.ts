@@ -29,6 +29,8 @@ import type { SelectionReport } from "./scan-behavioral.js";
  * Every report an eval can produce: an A/B report, a trigger-rate report, or a
  * skill-selection report.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type AnyReport = EvalReport | TriggerRateReport | SelectionReport;
@@ -193,7 +195,7 @@ export function notADescriptionMessage(file: string, why: string): string {
     `${head}\n` +
     `  An eval file must default-export a description:\n` +
     `      import { defineEval } from "testbud/eval";\n` +
-    `      export default defineEval({ measureTriggerRate: { …spec… }, assert: (r) => … });\n` +
+    `      export default defineEval({ cases, task, score, report, assert: (r) => … });\n` +
     `  It must NOT run the eval in the module body — importing such a file spends real\n` +
     `  money, which is why that shape was removed. See docs/harness-testing.md § Eval files.`
   );

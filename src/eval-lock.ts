@@ -66,6 +66,8 @@ export { isEvalInputFile } from "./source-kinds.js";
 /**
  * Lock mode: never touch the lock / verify-only (CI) / record-and-write (local).
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form has one lock: `lock` on its definition and `testbud eval --check` / `--update`.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type LockMode = "off" | "check" | "update";
@@ -76,6 +78,8 @@ export type LockMode = "off" | "check" | "update";
  * the dir/epoch from defaults/config; set these to drive the lock programmatically
  * (or to point a test at a throwaway dir). Each field falls back to its env/default.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form has one lock: `lock` on its definition and `testbud eval --check` / `--update`.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface EvalLockOptions {

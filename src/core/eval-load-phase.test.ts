@@ -144,7 +144,17 @@ test("the refusal names the call, the cost and the way out", () => {
   assert.match(m, /spends real money/); // why it is refused
   assert.match(m, /defineEval/); // the shape that fixes it
   assert.match(m, /assert\(report\)/); // where the result is read
+  // Guards: both refusals teach the current shape, never a deprecated key.
+  assert.deepEqual(olderKeysTaught(m), []);
+  assert.deepEqual(olderKeysTaught(outsideRunnerRefusal("x")), []);
 });
+
+/** The older shape's measurement keys (the app's `EVAL_KINDS`, which core
+ *  may not import) a text writes as an object key. */
+const OLDER_KEYS = ["runEval", "measureTriggerRate", "measureSelectionMatrix"];
+function olderKeysTaught(text: string): readonly string[] {
+  return OLDER_KEYS.filter((k) => new RegExp(`\\b${k}\\s*:`).test(text));
+}
 
 // --- the product, not just the unit -----------------------------------------
 //

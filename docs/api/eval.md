@@ -307,7 +307,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes; without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
 - `paid_judge`: grade one output against a rubric with a model, synchronously. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
 - `paid_judged`: a check that grades the output against a rubric, for the older `runEval` shape. It takes an injectable judge that costs nothing. A judge with no verdict makes the check `unknown`, never `fail`.
-- `paid_claudeEvalDriver`: the Claude Code transport the older runners use by default.
+- `paid_claudeEvalDriver` (deprecated): the Claude Code transport the older runners use by default. Only the older shape takes a driver; pick the harness with `{ adapter }` instead.
 - `experimental_outputStyleArms`: build the with and without arms of an output-style eval from the style file.
 
 ### Types
@@ -320,16 +320,17 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`.
-- `EvalOutcome`, `AnyReport`, `JudgeOptions`, `JudgeResult`, `OutputStyleArms`.
+- `EvalOutcome`, `JudgeOptions`, `JudgeResult`, `OutputStyleArms`, and the deprecated `AnyReport` (the older shape's reports).
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).
-- The older shape's readers and gates, described on [its page](eval-legacy.md): `ArmComparison`, `ArmRateGate`, `BaselineFile`, `DiffOptions`, `ImprovesGate`, `Interval`, `PowerGate`, `RateBound`, `RateGate`, `RegressionGate`, `TriggerDiff`, `TriggerRateGate`, `Verdict`.
+- The older shape's readers and gates, all deprecated, described on [its page](eval-legacy.md): `ArmComparison`, `ArmRateGate`, `BaselineFile`, `DiffOptions`, `ImprovesGate`, `Interval`, `PowerGate`, `RateBound`, `RateGate`, `RegressionGate`, `TriggerDiff`, `TriggerRateGate`, `Verdict`.
 
 ## The older shape (deprecated)
 
 An eval can still declare one measurement key, `runEval`, `measureTriggerRate`
 or `measureSelectionMatrix`, and gate its report with the readers `compare`,
 `assertImproves`, `assertRates` and `assertNoRegression`. The keys and the four readers keep working, are marked `@deprecated`, and are
-deleted at the next major. Their options, `experimental_workspace`,
+deleted in the major that removes the older eval shape. Their options, `experimental_workspace`,
 `experimental_regressionCases`, the significance and regression gates and their
-types are on [the older shape's page](eval-legacy.md). Moving a file over:
+types are on [the older shape's page](eval-legacy.md), with
+[what leaves and what replaces it](eval-legacy.md#what-leaves-with-the-older-shape). Moving a file over:
 [migrating an eval](migrating.md#migrating-an-eval-to-cases-task-score-and-report).

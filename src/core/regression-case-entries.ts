@@ -13,6 +13,8 @@ import type { RegressionCaseSpec } from "./regression-case.js";
  * world it is measured in, and how a trial is scored.
  *
  * @experimental
+ * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type RegressionCaseEntry = RegressionCaseSpec & {

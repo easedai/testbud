@@ -22,6 +22,8 @@ import { readRate, type RateBound, type RateRead } from "./eval-rate-bound.js";
  * the point estimate (default) or, with `"lower"`, the 95% Wilson lower bound
  * of a 0/1 rate — so three passing trials do not clear an 80% floor.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type RateGate = (
@@ -35,6 +37,8 @@ export type RateGate = (
  * `"default"`) — and either one `metric`, or none, which gates every check of
  * a run scored with `checks`, `per` overriding `min` by check kind.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type ArmRateGate = RateGate &

@@ -74,7 +74,7 @@
  * builds a description, and only `testbud eval` or `paid_runEval` runs it. It
  * replaces the `runEval`, `measureTriggerRate` and `measureSelectionMatrix`
  * keys and the four readers; those keep working, are `@deprecated`, and are
- * deleted at the next major.
+ * deleted in the major that removes the older eval shape.
  *
  * The old report TYPES are not here: they are declared in core and exported from
  * the root, because `defineEval` and `testbudMatchers` speak them too, and one
@@ -119,32 +119,6 @@ import { evalKitMachine } from "../host/eval-kit-machine.io.js";
 
 /* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
- * Run one eval DESCRIPTION — the value `defineEval({ … })` returns, which an
- * eval file default-exports — exactly as `testbud eval` runs that file: the
- * same report printed, the same failures, the same `assert`. Spends money.
- *
- * It never throws on a failed run. It returns how the run ended, and on a
- * failure or a refusal it also sets `process.exitCode` to the code `testbud eval`
- * would exit with, so a script that ignores the result still fails (testbud#416:
- * the old spec-taking call returned a report and exited 0 on a broken trial).
- * A skip sets no exit code; it prints `SKIPPED: <reason>` and returns `skipped`.
- *
- * Since testbud#586 this is the ONE way to run an eval outside the CLI: a model is
- * spawned only inside a testbud runner, so the old `paid_runEval(spec)` and
- * `paid_measureTriggerRate(spec)` calls refuse. Wrap the spec instead:
- * `paid_runEval(defineEval({ runEval: spec }))`.
- *
- * No warranty: testbud is provided as is (MIT). The sandbox is best effort,
- * not a security boundary; what it stops and what it does not is in
- * https://github.com/zernie/testbud/blob/main/docs/safety.md
- *
- * @public
- */
-export function paid_runEval(
-  definition: { [K in EvalKind]: EvalDefinition<K> }[EvalKind],
-  options?: { readonly trials?: number },
-): Promise<EvalOutcome>;
-/**
  * Run a six-concept eval DESCRIPTION (`defineEval({ cases, task, score,
  * report, … })`) as `testbud eval` runs it. Spends money. A claim that is not
  * TRUE ends `failed` (exit 1) and missing evidence ends `incomplete` (exit 3),
@@ -164,6 +138,36 @@ export function paid_runEval<C, V, R>(
     readonly adapter?: HarnessAdapter;
   },
 ): Promise<EvalOutcome<R>>;
+/**
+ * Run one eval DESCRIPTION — the value `defineEval({ … })` returns, which an
+ * eval file default-exports — exactly as `testbud eval` runs that file: the
+ * same report printed, the same failures, the same `assert`. Spends money.
+ *
+ * It never throws on a failed run. It returns how the run ended, and on a
+ * failure or a refusal it also sets `process.exitCode` to the code `testbud eval`
+ * would exit with, so a script that ignores the result still fails (testbud#416:
+ * the old spec-taking call returned a report and exited 0 on a broken trial).
+ * A skip sets no exit code; it prints `SKIPPED: <reason>` and returns `skipped`.
+ *
+ * Since testbud#586 this is the ONE way to run an eval outside the CLI: a model is
+ * spawned only inside a testbud runner, so the old `paid_runEval(spec)` and
+ * `paid_measureTriggerRate(spec)` calls refuse. Wrap the spec instead:
+ * `paid_runEval(defineEval({ runEval: spec }))`.
+ *
+ * No warranty: testbud is provided as is (MIT). The sandbox is best effort,
+ * not a security boundary; what it stops and what it does not is in
+ * https://github.com/zernie/testbud/blob/main/docs/safety.md
+ *
+ * @deprecated This overload runs the older `runEval` / `measureTriggerRate` /
+ * `measureSelectionMatrix` shape. Describe the eval as `defineEval({ cases,
+ * task, score, report })` (or spread `triggerRate` / `abTest` into it) and
+ * pass that. Removed in the major that removes the older eval shape.
+ * @public
+ */
+export function paid_runEval(
+  definition: { [K in EvalKind]: EvalDefinition<K> }[EvalKind],
+  options?: { readonly trials?: number },
+): Promise<EvalOutcome>;
 export function paid_runEval(
   definition:
     | { [K in EvalKind]: EvalDefinition<K> }[EvalKind]
@@ -214,7 +218,7 @@ function notADescription(why: string): string {
     `✗ paid_runEval: ${why}\n` +
     `  paid_runEval takes the description an eval file exports, not a spec (testbud#586):\n` +
     `      import { defineEval } from "testbud/eval";\n` +
-    `      await paid_runEval(defineEval({ runEval: { …the spec you passed… } }));\n` +
+    `      await paid_runEval(defineEval({ cases, task, score, report }));\n` +
     `  See docs/api/migrating.md § Migrating to v57.`
   );
 }
@@ -264,7 +268,7 @@ export type { AnyReport } from "../eval-entry.js";
  * gained and lost.
  *
  * @deprecated Read the `Stat`s a `defineEval` report holds (`abTest` puts the
- * per-metric verdict in `report.deltas`). Deleted at the next major.
+ * per-metric verdict in `report.deltas`). Deleted in the major that removes the older eval shape.
  * @public
  */
 export const compare: {
@@ -284,7 +288,7 @@ export const compare: {
  * Gate a report against a committed baseline file; `update: true` records it.
  *
  * @deprecated Gate in the `assert` of a `defineEval`, on the report's `Stat`s.
- * Deleted at the next major.
+ * Deleted in the major that removes the older eval shape.
  * @public
  */
 export const assertNoRegression: (
@@ -303,7 +307,7 @@ export type { RateBound } from "../eval-rate-bound.js";
  * Gate one arm improving on another on a metric.
  *
  * @deprecated Gate in the `assert` of a `defineEval`: `abTest` puts the
- * verdict per metric in `report.deltas`. Deleted at the next major.
+ * verdict per metric in `report.deltas`. Deleted in the major that removes the older eval shape.
  * @public
  */
 export const assertImproves: (report: EvalReport, opts: ImprovesGate) => void =
@@ -314,8 +318,8 @@ export type { ImprovesGate } from "../eval-improves.js";
  * Gate an arm's checks, or a trigger-rate report's firing, on a rate.
  *
  * @deprecated Gate in the `assert` of a `defineEval`, on the rate `Stat`s its
- * report holds (`triggerRate` puts the firing rate in `report.rate`). Deleted
- * at the next major.
+ * report holds (`triggerRate` puts the firing rate in `report.rate`). Deleted in
+ * the major that removes the older eval shape.
  * @public
  */
 export const assertRates: {

@@ -13,6 +13,8 @@ import { totalReported } from "./reported.js";
  * Numbers are averaged across trials and booleans become a fraction-true rate
  * in the arm's report.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type Metrics = Record<string, number | boolean>;

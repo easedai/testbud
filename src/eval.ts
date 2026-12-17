@@ -356,6 +356,8 @@ type EvalAdapter = DefaultTestAdapter;
  * The `settings` field an arm typed over `A` takes: a settings record is one
  * harness's format, so an arm typed over several harnesses cannot carry one.
  *
+ * @deprecated Part of the older eval shape; `abTest` takes its arms as `AbArm`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type ArmSettingsField<
@@ -401,6 +403,8 @@ export type ArmSettingsField<
  * refuses `settings`. At run time `runEval` checks the arm against the
  * adapter it actually runs on.
  *
+ * @deprecated Part of the older eval shape; `abTest` takes its arms as `AbArm`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type EvalArm<A extends HarnessAdapter = HarnessAdapter> = {
@@ -454,6 +458,8 @@ export type EvalArm<A extends HarnessAdapter = HarnessAdapter> = {
  * `check(name, fn)` — evaluates over it, the same as over a
  * `runHarnessTest` result) plus the eval-only `sh` end-state probe and `usage`.
  *
+ * @deprecated Part of the older eval shape; a scorer reads the `Run` (`testbud/eval`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface RunContext extends Trace {
@@ -508,6 +514,8 @@ export interface RunContext extends Trace {
  *   its label (`tool(Bash)`), listed in `EvalReport.checks` — or `measure(ctx)`,
  *   your own metrics (numbers or booleans) computed from each run.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type EvalSpec<M extends Metrics = Metrics> = {
@@ -4132,6 +4140,8 @@ function evalReport(spec: ParsedEvalSpec, run: FinishedRun): EvalReport {
  * give a set of varied `prompts`, and a `fired` predicate over the run's `Trace`
  * (reuse the bare predicates, e.g. `(t) => check.skill(t, "x:y")`).
  *
+ * @deprecated Part of the older eval shape; use `triggerRate` from "testbud/eval" (`TriggerRateOptions`, `TriggerReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface TriggerRateSpec {
@@ -4298,6 +4308,9 @@ export interface TriggerRateSpec {
  * circular import (the shared `EvalDriver`/`ModelOutputParser` types live here).
  * The asymmetry reflects default-vs-injected, not a hexagonal violation.
  *
+ * @deprecated Only the older eval shape takes a driver. Run a cases/task/score/report
+ * eval with `paid_runEval(def)` or `testbud eval`, which drive Claude Code.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export const claudeEvalDriver: BuiltInEvalDriver = {

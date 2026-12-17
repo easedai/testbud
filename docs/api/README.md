@@ -15,7 +15,6 @@ For signatures and option types, see the generated [API reference](https://zerni
 | `testbud/spec`                   | authors of a `.spec.ts` instruction-file spec                                | [spec.md](spec.md)                               | stable    |
 | `testbud/hook/testing`           | proving a guard blocks, and testing a compiled hook in process               | [hook-testing.md](hook-testing.md)               | stable    |
 | `testbud/harness/claude-code`    | tests that drive or read Claude Code specifically                            | [harness-claude-code.md](harness-claude-code.md) | stable    |
-| `testbud/harness/codex`          | tests that drive or read Codex                                               | [harness-codex.md](harness-codex.md)             | stable    |
 | `testbud/harness/kit`            | authors of a new harness adapter                                             | [harness-kit.md](harness-kit.md)                 | stable    |
 | `testbud/vitest`, `testbud/jest` | registering the testbud matchers in vitest or jest (no names exported)       | [matchers.md](matchers.md)                       | stable    |
 
@@ -23,11 +22,12 @@ For signatures and option types, see the generated [API reference](https://zerni
 
 Usable, but they may change in a minor release. Each page says so under its title.
 
-| Entry                | Who it is for                                                     | Page                           | Stability |
-| -------------------- | ----------------------------------------------------------------- | ------------------------------ | --------- |
-| `testbud/hook`       | authors of a compiled hook                                        | [hook.md](hook.md)             | beta      |
-| `testbud/fixtures`   | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)     | beta      |
-| `testbud/rule-proof` | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md) | beta      |
+| Entry                   | Who it is for                                                     | Page                                 | Stability |
+| ----------------------- | ----------------------------------------------------------------- | ------------------------------------ | --------- |
+| `testbud/hook`          | authors of a compiled hook                                        | [hook.md](hook.md)                   | beta      |
+| `testbud/fixtures`      | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)           | beta      |
+| `testbud/rule-proof`    | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md)       | beta      |
+| `testbud/harness/codex` | tests that drive or read Codex                                    | [harness-codex.md](harness-codex.md) | beta      |
 
 ## Which entry do I import from?
 

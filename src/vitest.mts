@@ -36,6 +36,11 @@ declare module "vitest" {
   > {
     toHaveCreated(path: string): R;
     toBlock(): R;
+    /**
+     * @deprecated It reads the older eval shape's `EvalReport`. Gate an
+     * `abTest` eval in its `assert` on `report.deltas` instead. Removed in the
+     * major that removes the older eval shape.
+     */
     toBeatBaseline(
       baseline: string,
       arm: string,

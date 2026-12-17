@@ -102,6 +102,8 @@ const metricText = (metric: string, lowerIsBetter: boolean): string =>
 /**
  * The options of {@link assertImproves}.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface ImprovesGate {

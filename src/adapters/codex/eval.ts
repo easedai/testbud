@@ -318,6 +318,10 @@ export const CODEX_TRIGGER_RATE_EXPERIMENTAL =
  * paid_codexEvalDriver })` to run a trigger-rate eval natively on `codex exec`. Pair
  * the spec's `fired` with `codexSkillFired` (Codex has no Skill-tool event).
  *
+ * @deprecated Only the older eval shape takes a driver. Run a cases/task/score/report
+ * eval on Codex with `paid_runEval(def, { adapter: codexAdapter })` or
+ * `testbud eval --harness=codex`.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export const paid_codexEvalDriver: BuiltInEvalDriver = {

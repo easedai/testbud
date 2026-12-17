@@ -77,6 +77,8 @@ export const EVAL_DEFINITION = Symbol.for("testbud.eval.definition");
 /**
  * `measureSelectionMatrix`'s two arguments as one declarable object.
  *
+ * @deprecated Part of the older eval shape; use `experimental_selectionMatrix` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface SelectionMatrixSpec extends SelectionMatrixOptions {
@@ -94,6 +96,8 @@ export interface SelectionMatrixSpec extends SelectionMatrixOptions {
  * EXACTLY ONE must be present: zero is a file that declares nothing, and two is
  * a file whose author expected both to run.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface EvalMeasurements {
@@ -104,14 +108,14 @@ export interface EvalMeasurements {
    *
    * @deprecated Describe the eval as its parts instead:
    * `defineEval({ cases, trials, task, score, report, assert })`, with `abTest`
-   * from `testbud/eval` for arms. Deleted at the next major.
+   * from `testbud/eval` for arms. Deleted in the major that removes the older eval shape.
    */
   readonly runEval?: EvalSpec;
   /**
    * Does a skill's description actually fire — the trigger-rate runner.
    *
    * @deprecated Spread `triggerRate({ plugin, skill, prompts, irrelevant })`
-   * from `testbud/eval` into `defineEval`. Deleted at the next major.
+   * from `testbud/eval` into `defineEval`. Deleted in the major that removes the older eval shape.
    */
   readonly measureTriggerRate?: TriggerRateSpec;
   /**
@@ -121,8 +125,8 @@ export interface EvalMeasurements {
    *
    * @deprecated Spread `experimental_selectionMatrix({ plugin, prompts })`
    * from `testbud/eval` into `defineEval`, and gate with claims such as
-   * `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))`. Deleted at the
-   * next major.
+   * `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))`. Deleted in the
+   * major that removes the older eval shape.
    */
   readonly measureSelectionMatrix?: SelectionMatrixSpec;
 }
@@ -130,6 +134,8 @@ export interface EvalMeasurements {
 /**
  * The report type produced by each declared measurement.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface EvalReports {
@@ -141,6 +147,8 @@ export interface EvalReports {
 /**
  * The measurement names, as a type.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type EvalKind = keyof EvalMeasurements;
@@ -148,6 +156,8 @@ export type EvalKind = keyof EvalMeasurements;
 /**
  * Everything an eval file declares beyond the measurement itself.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface EvalHooks<K extends EvalKind> {
@@ -181,6 +191,8 @@ export interface EvalHooks<K extends EvalKind> {
 /**
  * One measurement + its hooks: what an eval file default-exports.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type EvalDefinitionInput<K extends EvalKind> = Pick<
@@ -197,6 +209,8 @@ export type EvalDefinitionInput<K extends EvalKind> = Pick<
  * trigger-rate eval failed against `EvalReport` (#422). A union member is picked
  * by its key before the lambda is typed.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type AnyEvalDefinitionInput = {
@@ -231,6 +245,8 @@ export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
 /**
  * The branded value {@link defineEval} returns.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type EvalDefinition<K extends EvalKind = EvalKind> =
@@ -368,6 +384,29 @@ export function ranAsEntryRefusal(argv1: string): string {
 
 /* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
+ * Declare an eval in the six-concept form: `cases`, `trials`, a `task` per
+ * case, a `score` per run, a `report` over the samples, and an `assert` over
+ * the report's claims. It is parsed here, and `testbud eval` runs it on the
+ * repository's harness.
+ *
+ * ```js
+ * import { defineEval, triggerRate } from "testbud/eval";
+ *
+ * export default defineEval({
+ *   ...triggerRate({ plugin, skill: "my:skill", prompts, irrelevant }),
+ *   assert: (r) => [r.rate.atLeast(0.8, (v) => v.rate)],
+ * });
+ * ```
+ *
+ * @throws a TypeError for a definition that does not parse (trials, the
+ *   `missing` share, a piece that is not a function, an unknown key).
+ *
+ * @public
+ */
+export function defineEval<C, V, R>(
+  def: KitEvalInput<C, V, R>,
+): KitEvalDefinition<C, V, R>;
+/**
  * Declare the eval a file describes. Returns a plain, branded value; it starts
  * nothing, spends nothing, and touches no filesystem.
  *
@@ -393,25 +432,15 @@ export function ranAsEntryRefusal(argv1: string): string {
  *   that does not parse (trials, the `missing` share, a piece that is not a
  *   function, an unknown key): it is refused where it is written, before any run.
  *
+ * @deprecated This overload declares the older `runEval` / `measureTriggerRate` /
+ * `measureSelectionMatrix` shape. Declare `{ cases, trials, task, score,
+ * report }` (or spread `triggerRate` / `abTest` into it) instead.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export function defineEval(
   def: AnyEvalDefinitionInput,
 ): { [K in EvalKind]: EvalDefinition<K> }[EvalKind];
-/**
- * Declare an eval in the six-concept form: `cases`, `trials`, a `task` per
- * case, a `score` per run, a `report` over the samples, and an `assert` over
- * the report's claims. It is parsed here, and `testbud eval` runs it on the
- * repository's harness.
- *
- * @throws a TypeError for a definition that does not parse (trials, the
- *   `missing` share, a piece that is not a function, an unknown key).
- *
- * @public
- */
-export function defineEval<C, V, R>(
-  def: KitEvalInput<C, V, R>,
-): KitEvalDefinition<C, V, R>;
 export function defineEval(
   def: AnyEvalDefinitionInput | KitEvalInput<unknown, unknown, unknown>,
 ):
