@@ -420,6 +420,7 @@ export function paid_runEval(definition: {
 // @public
 export function paid_runEval<C, V, R>(definition: KitEvalDefinition<C, V, R>, options?: {
     readonly trials?: number;
+    readonly adapter?: HarnessAdapter;
 }): Promise<EvalOutcome<R>>;
 
 // @public
@@ -799,6 +800,7 @@ export type WithMeta<F> = F & {
 // Warnings were encountered during analysis:
 //
 // src/check.ts:1507:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
+// src/entries/eval.ts:164:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
 
 // (No @packageDocumentation comment for this package)
 

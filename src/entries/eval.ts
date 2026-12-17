@@ -84,6 +84,7 @@
  * on `testbud/harness/codex`, and `measureSelectionMatrix` / `assertNoCollision` on
  * `testbud/harness/claude-code`, because those surfaces are chosen by harness.
  */
+import type { HarnessAdapter } from "../core/adapter.js";
 import { withTestbudRunner } from "../core/eval-load-phase.js";
 import type {
   EvalDefinition,
@@ -145,21 +146,32 @@ export function paid_runEval(
 ): Promise<EvalOutcome>;
 /**
  * Run a six-concept eval DESCRIPTION (`defineEval({ cases, task, score,
- * report, … })`) as `testbud eval` runs it, on the default harness. Spends
- * money. Missing evidence and a claim that is not TRUE both end `failed`,
- * with `process.exitCode` set as above.
+ * report, … })`) as `testbud eval` runs it. Spends money. A claim that is not
+ * TRUE ends `failed` (exit 1) and missing evidence ends `incomplete` (exit 3),
+ * with `process.exitCode` set as `testbud eval` would exit.
+ *
+ * It runs on Claude Code unless `options.adapter` names another harness:
+ * `paid_runEval(def, { adapter: codexAdapter })` with `codexAdapter` from
+ * `testbud/harness/codex`, the same choice `testbud eval --harness=codex` makes.
  *
  * @public
  */
 export function paid_runEval<C, V, R>(
   definition: KitEvalDefinition<C, V, R>,
-  options?: { readonly trials?: number },
+  options?: {
+    readonly trials?: number;
+    /** The harness the runs drive: Claude Code when absent. */
+    readonly adapter?: HarnessAdapter;
+  },
 ): Promise<EvalOutcome<R>>;
 export function paid_runEval(
   definition:
     | { [K in EvalKind]: EvalDefinition<K> }[EvalKind]
     | KitEvalDefinition<unknown, unknown, unknown>,
-  options: { readonly trials?: number } = {},
+  options: {
+    readonly trials?: number;
+    readonly adapter?: HarnessAdapter;
+  } = {},
 ): Promise<EvalOutcome<unknown>> {
   /* eslint-enable no-redeclare */
   return withTestbudRunner("eval-programmatic", async () => {
@@ -171,22 +183,29 @@ export function paid_runEval(
       host: evalHost,
       viewOf: diskView,
       notADescription: notADescription,
-      // A cases/task/score/report eval runs on the default harness, its
-      // trees laid out on this machine.
-      adapter: defaultAdapter,
+      // A cases/task/score/report eval runs on the harness the caller names,
+      // else the default one, its trees laid out on this machine.
+      adapter: options.adapter ?? defaultAdapter,
       machine: evalKitMachine,
     });
-    if (
-      outcome.kind === "failed" ||
-      outcome.kind === "incomplete" ||
-      outcome.kind === "refused"
-    )
-      // The door's contract, at the composition root: the caller's script fails
-      // without its process being ended under it, as Vitest's `startVitest` does.
-      // eslint-disable-next-line functional/immutable-data
-      process.exitCode = publicExitCodeOf(outcome);
+    failTheCaller(outcome);
     return outcome;
   });
+}
+
+/**
+ * The door's contract, at the composition root: on a failure the caller's
+ * script fails without its process being ended under it, as Vitest's
+ * `startVitest` does.
+ */
+function failTheCaller(outcome: EvalOutcome<unknown>): void {
+  if (
+    outcome.kind === "failed" ||
+    outcome.kind === "incomplete" ||
+    outcome.kind === "refused"
+  )
+    // eslint-disable-next-line functional/immutable-data
+    process.exitCode = publicExitCodeOf(outcome);
 }
 
 /** The refusal for a value that is not a description: the v-next migration. */

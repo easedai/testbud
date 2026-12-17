@@ -104,6 +104,25 @@ test("a throw inside the run is a `failed` outcome with exit 1, not a rejection"
   assert.match(r.stderr, /planted skipIf throw/);
 });
 
+test("`{ adapter }` picks the harness a cases/task/score/report eval runs on", () => {
+  // The fake adapter's live driver throws a marker, so the run stops there and
+  // nothing is spawned. TESTBUD_EVAL_LOCK=check keeps the default harness from
+  // reaching a run if the option were dropped: the unnamed eval is refused first.
+  const r = runScript(
+    `import { defineEval, paid_runEval, scorer, aggregator } from "${DIST}/entries/eval.js";\n` +
+      `process.env.TESTBUD_EVAL_LOCK = "check";\n` +
+      `const adapter = { name: "fake-harness", harnessTesting: true,\n` +
+      `  liveDriver: () => { throw new Error("FAKE_LIVE_DRIVER reached"); } };\n` +
+      `const outcome = await paid_runEval(defineEval({ cases: () => [1], trials: 1,\n` +
+      `  task: () => ({ prompt: "p" }), score: scorer({ id: "s" }, () => true),\n` +
+      `  report: aggregator({ id: "r" }, () => 0) }), { adapter });\n` +
+      printOutcome,
+  );
+  // Guards: the option reaches the run; without it the default harness ran.
+  assert.match(r.stderr, /FAKE_LIVE_DRIVER reached/, r.stdout + r.stderr);
+  assert.match(r.stdout, /OUTCOME=failed/);
+});
+
 test("a bare spec — the pre-#586 call — is refused with the migration, before any run", () => {
   const r = runScript(
     IMPORTS +
