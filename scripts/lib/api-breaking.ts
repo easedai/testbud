@@ -28,7 +28,9 @@
  * safe widening from an unsafe one; the honest escape is the `!` title.
  *
  * NOT FINDINGS: an added declaration, an added optional member, an appended
- * optional parameter, a new overload, a member or declaration that was `@beta`,
+ * optional parameter, an optional member added to an inline object type (a
+ * parameter's options bag, a type alias's body, or one arm of a union whose
+ * arms are otherwise unchanged), a new overload, a member or declaration that was `@beta`,
  * `@alpha`, `@deprecated` or `experimental_` at the base, a doc-comment or
  * warning-comment change, and deprecating a stable declaration in place.
  */
@@ -184,7 +186,68 @@ type SignatureLike = ts.SignatureDeclarationBase;
 const isOptionalParam = (p: ts.ParameterDeclaration): boolean =>
   Boolean(p.questionToken ?? p.initializer ?? p.dotDotDotToken);
 
-/** Same type parameters and return type, base parameters a prefix, the rest optional. */
+/**
+ * Is the head type the base type, or the base grown only by optional members?
+ * Two shapes grow: an inline object type (`{ a: string }` gaining `b?: number`),
+ * judged member by member like an interface, and a union whose arms each pass
+ * pairwise (one arm gaining an optional field). An optional member added to an
+ * object type breaks no reader (it may be absent) and no writer (it need not
+ * be written), so it is additive in either direction of use.
+ */
+function typesCompatible(
+  b: ts.TypeNode | undefined,
+  bs: ts.SourceFile,
+  h: ts.TypeNode | undefined,
+  hs: ts.SourceFile,
+): boolean {
+  if (!b || !h) return b === h;
+  if (print(b, bs) === print(h, hs)) return true;
+  if (ts.isTypeLiteralNode(b) && ts.isTypeLiteralNode(h))
+    return memberReasons(b.members, bs, h.members, hs, false).length === 0;
+  return ts.isUnionTypeNode(b) && ts.isUnionTypeNode(h)
+    ? armsCompatible(b.types, bs, h.types, hs)
+    : false;
+}
+
+/** A union's arms, pairwise in order: none added, none removed. */
+const armsCompatible = (
+  b: ts.NodeArray<ts.TypeNode>,
+  bs: ts.SourceFile,
+  h: ts.NodeArray<ts.TypeNode>,
+  hs: ts.SourceFile,
+): boolean =>
+  b.length === h.length && b.every((t, i) => typesCompatible(t, bs, h[i], hs));
+
+/** One parameter: the same apart from its type, whose type may grow (above). */
+function paramCompatible(
+  b: ts.ParameterDeclaration,
+  bs: ts.SourceFile,
+  h: ts.ParameterDeclaration | undefined,
+  hs: ts.SourceFile,
+): boolean {
+  if (!h) return false;
+  const untyped = (p: ts.ParameterDeclaration, s: ts.SourceFile) =>
+    print(
+      ts.factory.updateParameterDeclaration(
+        p,
+        p.modifiers,
+        p.dotDotDotToken,
+        p.name,
+        p.questionToken,
+        undefined,
+        p.initializer,
+      ),
+      s,
+    );
+  return (
+    untyped(b, bs) === untyped(h, hs) && typesCompatible(b.type, bs, h.type, hs)
+  );
+}
+
+/**
+ * Same type parameters and return type, base parameters a prefix (each the same,
+ * or its type grown by optional members), the rest optional.
+ */
 function signatureCompatible(
   b: SignatureLike,
   bs: ts.SourceFile,
@@ -198,8 +261,8 @@ function signatureCompatible(
   if (list(b.typeParameters, bs) !== list(h.typeParameters, hs)) return false;
   if (opt(b.type, bs) !== opt(h.type, hs)) return false;
   if (h.parameters.length < b.parameters.length) return false;
-  const prefixSame = b.parameters.every(
-    (p, i) => print(p, bs) === print(h.parameters[i] as ts.Node, hs),
+  const prefixSame = b.parameters.every((p, i) =>
+    paramCompatible(p, bs, h.parameters[i], hs),
   );
   return (
     prefixSame && h.parameters.slice(b.parameters.length).every(isOptionalParam)
@@ -215,8 +278,46 @@ const isSignature = (n: ts.Node): n is ts.Node & SignatureLike =>
   ts.isCallSignatureDeclaration(n);
 
 /**
+ * One base node against one head node of the same name: the same text, a
+ * signature grown additively, or a type alias whose body grew by optional
+ * members (`typesCompatible`).
+ */
+function nodeCompatible(
+  b: ts.Node,
+  bs: ts.SourceFile,
+  h: ts.Node,
+  hs: ts.SourceFile,
+): boolean {
+  if (print(b, bs) === print(h, hs)) return true;
+  if (isSignature(b) && isSignature(h))
+    return signatureCompatible(b, bs, h, hs);
+  return (
+    ts.isTypeAliasDeclaration(b) &&
+    ts.isTypeAliasDeclaration(h) &&
+    aliasCompatible(b, bs, h, hs)
+  );
+}
+
+/** Same name and type parameters; the body the same or grown (above). */
+function aliasCompatible(
+  b: ts.TypeAliasDeclaration,
+  bs: ts.SourceFile,
+  h: ts.TypeAliasDeclaration,
+  hs: ts.SourceFile,
+): boolean {
+  const params = (n: ts.TypeAliasDeclaration, s: ts.SourceFile) =>
+    (n.typeParameters ?? []).map((t) => print(t, s)).join(",");
+  return (
+    b.name.text === h.name.text &&
+    params(b, bs) === params(h, hs) &&
+    typesCompatible(b.type, bs, h.type, hs)
+  );
+}
+
+/**
  * Base nodes against head nodes of one name (overloads included): every base
- * node must survive unchanged, or a lone node may grow optional parameters.
+ * node must survive in the head, unchanged or grown additively. A head node
+ * no base node maps to is a new overload, which breaks no existing call.
  */
 function nodesCompatible(
   base: readonly ts.Node[],
@@ -224,12 +325,7 @@ function nodesCompatible(
   head: readonly ts.Node[],
   hs: ts.SourceFile,
 ): boolean {
-  const headTexts = new Set(head.map((n) => print(n, hs)));
-  if (base.every((n) => headTexts.has(print(n, bs)))) return true;
-  const [b] = base;
-  const [h] = head;
-  if (base.length !== 1 || head.length !== 1 || !b || !h) return false;
-  return isSignature(b) && isSignature(h) && signatureCompatible(b, bs, h, hs);
+  return base.every((b) => head.some((h) => nodeCompatible(b, bs, h, hs)));
 }
 
 const memberStable = (m: Member, s: ts.SourceFile): boolean =>

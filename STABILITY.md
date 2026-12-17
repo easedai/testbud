@@ -142,7 +142,8 @@ field added, a parameter list changed other than by appending optional
 parameters, or a return type changed. Any other change to a stable declaration,
 such as a union widened, counts as breaking too, because the report cannot show
 whether a type is read or written. Adding exports, optional fields and optional
-parameters passes, and so does changing or removing a `@beta`, `@deprecated` or
+parameters passes, an optional field added to an inline object type (an options
+parameter, or one arm of a union) included, and so does changing or removing a `@beta`, `@deprecated` or
 `experimental_` declaration.
 
 ### The entries

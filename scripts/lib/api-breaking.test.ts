@@ -112,6 +112,36 @@ describe("breakingChanges: what passes", () => {
     expect(diff(base, OPTS)).toEqual([]);
   });
 
+  it("passes an optional member added to an inline parameter object type", () => {
+    const base =
+      "// @public\nexport function run(d: string, options?: {\n    readonly trials?: number;\n}): void;";
+    // Guards: an options bag growing an optional field is the additive growth of a parameter.
+    expect(
+      diff(
+        base,
+        base.replace(
+          "readonly trials?: number;",
+          "readonly trials?: number;\n    readonly adapter?: string;",
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("passes an optional field added to one arm of a union", () => {
+    const base =
+      "// @public\nexport type Facts = {\n    readonly seen: true;\n    readonly fired: string[];\n} | {\n    readonly seen: false;\n    readonly why: string;\n};";
+    // Guards: one arm of a stable union gaining an optional field breaks no reader and no writer.
+    expect(
+      diff(
+        base,
+        base.replace(
+          "readonly fired: string[];",
+          "readonly fired: string[];\n    readonly caveat?: string;",
+        ),
+      ),
+    ).toEqual([]);
+  });
+
   it("passes a new overload that keeps the old ones", () => {
     // Guards: an overload added beside unchanged ones breaks no existing call.
     const one = "// @public\nexport function f(a: string): void;";
@@ -184,6 +214,40 @@ describe("breakingChanges: what fails", () => {
     expect(kinds(diff(f, f.replace("void", "string")))).toEqual([
       "f:signature-changed",
     ]);
+  });
+
+  it("fails a required field added to an inline parameter object type or a union arm, and an arm added", () => {
+    const fn =
+      "// @public\nexport function run(options: {\n    readonly trials?: number;\n}): void;";
+    // Guards: a required field in an options bag breaks every caller that omits it.
+    expect(
+      kinds(
+        diff(
+          fn,
+          fn.replace(
+            "readonly trials?: number;",
+            "readonly trials?: number;\n    readonly adapter: string;",
+          ),
+        ),
+      ),
+    ).toEqual(["run:signature-changed"]);
+    const union =
+      "// @public\nexport type Facts = {\n    readonly seen: true;\n} | {\n    readonly seen: false;\n};";
+    // Guards: a required field in one arm breaks every writer of that arm.
+    expect(
+      kinds(
+        diff(
+          union,
+          union.replace("seen: true;", "seen: true;\n    readonly n: number;"),
+        ),
+      ),
+    ).toEqual(["Facts:changed"]);
+    // Guards: a new arm breaks an exhaustive reader, so arm growth is not field growth.
+    expect(
+      kinds(
+        diff(union, union.replace("};", "} | {\n    readonly seen: null;\n};")),
+      ),
+    ).toEqual(["Facts:changed"]);
   });
 
   it("counts a change to a stable type alias, which has no runtime presence", () => {
