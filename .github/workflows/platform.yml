@@ -5,8 +5,10 @@
 # `ready_for_review` and deliberately NOT `synchronize`. A draft pays nothing; marking it ready
 # runs this once. A push AFTER that leaves the new head commit without this check, and the branch
 # ruleset requires it on the latest commit ("Checks from earlier commits don't satisfy the
-# requirement"), so the PR is blocked until the check is re-run on purpose: `workflow_dispatch` on
-# the branch, or draft → ready again.
+# requirement"), so the PR is blocked until the check is re-run on purpose: draft → ready again,
+# then turn auto-merge back on (a draft conversion turns it off). Do NOT `workflow_dispatch` this
+# on the branch to unblock a PR: its four required jobs go green, yet the ruleset counts none of
+# them, so the PR stays blocked (#1264).
 #
 # 🔴 WHY NOT A LABEL. A label stays on the PR, so a `labeled` trigger re-fires on every later push;
 # and any OTHER label fires `labeled` too, the job's `if:` skips, a skipped job reports Success,
