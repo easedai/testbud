@@ -2,8 +2,9 @@
  * `testbud eval` on a six-concept description (`cases`, `task`, `score`,
  * `report`): the engine (`src/core/eval-kit/`) plans, runs and gates it on the
  * harness's live run port (`./eval-kit-live.ts`), and this maps how it ended
- * to a run's outcome and the lines it prints. Missing evidence (`incomplete`)
- * and a claim that is not TRUE (`failed`) both fail the run.
+ * to a run's outcome and the lines it prints. Missing evidence (`incomplete`,
+ * exit 3) and a claim that is not TRUE (`failed`, exit 1) both fail the run,
+ * and stay apart so CI can tell them apart.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalHost } from "./core/eval-host.js";
@@ -132,7 +133,7 @@ function endOf(
         lines: [],
       };
     case "incomplete":
-      return lost(outcome, `✗ ${label}: incomplete: ${outcome.why}`);
+      return incomplete(outcome, label);
     case "failed":
       return lost(outcome, `✗ ${label}: ${outcome.why}`, outcome.report);
     case "measured":
@@ -140,6 +141,18 @@ function endOf(
       return ran(outcome);
   }
 }
+
+/** Runs were lost beyond the declared share: no claim was judged (exit 3). */
+const incomplete = (
+  o: Readonly<{ why: string; bill: UsageSummary }>,
+  label: string,
+): Omit<KitVerdict, "checks" | "warnings"> => ({
+  outcome: {
+    kind: "incomplete",
+    message: `✗ ${label}: incomplete, not a failed claim: ${o.why}`,
+  },
+  lines: [spentLine(o)],
+});
 
 const REPLAYED = "replayed from the eval lock: no run started";
 
@@ -160,7 +173,7 @@ function ran(
   };
 }
 
-/** A failed run, exit 1: the claim was not TRUE, or its evidence is missing. */
+/** A failed run, exit 1: a claim was not TRUE. */
 function lost(
   spent: { readonly bill: UsageSummary; readonly replayed?: true },
   message: string,

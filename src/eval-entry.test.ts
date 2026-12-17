@@ -489,3 +489,24 @@ test("runFailure fails a run that left a case trial unscored", () => {
   // Guards: a trial that could not be scored is never read as a measurement.
   assert.equal(runFailure("f", "runEval", report, {})?.code, 1);
 });
+
+test("runFailure fails a run that lost a trial to a judge with no verdict", () => {
+  const report: EvalReport = {
+    name: "e",
+    trials: 2,
+    totalCostUsd: 0,
+    aborted: false,
+    arms: {
+      default: {
+        runs: 1,
+        metrics: { ok: 1 },
+        stats: {},
+        usage: aggregateUsage([]),
+        unansweredStubCalls: [],
+        lost: [{ trial: 1, why: "the judge timed out after 60000 ms" }],
+      },
+    },
+  };
+  // Guards: a run with a lost trial is not a measurement, so `testbud eval` exits 1 rather than reading the rest.
+  assert.equal(runFailure("f", "runEval", report, {})?.code, 1);
+});

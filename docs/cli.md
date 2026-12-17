@@ -111,6 +111,15 @@ decide the outcome. The report measured an answer nobody wrote. The eval file
 exits `78` for it (its own code, so the runner's message names the cause and does
 not confuse it with a usage error). The verb maps that to its documented `2`.
 
+**An eval whose evidence is missing is incomplete, not a failed claim.** When an
+eval lost more runs than its declared `missing` share (a judge with no verdict, a
+run that failed or timed out), it judged no claim. The eval file exits `3`, its
+own code, and `testbud eval` prints `incomplete, not a failed claim` with the
+file's name. The verb still exits `1`: no claim was shown true, so the run is not
+green. To tell an outage from a claim that is false (`1`) in CI, read each
+file's `exitCode` in the [`--json` document](#per-file-results-as-json-test---json). `paid_runEval` returns `{ kind: "incomplete" }` and sets
+`process.exitCode` to `3`.
+
 **A script that never loaded is not a skip you declared.** If a script's imports
 cannot be found or linked (a missing package, a missing named export, a syntax
 error), the run **fails** with `never ran — the runtime could not load them`, but

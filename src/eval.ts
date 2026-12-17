@@ -310,9 +310,11 @@ import {
 import { assertPromptDiversity } from "./core/prompt-diversity.js";
 import {
   contextInReport,
+  lostInReport,
   unansweredInReport,
   unscoredInReport,
 } from "./core/eval-report-failures.js";
+import { CannotTellError, cannotTellWhy } from "./core/cannot-tell-error.js";
 import { assertKnownKeys } from "./core/known-keys.js";
 import { stubSkillBody } from "./core/eval-skill-files.js";
 import {
@@ -2346,7 +2348,7 @@ async function executeTrial(
     };
     return {
       // Scored before `finally` removes the trial dir: a case scores the tree.
-      score: await plan.score(ctx),
+      score: await scoreOrLost(plan, ctx),
       usage,
       unanswered: unansweredCalls(ctx, stubCalls, stubs),
       context,
@@ -2362,6 +2364,25 @@ async function executeTrial(
       stubDir?.root,
       baseDir,
     ]);
+  }
+}
+
+/**
+ * A trial's score, or the trial LOST when its scorer could not tell (a judge
+ * with no verdict, a check the run carries no evidence for): it is left out
+ * of every rate and the report says so, never scored 0 and never a reason to
+ * drop the trials already paid for. Any other throw keeps rejecting the eval.
+ */
+async function scoreOrLost(
+  plan: TrialPlan,
+  ctx: RunContext,
+): Promise<TrialScore> {
+  try {
+    return await plan.score(ctx);
+  } catch (e) {
+    if (e instanceof CannotTellError)
+      return { kind: "lost", why: cannotTellWhy(e) };
+    throw e;
   }
 }
 
@@ -2728,6 +2749,8 @@ function buildUnits(
 type DoneResult = {
   readonly armName: string;
   readonly skipped: false;
+  /** The trial's index within its arm (and case). */
+  readonly trialIndex: number;
   readonly score: TrialScore;
   /** The case the trial measured; absent for a `checks`/`measure` spec. */
   readonly caseId?: string;
@@ -2769,9 +2792,18 @@ function aggregateArms(
       usage,
       unansweredStubCalls: done.flatMap((d) => d.unanswered),
       ...(context.length === 0 ? {} : { context }),
+      ...lostField(scoredOf(done)),
     };
   }
   return { arms, totalCostUsd };
+}
+
+/** An arm's `lost` field: every trial whose scoring could not tell, absent when none. */
+function lostField(done: readonly DoneResult[]): Pick<ArmReport, "lost"> {
+  const lost = done.flatMap((d) =>
+    d.score.kind === "lost" ? [{ trial: d.trialIndex, why: d.score.why }] : [],
+  );
+  return lost.length === 0 ? {} : { lost };
 }
 
 /** The trials that are samples: their instruction files reached the model. */
@@ -3277,8 +3309,9 @@ export async function runEvalReporting<M extends Metrics>(
     parseToolStubs(spec.stubs, "runEval"),
   );
   if (unanswered !== undefined) console.error(`⚠ runEval: ${unanswered}`);
-  const context = contextInReport(report);
-  if (context !== undefined) console.error(`⚠ runEval: ${context}`);
+  [contextInReport(report), lostInReport(report)].forEach((failure) => {
+    if (failure !== undefined) console.error(`⚠ runEval: ${failure}`);
+  });
   placementLines(report).forEach((line) => {
     console.error(`ℹ runEval: ${line}`);
   });
@@ -3940,6 +3973,7 @@ async function runResolvedEval(
     return {
       armName: unit.armName,
       skipped: false,
+      trialIndex: unit.trialIndex,
       score,
       caseId: unit.plan.caseId,
       usage,
@@ -3976,6 +4010,7 @@ async function runResolvedEval(
         unansweredInReport(report, spec.stubs) ??
         contextInReport(report) ??
         unscoredInReport(report) ??
+        lostInReport(report) ??
         scoring.why,
     },
     async (): Promise<EvalReport> => {

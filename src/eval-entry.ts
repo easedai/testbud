@@ -11,6 +11,7 @@ import type { EvalReport, TriggerRateReport } from "./eval.js";
 import {
   unansweredInReport,
   contextInReport,
+  lostInReport,
   unscoredInReport,
 } from "./core/eval-report-failures.js";
 import { parseToolStubs } from "./core/eval-spec-parse.js";
@@ -129,14 +130,15 @@ export function runFailure(
 
 /**
  * Why a `runEval` report's trials are not scored, or undefined: an
- * instruction file missed the model's request, or a regression case's tree
- * could not be scored as the agent left it. Pure.
+ * instruction file missed the model's request, a regression case's tree
+ * could not be scored as the agent left it, or a trial's scoring could not
+ * tell (a judge with no verdict). Pure.
  */
 function integrityFailure(report: AnyReport): string | undefined {
   if (!isEvalReport(report)) return undefined;
   const context = contextInReport(report);
   return context === undefined
-    ? unscoredInReport(report)
+    ? (unscoredInReport(report) ?? lostInReport(report))
     : `an instruction file missed the model's request — those trials are not scored.\n${context}`;
 }
 

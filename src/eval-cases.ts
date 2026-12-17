@@ -29,10 +29,14 @@ import {
   type PreparedWorkspace,
 } from "./eval-workspace.js";
 
-/** A trial's score: a metric row, or left out of the scores for integrity. */
+/**
+ * A trial's score: a metric row, left out of the scores for integrity, or
+ * lost because its scorer could not tell (a judge with no verdict).
+ */
 export type TrialScore =
   | { readonly kind: "row"; readonly row: Metrics }
-  | { readonly kind: "unscored"; readonly why: IntegrityWhy };
+  | { readonly kind: "unscored"; readonly why: IntegrityWhy }
+  | { readonly kind: "lost"; readonly why: string };
 
 /** What one trial runs and how it is scored. */
 export interface TrialPlan {

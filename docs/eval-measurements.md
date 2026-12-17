@@ -725,7 +725,16 @@ What this covers, concretely:
 - a spread (`std`, `se`) over one run is absent, never 0, and an A/B delta
   without a signal is unmeasured, never a verdict;
 - a score that is `NaN`, an infinity, `undefined` or the wrong type turns the
-  run into an errored one.
+  run into an errored one;
+- a judge with no verdict (`paid_judge` timed out, could not start, exited
+  with an error or answered with no score) throws `CannotTellError`, so the
+  run is **lost**, counted against `missing` exactly like `ctx.cannotTell`,
+  never a score of 0;
+- a scorer that throws anything else is a bug in the eval: it fails the eval
+  at once, naming the case and trial, and `missing` never absorbs it;
+- an eval that lost more than its `missing` share ends **incomplete**, not
+  failed: `paid_runEval` returns `{ kind: "incomplete" }` and the eval file
+  exits `3`, so CI can tell an outage from a claim that is false.
 
 **What it cannot promise.** If your own code turns "nothing" into a number, for
 example a statistic that returns `0` for an empty list or a gate that reads

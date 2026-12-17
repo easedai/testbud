@@ -76,7 +76,8 @@ export default defineEval({
     // skills fire is "cannot tell" (not a boolean), never "did not fire"
     const fire = await skillFired(run, ctx);
     if (typeof fire !== "boolean") return fire;
-    // paid_judge bills one model call (haiku by default) per run it grades
+    // paid_judge bills one model call (haiku by default) per run it grades;
+    // a judge with no verdict throws, so the run is lost, never scored 0
     const judged = paid_judge({
       output: run.output,
       rubric: "the answer correctly does X and avoids Y",

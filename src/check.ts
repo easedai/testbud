@@ -27,6 +27,8 @@ import type { CheckJSON } from "./core/eval-report.js";
 import { firedOk, type SkillFacts } from "./core/harness-driver.js";
 import { parseShellCommand } from "./core/hook-program.js";
 import { shellNeverLaunched } from "./run-script.js";
+import { CannotTellError, cannotTellWhy } from "./core/cannot-tell-error.js";
+import type { CheckResult } from "./core/check-result.js";
 import { judge as runJudge } from "./judge.js";
 import { recordCheck } from "./check-count.js";
 import { delivered, egress, type EgressOptions } from "./effect-checks.js";
@@ -51,45 +53,11 @@ export type { ArgMatcher };
 // Core types
 // ---------------------------------------------------------------------------
 
-/**
- * The outcome of evaluating one check against one result: it held, it did
- * not, or the run carries no evidence either way. `unknown` has no score, so
- * a reader cannot fold it into a pass or a fail by accident: every matcher
- * and `assertChecks` throw {@link CannotTellError} on it, whatever `.not`
- * says, and a measured rate leaves it out of both numerator and denominator.
- *
- * @public
- */
-export type CheckResult =
-  | {
-      readonly verdict: "pass" | "fail";
-      /** 0..1 — 1 or 0 for a boolean check; a fraction for graded ones. */
-      readonly score: number;
-      /** A human message: confirming on pass, actionable on failure. */
-      readonly message: string;
-    }
-  | {
-      readonly verdict: "unknown";
-      readonly message: string;
-      /** The harness whose run could not show the fact. */
-      readonly harness: string;
-      /** Why the fact is not observable in this run. */
-      readonly why: string;
-    };
-
-/**
- * A check could not tell: the run carries no evidence for the fact it reads.
- * Thrown by every matcher and by `assertChecks`, so neither `.toPass` nor
- * `.not.toPass` turns "cannot tell" into a green test.
- *
- * @public
- */
-export class CannotTellError extends Error {
-  constructor(readonly results: readonly CheckResult[]) {
-    super(`cannot tell: ${results.map((r) => r.message).join("; ")}`);
-    this.name = "CannotTellError";
-  }
-}
+// The check outcome and the error a "cannot tell" throws are declared in core,
+// so a core runner can tell a lost run from a broken scorer; re-exported here
+// so every existing import resolves unchanged.
+export type { CheckResult } from "./core/check-result.js";
+export { CannotTellError } from "./core/cannot-tell-error.js";
 
 /**
  * Many results read as one, `all` semantics: any `fail` fails, else any
@@ -1452,6 +1420,8 @@ export function mcp(server: string, toolName: string): Check<Trace> {
 
 /**
  * A model-graded judge: grades `output` against a `rubric` → score in [0,1].
+ * A judge that gives no verdict throws `CannotTellError`; `judged` then
+ * reads "cannot tell", never a fail.
  *
  * @public
  */
@@ -1461,11 +1431,74 @@ export type JudgeFn = (opts: {
   threshold?: number;
 }) => { score: number; pass: boolean; reason?: string };
 
+/** What a {@link JudgeFn} call came to, parsed once. */
+type Judgement =
+  | { readonly kind: "score"; readonly score: number; readonly reason: string }
+  | { readonly kind: "none"; readonly why: string };
+
+/** The judge gave no verdict. */
+const noJudgement = (why: string): Judgement => ({ kind: "none", why });
+
+/**
+ * Call the judge and parse its answer once: a finite numeric score is a
+ * verdict; a `CannotTellError`, or a return without one (a JavaScript fake
+ * can return anything), is no verdict. Any other throw (a refusal) escapes.
+ */
+function judgementOf(
+  judgeFn: JudgeFn,
+  opts: Readonly<{ output: string; rubric: string; threshold: number }>,
+): Judgement {
+  try {
+    return parseJudgement(judgeFn(opts));
+  } catch (e) {
+    if (e instanceof CannotTellError) return noJudgement(cannotTellWhy(e));
+    throw e;
+  }
+}
+
+/** A judge's return as a {@link Judgement}; anything without a finite score is none. */
+function parseJudgement(r: unknown): Judgement {
+  if (typeof r !== "object" || r === null)
+    return noJudgement("the judge returned no verdict object");
+  const score = "score" in r ? r.score : undefined;
+  if (typeof score !== "number" || !Number.isFinite(score))
+    return noJudgement("the judge returned no numeric score");
+  const reason = "reason" in r ? r.reason : undefined;
+  return {
+    kind: "score",
+    score,
+    reason: typeof reason === "string" ? reason : "",
+  };
+}
+
+/** What `judged` reads off one judgement against its bar. */
+function judgedResult(
+  r: Judgement,
+  at: { readonly rubric: string; readonly min: number },
+): CheckResult {
+  const { rubric, min } = at;
+  if (r.kind === "none")
+    return cannot(
+      `cannot tell whether the output meets "${rubric}": the judge gave no verdict (${r.why})`,
+      { harness: "judge", why: r.why },
+    );
+  const pass = r.score >= min;
+  const tail = r.reason ? ` — ${r.reason}` : "";
+  return {
+    verdict: pass ? "pass" : "fail",
+    score: r.score,
+    message: pass
+      ? `judge ${r.score.toFixed(2)} ≥ ${String(min)}${tail}`
+      : `judge ${r.score.toFixed(2)} < ${String(min)} for "${rubric}"${tail}`,
+  };
+}
+
 /**
  * A model-graded check: the agent's `output` scores ≥ `min` against `rubric`,
  * judged by a model. Unlike the deterministic checks this one calls a model
  * (cost), so it's for the scored `measure` tier; the `judge` fn is injectable
  * (default: the real `judge()`), so the logic is unit-testable with a fake.
+ * A judge that gives no verdict makes it `unknown`, never a fail.
  *
  * @public
  */
@@ -1477,18 +1510,11 @@ export function judged(
   const judgeFn: JudgeFn = opts.judge ?? ((o) => runJudge(o));
   return {
     kind: "judged",
-    eval: (t) => {
-      const r = judgeFn({ output: t.output, rubric, threshold: min });
-      const pass = r.score >= min;
-      const tail = r.reason ? ` — ${r.reason}` : "";
-      return {
-        verdict: pass ? "pass" : "fail",
-        score: r.score,
-        message: pass
-          ? `judge ${r.score.toFixed(2)} ≥ ${String(min)}${tail}`
-          : `judge ${r.score.toFixed(2)} < ${String(min)} for "${rubric}"${tail}`,
-      };
-    },
+    eval: (t) =>
+      judgedResult(
+        judgementOf(judgeFn, { output: t.output, rubric, threshold: min }),
+        { rubric, min },
+      ),
     toJSON: () => ({ kind: "judged", rubric, min }),
   };
 }

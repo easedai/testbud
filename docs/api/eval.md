@@ -304,9 +304,9 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Runners (can spend money)
 
-- `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would.
-- `paid_judge`: grade one output against a rubric with a model, synchronously.
-- `paid_judged`: a check that grades the output against a rubric, for the older `runEval` shape. It takes an injectable judge that costs nothing.
+- `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
+- `paid_judge`: grade one output against a rubric with a model, synchronously. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
+- `paid_judged`: a check that grades the output against a rubric, for the older `runEval` shape. It takes an injectable judge that costs nothing. A judge with no verdict makes the check `unknown`, never `fail`.
 - `paid_claudeEvalDriver`: the Claude Code transport the older runners use by default.
 - `experimental_outputStyleArms`: build the with and without arms of an output-style eval from the style file.
 

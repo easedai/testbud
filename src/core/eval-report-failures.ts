@@ -62,3 +62,23 @@ export function unscoredInReport(
     ? undefined
     : `a trial's tree could not be scored as the agent left it (an unstaged path, a link out of the world, or an unhealthy scoring tree):\n${lines.join("\n")}\n  Those trials are not scored: no lock is written, and the eval fails.`;
 }
+
+/**
+ * The author-facing failure for a report where a trial's scoring could not
+ * tell (a judge that gave no verdict, a check the run carries no evidence
+ * for), or undefined. Such a trial is in no rate, so the report is not a
+ * measurement: the lock's refusal and `testbud eval` read this, like
+ * {@link unscoredInReport}.
+ */
+export function lostInReport(
+  report: Pick<EvalReport, "arms">,
+): string | undefined {
+  const lines = Object.entries(report.arms).flatMap(([arm, a]) =>
+    (a.lost ?? []).map(
+      (l) => `  ${arm} / trial ${String(l.trial + 1)}: ${l.why}`,
+    ),
+  );
+  return lines.length === 0
+    ? undefined
+    : `a trial's scoring could not tell, so it is in no rate:\n${lines.join("\n")}\n  Those trials are not scored: no lock is written, and the eval fails.`;
+}

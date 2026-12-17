@@ -298,13 +298,13 @@ async function runKit(
   def: EvalDef<unknown, unknown, unknown>,
   o: RunDefinitionOptions,
 ): Promise<EvalOutcome<unknown>> {
-  const v = await runKitForm(def, o);
-  v.lines.forEach(say);
-  v.warnings.forEach(warn);
-  if (v.outcome.kind === "measured") recordUngated();
-  if (v.outcome.kind === "refused") return refused(v.outcome.message);
-  if (v.outcome.kind !== "failed") return v.outcome;
-  return failed(v.outcome.code, v.outcome.message, v.outcome.report);
+  const { lines, warnings, outcome: end } = await runKitForm(def, o);
+  lines.forEach(say);
+  warnings.forEach(warn);
+  if (end.kind === "measured") recordUngated();
+  if (end.kind === "refused" || end.kind === "incomplete") warn(end.message);
+  if (end.kind !== "failed") return end;
+  return failed(end.code, end.message, end.report);
 }
 
 /** One line of the run's own output, on stdout. */

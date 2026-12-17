@@ -9,6 +9,9 @@
  * (`compare`, `assertImproves`, `assertRates`, `assertNoRegression`) takes it.
  */
 import type { ArmReport, CheckJSON } from "./core/eval-report.js";
+import type { Metrics } from "./core/eval-aggregate.js";
+import type { Check } from "./check.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
 
 /** A readable label for a check from its serialized form, e.g. `tool(Bash)`. */
 export function checkLabel(json: CheckJSON): string {
@@ -21,6 +24,24 @@ export function checkLabel(json: CheckJSON): string {
     return `${json.kind}(${String(arg)})`;
   }
   return json.kind;
+}
+
+/**
+ * One trial's checks as 0/1 metrics by key. A check that cannot tell (a
+ * judge with no verdict, a fact the harness does not show) is neither 0 nor
+ * 1: the trial throws {@link CannotTellError}, and the run loop records it
+ * as lost, outside every rate.
+ */
+export function checkRow<T>(
+  keyed: readonly (readonly [string, Check<T>])[],
+  target: T,
+): Readonly<Metrics> {
+  const results = keyed.map(([k, c]) => [k, c.eval(target)] as const);
+  const unknown = results.flatMap(([, r]) =>
+    r.verdict === "unknown" ? [r] : [],
+  );
+  if (unknown.length > 0) throw new CannotTellError(unknown);
+  return Object.fromEntries(results.map(([k, r]) => [k, r.verdict === "pass"]));
 }
 
 /**

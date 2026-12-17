@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { EvalDef } from "./def.js";
 import { billOf } from "./bill.js";
 import { runKitEval, type KitLock } from "./engine.js";
+import { CannotTellError } from "../cannot-tell-error.js";
 import { LostRun } from "./execute.js";
 import {
   fakeIo,
@@ -119,23 +120,55 @@ describe("runKitEval and lost runs", () => {
     expect((await outcome).kind).toBe("incomplete");
   });
 
-  it("treats a scorer that throws as a lost run", async () => {
-    const { outcome } = run(
-      def({
-        score: () => {
-          throw new Error("bad scorer");
-        },
-      }),
-    );
-    // Guards: a scorer's exception is an errored run, never a skipped one.
-    expect((await outcome).kind).toBe("incomplete");
-  });
-
   it("does not pass over no case", async () => {
     const { port, outcome } = run(def({ cases: () => [] }));
     // Guards: an empty plan has no evidence, so its claim is UNKNOWN.
     expect((await outcome).kind).toBe("failed");
     expect(port.ran).toHaveLength(0);
+  });
+});
+
+describe("runKitEval and a scorer that throws", () => {
+  it("fails the eval when a scorer throws, even within the declared missing share", async () => {
+    const { outcome } = run(
+      def({
+        missing: 0.5,
+        score: (r, ctx) => {
+          if (ctx.trial === 1 && ctx.case.n === 0)
+            throw new TypeError("bad scorer");
+          return r.output === "yes" ? 1 : 0;
+        },
+      }),
+    );
+    const o = await outcome;
+    // Guards: a scorer bug fails the eval outright; `missing` absorbs lost runs, never a bug (#1268).
+    expect(o.kind).toBe("failed");
+    expect(o.kind === "failed" && o.report).toBeUndefined();
+    expect(o.kind === "failed" && o.why).toContain("bad scorer");
+  });
+
+  it("treats a thrown CannotTellError as a lost run, within the declared share", async () => {
+    const lostOnce = (missing: number) =>
+      run(
+        def({
+          missing,
+          score: (_r, ctx) => {
+            if (ctx.trial === 1)
+              throw new CannotTellError([
+                {
+                  verdict: "unknown",
+                  message: "no verdict",
+                  harness: "judge",
+                  why: "timed out",
+                },
+              ]);
+            return 1;
+          },
+        }),
+      ).outcome;
+    // Guards: a judge with no verdict loses the run (not a fail, not a bug): incomplete with no share, passed within one (#1268).
+    expect((await lostOnce(0)).kind).toBe("incomplete");
+    expect((await lostOnce(0.5)).kind).toBe("passed");
   });
 });
 

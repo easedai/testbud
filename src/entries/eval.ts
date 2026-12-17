@@ -176,7 +176,11 @@ export function paid_runEval(
       adapter: defaultAdapter,
       machine: evalKitMachine,
     });
-    if (outcome.kind === "failed" || outcome.kind === "refused")
+    if (
+      outcome.kind === "failed" ||
+      outcome.kind === "incomplete" ||
+      outcome.kind === "refused"
+    )
       // The door's contract, at the composition root: the caller's script fails
       // without its process being ended under it, as Vitest's `startVitest` does.
       // eslint-disable-next-line functional/immutable-data

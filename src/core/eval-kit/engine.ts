@@ -96,11 +96,29 @@ export function ledgerWhy(
   return `no evidence beyond the declared share ${String(missing)}: ${named}${more}; lost because ${reasons.join("; ")}`;
 }
 
+/** An outcome the ledger can count: scored, or lost for a reason the eval allows. */
+type Sound = Exclude<Outcome, { readonly kind: "broken" }>;
 type Scored = Extract<Outcome, { readonly kind: "scored" }>;
-type Lost = Exclude<Outcome, { readonly kind: "scored" }>;
+type Lost = Exclude<Sound, { readonly kind: "scored" }>;
 
-const isScored = (o: Outcome): o is Scored => o.kind === "scored";
-const isLost = (o: Outcome): o is Lost => o.kind !== "scored";
+const isScored = (o: Sound): o is Scored => o.kind === "scored";
+const isLost = (o: Sound): o is Lost => o.kind !== "scored";
+
+/**
+ * The outcomes when no scorer broke, or why one did: a scorer that threw
+ * anything but "cannot tell" is a bug in the eval, so it fails the eval
+ * outright instead of being counted as a lost run under `missing`.
+ */
+function soundOf(
+  outcomes: readonly Outcome[],
+): { readonly sound: readonly Sound[] } | { readonly why: string } {
+  const broken = outcomes.find((o) => o.kind === "broken");
+  if (broken !== undefined)
+    return {
+      why: `${broken.why} (case ${String(broken.index)}, trial ${String(broken.trial)}): a bug in the eval, not a lost run`,
+    };
+  return { sound: outcomes.flatMap((o) => (o.kind === "broken" ? [] : [o])) };
+}
 
 function withCase<O extends Outcome, C>(
   os: readonly O[],
@@ -113,7 +131,7 @@ function withCase<O extends Outcome, C>(
 }
 
 function samplesOf<C, V>(
-  outcomes: readonly Outcome[],
+  outcomes: readonly Sound[],
   p: Plan<C>,
   root: object,
 ): Samples<C, V> {
@@ -141,7 +159,7 @@ function samplesOf<C, V>(
 
 interface Reduced<C> {
   readonly p: Plan<C>;
-  readonly outcomes: readonly Outcome[];
+  readonly outcomes: readonly Sound[];
   readonly bill: UsageSummary;
   readonly io: InputReader;
   readonly root: object;
@@ -251,12 +269,24 @@ async function runPlanned<C, V, R>(
 ): Promise<KitOutcome<R>> {
   const start = await started(env.port, p);
   if (start !== undefined) return { kind: "refused", why: start };
-  const outcomes = await execute(def, env.port, p);
-  const bill = billOf(outcomes.map((o) => o.usage));
+  const all = await execute(def, env.port, p);
+  const bill = billOf(all.map((o) => o.usage));
+  const checked = soundOf(all);
+  if ("why" in checked)
+    return { kind: "failed", why: checked.why, bill, claims: 0 };
+  return ledgered(def, { p, outcomes: checked.sound, bill, io: env.io, root });
+}
+
+/** Incomplete when runs were lost beyond the declared share; else reduce and gate. */
+function ledgered<C, V, R>(
+  def: EvalDef<C, V, R>,
+  run: Reduced<C>,
+): KitOutcome<R> {
   const missing = def.missing ?? 0;
-  const short = ledgerWhy(outcomes, p.cases.length, missing);
-  if (short !== undefined) return { kind: "incomplete", why: short, bill };
-  return reduceAndGate(def, { p, outcomes, bill, io: env.io, root }, missing);
+  const short = ledgerWhy(run.outcomes, run.p.cases.length, missing);
+  if (short !== undefined)
+    return { kind: "incomplete", why: short, bill: run.bill };
+  return reduceAndGate(def, run, missing);
 }
 
 function reduceAndGate<C, V, R>(

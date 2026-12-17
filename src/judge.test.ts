@@ -1,59 +1,176 @@
 /**
- * Tests for the LLM-judge response parsing (src/judge.ts). The model call
- * itself needs claude + auth, but the verdict parsing is pure — that's what we
- * pin here (the part most likely to silently break).
+ * Tests for the LLM judge (src/judge.ts). The model call itself needs claude +
+ * auth; what is pinned here is everything around it, with the process call
+ * injected: a reply is read into a verdict or "no verdict", and a call that
+ * could not give one (spawn failure, timeout, non-zero exit, API error,
+ * a reply without a score) throws CannotTellError instead of grading 0.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
+import type { SpawnSyncReturns } from "node:child_process";
 
-import { parseJudgeOutput } from "./judge.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
+import { judgeWith, readJudgeReply, type JudgeSpawn } from "./judge.js";
+
+const verdictOf = (stdout: string, threshold?: number) => {
+  const r = readJudgeReply(stdout, threshold);
+  assert.equal(r.kind, "verdict", JSON.stringify(r));
+  if (r.kind !== "verdict") throw new Error("unreachable");
+  return r.result;
+};
 
 test("parses claude --output-format json (verdict in the `result` field)", () => {
-  const stdout = JSON.stringify({
-    result: '{"score": 0.8, "reason": "clear and ordered"}',
-  });
-  const v = parseJudgeOutput(stdout);
-  assert.equal(v.score, 0.8);
-  assert.equal(v.pass, true);
-  assert.equal(v.reason, "clear and ordered");
+  const v = verdictOf(
+    JSON.stringify({ result: '{"score": 0.8, "reason": "clear and ordered"}' }),
+  );
+  // Guards: a real verdict in the CLI wrapper still grades, with its reason.
+  assert.deepEqual(v, { score: 0.8, pass: true, reason: "clear and ordered" });
 });
 
 test("parses a bare / prose-wrapped JSON verdict", () => {
-  const v = parseJudgeOutput(
-    'blah blah {"score": 0.3, "reason": "thin"} trailing',
+  const v = verdictOf('blah blah {"score": 0.3, "reason": "thin"} trailing');
+  // Guards: a prose-wrapped verdict grades against the default 0.5 threshold.
+  assert.deepEqual(v, { score: 0.3, pass: false, reason: "thin" });
+});
+
+test("respects a custom threshold and clamps the score into [0,1]", () => {
+  // Guards: pass is score ≥ threshold, and an out-of-range score is clamped.
+  assert.equal(verdictOf('{"score":0.3}', 0.2).pass, true);
+  assert.equal(verdictOf('{"score":0.3}', 0.5).pass, false);
+  assert.equal(verdictOf('{"score": 1.7}').score, 1);
+  assert.equal(verdictOf('{"score": -2}').score, 0);
+});
+
+test("a reply without a numeric score is no verdict, never a 0", () => {
+  for (const stdout of [
+    "",
+    "   \n",
+    "the model refused, no json here",
+    '{"reason": "forgot the score"}',
+    "prefix { score: nope, } suffix",
+    '{"score": "0.8"}',
+    JSON.stringify({ result: "I cannot grade this." }),
+  ]) {
+    const r = readJudgeReply(stdout);
+    // Guards: output with no numeric score is never read as a grade.
+    assert.equal(r.kind, "no-verdict", stdout);
+  }
+});
+
+test("a wrapper marked is_error is no verdict, and the why carries its text", () => {
+  const r = readJudgeReply(
+    JSON.stringify({
+      is_error: true,
+      result: 'API Error: 429 {"score": 1}',
+    }),
   );
-  assert.equal(v.score, 0.3);
-  assert.equal(v.pass, false); // below default 0.5 threshold
-  assert.equal(v.reason, "thin");
+  // Guards: an API error is never parsed as an answer, even one holding a score-shaped string.
+  assert.equal(r.kind, "no-verdict");
+  assert.match(r.kind === "no-verdict" ? r.why : "", /429/);
 });
 
-test("respects a custom threshold", () => {
-  assert.equal(parseJudgeOutput('{"score":0.3}', 0.2).pass, true);
-  assert.equal(parseJudgeOutput('{"score":0.3}', 0.5).pass, false);
+/** A fake process result; only the fields `judgeWith` reads matter. */
+const res = (
+  over: Partial<SpawnSyncReturns<string>>,
+): SpawnSyncReturns<string> => ({
+  pid: 1,
+  output: [],
+  stdout: "",
+  stderr: "",
+  status: 0,
+  signal: null,
+  ...over,
 });
 
-test("clamps score into [0,1]", () => {
-  assert.equal(parseJudgeOutput('{"score": 1.7}').score, 1);
-  assert.equal(parseJudgeOutput('{"score": -2}').score, 0);
+const errno = (code: string): NodeJS.ErrnoException =>
+  Object.assign(new Error(`spawnSync claude ${code}`), { code });
+
+/** The CannotTellError `judgeWith` throws over `spawn`, with its why. */
+const whyOf = (spawn: JudgeSpawn, timeoutMs?: number): string => {
+  try {
+    judgeWith(spawn, { output: "o", rubric: "r", timeoutMs });
+  } catch (e) {
+    assert.ok(e instanceof CannotTellError, String(e));
+    const [r] = e.results;
+    assert.equal(r.verdict, "unknown");
+    assert.equal(r.verdict === "unknown" && r.harness, "judge");
+    return r.verdict === "unknown" ? r.why : "";
+  }
+  throw new Error("judgeWith returned a verdict");
+};
+
+/** Calls that give no verdict, each with the cause its why must carry. */
+const NO_VERDICT: readonly (readonly [string, JudgeSpawn, RegExp])[] = [
+  [
+    "spawn threw",
+    () => {
+      throw new Error("EPERM");
+    },
+    /EPERM/,
+  ],
+  ["timeout", () => res({ error: errno("ETIMEDOUT"), status: null }), /1234/],
+  [
+    "missing CLI",
+    () => res({ error: errno("ENOENT"), status: null }),
+    /ENOENT/,
+  ],
+  [
+    "argv too large",
+    () => res({ error: errno("E2BIG"), status: null }),
+    /E2BIG/,
+  ],
+  [
+    "buffer overflow",
+    () => res({ error: errno("ENOBUFS"), status: null }),
+    /ENOBUFS/,
+  ],
+  [
+    "other error",
+    () => res({ error: errno("EACCES"), status: null }),
+    /EACCES/,
+  ],
+  [
+    "non-zero exit",
+    () => res({ status: 1, stderr: "rate limited\nmore detail" }),
+    /rate limited/,
+  ],
+  [
+    "non-zero exit with an is_error wrapper",
+    () =>
+      res({
+        status: 1,
+        stdout: JSON.stringify({ is_error: true, result: "API Error: 529" }),
+      }),
+    /529/,
+  ],
+  ["killed", () => res({ status: null, signal: "SIGKILL" }), /SIGKILL/],
+  ["exit 0, no score", () => res({ stdout: "no json" }), /no json/],
+];
+
+test("a call that gives no verdict throws CannotTellError naming why", () => {
+  for (const [name, spawn, why] of NO_VERDICT) {
+    // Guards: a missing CLI, a timeout, a failed exit or an unreadable reply is never a 0 grade, and its why carries the cause.
+    assert.match(whyOf(spawn, 1234), why, name);
+  }
 });
 
-test("returns a safe verdict on unparseable / empty output", () => {
-  const empty = parseJudgeOutput("");
-  assert.equal(empty.score, 0);
-  assert.equal(empty.pass, false);
-
-  const junk = parseJudgeOutput("the model refused, no json here");
-  assert.equal(junk.score, 0);
-  assert.match(junk.reason, /unparseable/);
-
-  const noScore = parseJudgeOutput('{"reason": "forgot the score"}');
-  assert.equal(noScore.score, 0);
-  assert.match(noScore.reason, /unparseable/);
-});
-
-test("tolerates malformed JSON between braces (firstJsonObject catch)", () => {
-  // Has `{` and `}` but invalid JSON between → JSON.parse throws → null.
-  const v = parseJudgeOutput("prefix { score: nope, } suffix");
-  assert.equal(v.score, 0);
-  assert.match(v.reason, /unparseable/);
+test("a verdict comes back through the injected call, with the prompt and model it was given", () => {
+  let seen: readonly string[] = [];
+  const v = judgeWith(
+    (args) => {
+      seen = args;
+      return res({ stdout: JSON.stringify({ result: '{"score":0.9}' }) });
+    },
+    { output: "OUT", rubric: "RUB", threshold: 0.95 },
+  );
+  // Guards: an exit-0 reply with a score is the verdict, graded against the given threshold.
+  assert.deepEqual(v, { score: 0.9, pass: false, reason: "" });
+  assert.equal(seen[0], "-p");
+  assert.match(seen[1] ?? "", /RUBRIC:\nRUB\n\nOUTPUT:\nOUT/);
+  assert.deepEqual(seen.slice(2), [
+    "--model",
+    "haiku",
+    "--output-format",
+    "json",
+  ]);
 });

@@ -100,6 +100,14 @@ assertNoRegression(report, { baseline, lowerIsBetter: ["cost"] }); // gate
 is the synchronous call for inside a `measure(ctx)` callback. Both run only
 inside a runner (`testbud eval`); a standalone call refuses.
 
+A judge that gives no verdict (it timed out, could not start, exited with an
+error or answered with no score) is not a grade of 0. `paid_judge` throws
+`CannotTellError` with a `why` naming the cause, and `paid_judged` reads
+`unknown`. Either way that trial is **lost**: it is in no rate, the arm lists it
+under `lost` with its trial index and why, its cost still counts in `usage`, no
+lock is written, and the eval fails, naming the trial. The other trials keep
+their scores. Any other throw from `measure` still fails the whole eval.
+
 ```ts
 import { check } from "testbud";
 import { paid_judged, assertRates } from "testbud/eval";
@@ -486,6 +494,8 @@ the harness CLI):
 import { paid_judge } from "testbud/eval";
 
 measure: (ctx) => {
+  // Throws CannotTellError when the judge gives no verdict: the trial is lost,
+  // never scored 0. Let it propagate.
   const v = paid_judge({
     output: ctx.file("PLAN.md") ?? "",
     rubric: "1 if the plan lists concrete, ordered steps; else 0.",
@@ -628,9 +638,9 @@ needs enough trials to support the floor.
 
 ### Runners (can spend money)
 
-- `paid_runEval`: the programmatic door to an eval. Takes an eval description (the value `defineEval` returns, e.g. `defineEval({ runEval: spec, assert })`), runs it exactly as `testbud eval` runs a file, and returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "skipped" | "refused" }` (`passed`, `measured` and `failed` carry `report`). `measured` is an eval that declares no `assert`: it ran and printed its rates, but nothing could fail it, so `testbud eval` lists it as "measured but not gated", not as passed, and still exits 0. Never throws on a failed run; sets `process.exitCode` as `testbud eval` would.
-- `paid_judge`: grade one output against a rubric with a model, synchronously.
-- `paid_judged`: a check that grades the output against a rubric; takes an injectable judge that costs nothing.
+- `paid_runEval`: the programmatic door to an eval. Takes an eval description (the value `defineEval` returns, e.g. `defineEval({ runEval: spec, assert })`), runs it exactly as `testbud eval` runs a file, and returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }` (`passed`, `measured` and `failed` carry `report`; `incomplete` is a six-concept eval that lost runs beyond its `missing` share, exit `3`). `measured` is an eval that declares no `assert`: it ran and printed its rates, but nothing could fail it, so `testbud eval` lists it as "measured but not gated", not as passed, and still exits 0. Never throws on a failed run; sets `process.exitCode` as `testbud eval` would.
+- `paid_judge`: grade one output against a rubric with a model, synchronously; throws `CannotTellError` when the judge gives no verdict.
+- `paid_judged`: a check that grades the output against a rubric; takes an injectable judge that costs nothing. No verdict reads `unknown`, never `fail`.
 - `paid_claudeEvalDriver`: the Claude Code transport the runners use by default, for passing explicitly.
 - `experimental_outputStyleArms`: build the with and without arms of an output-style eval from the style file.
 
@@ -645,7 +655,7 @@ needs enough trials to support the floor.
 
 - `AnyReport`: the report a passed, measured or failed `EvalOutcome` carries: an `EvalReport`, a `TriggerRateReport` or a `SelectionReport`.
 - `JudgeOptions`: what `paid_judge` grades: the text, the rubric and the pass threshold.
-- `JudgeResult`: what `paid_judge` returns: a score in [0, 1], `pass` and the model's one-line `reason`.
+- `JudgeResult`: what `paid_judge` returns: a score in [0, 1], `pass` and the model's one-line `reason`. Only ever a real verdict.
 - `ArmComparison`: one metric's comparison result: `gap`, `significant` and the `Verdict`.
 - `Verdict`: `better`, `worse`, `no-signal` or `unmeasured`, with the test (Wilson or Welch) behind it.
 - `Interval`: a Wilson interval (`lo`, `hi`, `k`, `n`) for a 0/1 metric.
