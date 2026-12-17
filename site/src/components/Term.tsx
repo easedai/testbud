@@ -45,7 +45,9 @@ export function CopyPill({
   );
 }
 
-/** Dark terminal card: chrome dots, a title and a Copy button over `children`. */
+/** Dark terminal card: chrome dots, a title and, given `copyText`, a Copy
+ * button over `children`. Output-only windows pass no `copyText`: copying a
+ * tool's printed output is never what a reader wants. */
 export function Term({
   title = "~/your-repo",
   copyText,
@@ -53,7 +55,7 @@ export function Term({
   className,
 }: {
   title?: string;
-  copyText: string;
+  copyText?: string;
   children: ReactNode;
   className?: string;
 }) {
@@ -66,10 +68,12 @@ export function Term({
         <span className="ml-2.5 min-w-0 truncate text-xs text-[#a1a1aa]">
           {title}
         </span>
-        <CopyPill
-          text={copyText}
-          className="ml-auto shrink-0 whitespace-nowrap"
-        />
+        {copyText === undefined ? null : (
+          <CopyPill
+            text={copyText}
+            className="ml-auto shrink-0 whitespace-nowrap"
+          />
+        )}
       </div>
       {children}
     </div>

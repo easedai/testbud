@@ -134,8 +134,14 @@ export function Hero() {
             Why isn&apos;t it tested?
           </h1>
           <p className="mb-6 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
-            Claude ignores a CLAUDE.md rule, a hook stops blocking, a file
-            CLAUDE.md imports isn&apos;t there, and you never find out.
+            We gave Claude one CLAUDE.md rule. It broke it in{" "}
+            <a
+              href={`${REPO}/blob/main/examples/evals/repo-root.eval.ts`}
+              className="underline decoration-zinc-300 underline-offset-4 hover:decoration-zinc-900"
+            >
+              7 of 10 runs
+            </a>
+            , and nothing warned us.
           </p>
           <dl className="mb-10 grid max-w-[480px] grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-[15px]">
             {STEPS.map(([verb, what, href]) => (
@@ -177,7 +183,7 @@ export function Hero() {
         </div>
 
         <div className="min-w-0 text-left">
-          <Term copyText={AUDIT_OUTPUT} className="term-fit">
+          <Term title="~/my-app" className="term-fit">
             {AUDIT_OUTPUT.split("\n").map((line, n) => (
               <pre key={n}>
                 <AuditLine line={line} />

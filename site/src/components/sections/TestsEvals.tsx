@@ -114,9 +114,13 @@ function Output({ text }: { text: string }) {
   );
 }
 
-function PaneView({ pane }: { pane: Pane }) {
+function PaneView({ pane, ring }: { pane: Pane; ring: string }) {
   return (
-    <Term copyText={pane.code} className="self-start">
+    <Term
+      title={pane.cmd.split(" ").at(-1)}
+      copyText={pane.code}
+      className={`self-start ${ring}`}
+    >
       <CodeBlock
         code={pane.code.trim()}
         language="typescript"
@@ -130,93 +134,145 @@ function PaneView({ pane }: { pane: Pane }) {
   );
 }
 
-function Column({
+interface Tone {
+  readonly muted: string;
+  readonly lede: string;
+  readonly rule: string;
+  /** A hairline around the terminal where the fill is too close to it. */
+  readonly ring: string;
+}
+
+const PAPER: Tone = {
+  muted: "text-muted-foreground",
+  lede: "text-foreground/85",
+  rule: "border-black/10",
+  ring: "",
+};
+
+/** Evals sits on the accent hue so the two tiers read apart at a glance. */
+const EVAL_TONE: Tone = {
+  muted: "text-white/85",
+  lede: "text-white",
+  rule: "border-white/30",
+  ring: "ring-1 ring-white/20",
+};
+
+/** One half of the split: edge to edge, its own fill, text held to the
+ * page's 1180px column on the outer side. */
+function Half({
+  kicker,
   title,
-  line,
+  lede,
   checks,
   example,
   pane,
+  className,
+  tone = PAPER,
 }: {
+  /** Colours for this half: the two tiers sit side by side, so each has its own. */
+  tone?: Tone;
+  kicker: string;
   title: string;
-  line: string;
+  lede: string;
   checks: readonly string[];
   example: string;
   pane: Pane;
+  className: string;
 }) {
   return (
-    <div className="min-w-0 min-[1000px]:row-span-5 min-[1000px]:grid min-[1000px]:grid-rows-subgrid">
-      <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
-        {title}
-      </h3>
-      <p className="mb-5 mt-1.5 text-muted-foreground">{line}</p>
-      <div className="mb-6">
-        <p className="mb-2 text-[15px] text-muted-foreground">
-          Among other things, it checks:
+    <div
+      className={`min-w-0 px-6 py-20 sm:py-28 min-[1000px]:row-span-5 min-[1000px]:grid min-[1000px]:grid-rows-subgrid ${className}`}
+    >
+      <div>
+        <p
+          className={`mb-4 font-mono text-[12px] uppercase tracking-[0.16em] ${tone.muted}`}
+        >
+          {kicker}
         </p>
-        <ul className="space-y-1.5 text-[15px]">
+        <h2 className="text-[clamp(34px,4.4vw,48px)] font-semibold leading-[1.05] tracking-[-0.035em]">
+          {title}
+        </h2>
+      </div>
+      <p
+        className={`mt-5 max-w-[34rem] text-[18px] leading-[1.55] sm:text-[19px] ${tone.lede}`}
+      >
+        {lede}
+      </p>
+      <div className="mt-10">
+        <p className={`mb-3 text-sm ${tone.muted}`}>Some of what it checks</p>
+        <ul className="max-w-[34rem] text-[15px]">
           {checks.map((c) => (
-            <li key={c} className="flex gap-2.5">
-              <span className="text-muted-foreground" aria-hidden>
-                ·
-              </span>
+            <li
+              key={c}
+              className={`border-t py-2.5 last:border-b ${tone.rule}`}
+            >
               {c}
             </li>
           ))}
         </ul>
       </div>
-      <p className="mb-3 self-end text-sm text-muted-foreground">{example}</p>
-      <PaneView pane={pane} />
+      <p className={`mb-3 mt-12 self-end text-sm ${tone.muted}`}>{example}</p>
+      <PaneView pane={pane} ring={tone.ring} />
     </div>
   );
 }
 
+// The outer padding lines a half's text up with the page's centred 1180px
+// column: a percentage here is of the half, so 100% - 590px is the margin a
+// centred column leaves on that side.
 export function TestsEvals() {
   return (
-    <section
-      id="tests"
-      className="band band-tests mx-auto w-full max-w-[1180px] px-6"
-    >
-      <h2 className="section-title mb-10">Tests and evals.</h2>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-x-16 min-[1000px]:gap-y-0">
-        <Column
+    <section id="tests" className="border-t border-zinc-200">
+      <div className="grid grid-cols-[minmax(0,1fr)] min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Half
+          kicker="01 · Deterministic"
           title="Tests"
-          line="A test checks that your setup works: the hook blocks, the skill loads. Same answer every run, no model, so it runs in CI and fails loudly where your setup fails silently."
+          lede="Check that the setup works: the hook blocks, the skill loads. No model, the same answer every run, so it belongs in CI and fails the build when something breaks."
           checks={TEST_CHECKS}
-          example="In code: a force-push guard that stopped blocking."
+          example="Example: a force-push guard that stopped blocking."
           pane={TEST}
+          className="bg-white min-[1000px]:pl-[max(1.5rem,calc(100%_-_590px_+_1.5rem))] min-[1000px]:pr-14"
         />
-        <Column
+        <Half
+          kicker="02 · Measured"
           title="Evals"
-          line="Change a skill or a line in CLAUDE.md and you get no signal whether it helped. An eval runs a real model on your prompts and counts how often it does the right thing, so you can compare before and after."
+          lede="Run a real model on your prompts and count how often it does the right thing. Change a skill or a line in CLAUDE.md, run it again, compare."
           checks={EVAL_CHECKS}
-          example="In code: does the superpowers TDD skill fire?"
+          example="Example: does the superpowers TDD skill fire?"
           pane={EVAL}
+          tone={EVAL_TONE}
+          className="bg-blue-700 text-white min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
         />
       </div>
-      <p className="mt-10 text-[15px] text-muted-foreground">
-        Every way to check{" "}
-        {GUIDES.map((g, i) => (
-          <span key={g.doc}>
-            {i > 0 ? " · " : null}
-            <a
-              href={`${REPO}/${g.doc}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-            >
-              {g.text}
-            </a>
+      <div className="border-t border-zinc-200 bg-white">
+        <p className="mx-auto max-w-[1180px] px-6 py-8 text-[15px] text-muted-foreground">
+          Guides for{" "}
+          {GUIDES.map((g, i) => (
+            <span key={g.doc}>
+              {i > 0 ? " · " : null}
+              <a
+                href={`${REPO}/${g.doc}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+              >
+                {g.text}
+              </a>
+            </span>
+          ))}
+          <span className="mx-3 hidden text-zinc-300 sm:inline" aria-hidden>
+            |
           </span>
-        ))}
-      </p>
-      <a
-        href={COVERAGE}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-3 block text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-      >
-        What you can test, feature by feature →
-      </a>
+          <a
+            href={COVERAGE}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 block w-fit font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900 sm:mt-0 sm:inline"
+          >
+            What you can test, feature by feature →
+          </a>
+        </p>
+      </div>
     </section>
   );
 }
