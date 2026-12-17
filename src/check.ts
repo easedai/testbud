@@ -511,8 +511,13 @@ export function onlyTools(allowed: readonly string[]): Check<Trace> {
   };
 }
 
-/** The part of a trace `check.skill` reads, so an eval kit `Run` fits it too. */
-type SkillTrace = Pick<Trace, "toolCalls" | "skills">;
+/**
+ * The part of a trace `check.skill` reads: a trace's tool calls and skills, or
+ * an eval kit `Run`'s skills, which the adapter always fills.
+ */
+type SkillTrace =
+  | Pick<Trace, "toolCalls" | "skills">
+  | { readonly skills: SkillFacts };
 
 /**
  * The skills a trace says fired. A trace from a runner carries the ADAPTER's
@@ -522,6 +527,7 @@ type SkillTrace = Pick<Trace, "toolCalls" | "skills">;
  */
 function skillFactsOf(t: SkillTrace): SkillFacts {
   if (t.skills !== undefined) return t.skills;
+  if (!("toolCalls" in t)) return t.skills;
   return {
     observable: true,
     fired: t.toolCalls.flatMap((c) => {

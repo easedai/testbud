@@ -44,8 +44,12 @@ import {
   experimental_withReportedRead as withReportedRead,
   type BuiltInEvalDriver,
 } from "../../entries/harness/kit.js";
-import type { SkillFacts, ToolCall } from "../../core/harness-driver.js";
-import { codexShell, codexSkillFires } from "./command-facts.js";
+import type { ToolCall } from "../../core/harness-driver.js";
+import {
+  codexCaptureFacts,
+  codexShell,
+  codexSkillFires,
+} from "./command-facts.js";
 import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
 import { codexRunDefaults } from "./run-defaults.js";
@@ -165,7 +169,7 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
       harness: "codex",
       why: "`codex exec --json` does not mark which agent message ended a turn",
     },
-    skills: codexSkillFacts(out.stdout, toolCalls),
+    ...codexCaptureFacts(events, toolCalls),
     // `--json` prints no hook status lines (measured on 0.153.0), so hooks
     // are a harness-tier fact here, never "none fired".
     hooks: {
@@ -201,20 +205,6 @@ export function codexRunError(out: { stdout: string }): string | null {
     if (e.type === "turn.failed") return str(e.error?.message) || "turn failed";
   }
   return null;
-}
-
-/** {@link codexSkillFires} as the trace fact; not observable on an empty stream. */
-function codexSkillFacts(
-  stdout: string,
-  calls: readonly ToolCall[],
-): SkillFacts {
-  return parseLines(stdout).length === 0
-    ? {
-        observable: false,
-        harness: "codex",
-        why: "the run printed no `codex exec --json` events, so no command was captured",
-      }
-    : { observable: true, fired: codexSkillFires(calls) };
 }
 
 /**

@@ -20,6 +20,7 @@ import { CannotTellError, cannotTellWhy } from "../cannot-tell-error.js";
 import type { EvalDef } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
+import type { RunLoss } from "./samples.js";
 
 /** What one run may spend: its share of the budget neither charged nor held by a run in flight. */
 export interface RunLimits {
@@ -70,7 +71,12 @@ interface Base extends Slot {
 /** How one planned run ended. */
 export type Outcome =
   | (Base & { readonly kind: "scored"; readonly value: unknown })
-  | (Base & { readonly kind: "errored" | "cannot-tell"; readonly why: string })
+  | (Base & {
+      readonly kind: "errored";
+      readonly cause: RunLoss;
+      readonly why: string;
+    })
+  | (Base & { readonly kind: "cannot-tell"; readonly why: string })
   /** A scorer that threw something other than "cannot tell": a bug in the eval. */
   | (Base & { readonly kind: "broken"; readonly why: string });
 
@@ -82,12 +88,16 @@ const message = (e: unknown): string =>
  * and still billed what the harness reported it spent.
  */
 export class LostRun extends Error {
+  /** What ended the run; a port that names none lost it as `run-failed`. */
+  readonly cause: RunLoss;
   constructor(
     why: string,
     readonly usage: RunUsage,
+    cause: RunLoss = { kind: "run-failed" },
   ) {
     super(why);
     this.name = "LostRun";
+    this.cause = cause;
   }
 }
 
@@ -238,11 +248,15 @@ function settle(ledger: object, h: Hold, o: Outcome): Outcome {
 const limitsOf = (h: Hold): RunLimits =>
   h.kind === "capped" ? { maxBudgetUsd: h.cap } : {};
 
-const errored = (at: Slot, why: string, usage: RunUsage): Outcome => ({
+const errored = (
+  at: Slot,
+  loss: { readonly cause: RunLoss; readonly why: string },
+  usage: RunUsage,
+): Outcome => ({
   index: at.index,
   trial: at.trial,
   kind: "errored",
-  why,
+  ...loss,
   usage,
   agent: [],
 });
@@ -264,7 +278,10 @@ const scoredRun = <C, V, R>(
 const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Outcome =>
   errored(
     at,
-    `the run failed: ${message(e)}`,
+    {
+      cause: e instanceof LostRun ? e.cause : { kind: "run-failed" },
+      why: `the run failed: ${message(e)}`,
+    },
     e instanceof LostRun ? e.usage : silent,
   );
 
@@ -275,7 +292,11 @@ async function runOne<C, V, R>(
 ): Promise<Outcome> {
   const h = take(def, env);
   if (h.kind === "stopped")
-    return errored(at, h.why, silentUsage(env.port.harness, 0));
+    return errored(
+      at,
+      { cause: { kind: "over-budget" }, why: h.why },
+      silentUsage(env.port.harness, 0),
+    );
   const started = performance.now();
   try {
     const o = await scoredRun(def, env.port, { ...at, hold: h });

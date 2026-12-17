@@ -184,6 +184,7 @@ import {
   parseSubagents,
   reachedModel,
   streamSkillFacts,
+  toolCallGap,
   type ToolCall,
   type Trace,
 } from "./harness-test.js";
@@ -1347,6 +1348,7 @@ export function parseClaudeRun(out: RunOut): ReportedModelRun {
     ),
     output: typeof result?.result === "string" ? result.result : "",
     toolCalls,
+    ...toolCallGap(out.stdout),
     skills: streamSkillFacts(out.stdout, toolCalls),
     hooks: streamHookFacts(out.stdout),
     subagents: parseSubagents(out.stdout),
@@ -1370,6 +1372,9 @@ export const parseClaudeRunPlain = withReportedRead(
     return {
       output: run.output,
       toolCalls: run.toolCalls,
+      ...(run.toolCallsNotCaptured === undefined
+        ? {}
+        : { toolCallsNotCaptured: run.toolCallsNotCaptured }),
       ...(run.skills === undefined ? {} : { skills: run.skills }),
       hooks: run.hooks,
       subagents: run.subagents,

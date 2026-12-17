@@ -80,6 +80,13 @@ const reportCases = (adapter: HarnessAdapter): void => {
     expect(Number.isFinite(run.usage.durationMs)).toBe(true);
   });
 
+  it("a run with no stream says its tool calls were not captured, never none", async () => {
+    const port = await portOf(adapter, silent);
+    const calls = await seen(port, { prompt: "hi" }, (r) => r.toolCalls);
+    // Guards (P0): "the agent used no tool" is never read off a run nothing captured.
+    expect(calls.observable).toBe(false);
+  });
+
   it("hands the harness's runner the request as the plan resolved it", async () => {
     const calls: AgentRunArgs[] = [];
     const port = await portOf(adapter, (a) => {
@@ -171,15 +178,18 @@ const treeCases = (adapter: HarnessAdapter): void => {
     const port = await portOf(adapter, (a) => {
       cwd = a.cwd;
       writeFileSync(join(a.cwd, "out.txt"), "written");
+      mkdirSync(join(a.cwd, "a-dir"));
       return silent();
     });
     const read = await seen(
       port,
       { prompt: "p", project: { files: { "in/a.txt": "given" } } },
-      (run) => [run.file("in/a.txt"), run.file("out.txt"), run.file("nope")],
+      (run) =>
+        ["in/a.txt", "out.txt", "nope", "a-dir"].map((p) => run.file(p).state),
     );
-    // Guards: the scorer reads the run's own tree while it is live.
-    expect(read).toEqual(["given", "written", null]);
+    // Guards: the scorer reads the run's own tree while it is live, and a
+    // file it cannot read is never the same answer as no file.
+    expect(read).toEqual(["present", "present", "absent", "unreadable"]);
     // Guards: nothing of a run outlives it.
     expect(existsSync(cwd)).toBe(false);
   });
@@ -214,7 +224,7 @@ const copyCases = (adapter: HarnessAdapter): void => {
       run.file("d/f.txt"),
     );
     // Guards: a project dir is copied by the machine's own copy, never read in place.
-    expect(text).toBe("from the repo");
+    expect(text).toEqual({ state: "present", text: "from the repo" });
     expect(copied).toEqual([src]);
     const bare = await portOf(adapter, silent, {
       machine: { ...evalKitMachine, copyProject: undefined },
@@ -312,13 +322,14 @@ const lossCases = (adapter: HarnessAdapter): void => {
         },
       });
       let scored = false;
+      const lost: unknown = await seen(port, { prompt: "p" }, () => {
+        scored = true;
+      }).catch((e: unknown) => e);
       // Guards (P0): a driver's hook can only add a loss, never clear one the process facts decided.
-      await expect(
-        seen(port, { prompt: "p" }, () => {
-          scored = true;
-        }),
-      ).rejects.toBeInstanceOf(LostRun);
+      expect(lost).toBeInstanceOf(LostRun);
       expect(scored).toBe(false);
+      // Guards: the dropped run says what ended it as a type, not only in prose.
+      expect(lost instanceof LostRun && lost.cause.kind).not.toBe("run-failed");
     });
 
     it(`${what} is lost on a third-party driver with no runError`, async () => {

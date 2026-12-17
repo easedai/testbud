@@ -156,7 +156,8 @@ function silentRunProblems(run: Run): readonly string[] {
     "usage.cacheTokens": run.usage.cacheTokens,
     turns: run.turns,
   };
-  const written: string | null = run.file("conformance.txt");
+  const read = run.file("conformance.txt");
+  const wrote = read.state === "present" && read.text === "written";
   return [
     ...Object.entries(facts)
       .filter(([, fact]) => fact.state === "reported")
@@ -164,7 +165,7 @@ function silentRunProblems(run: Run): readonly string[] {
         ([name]) =>
           `run port: ${name} of a run that printed nothing reached the scorer as reported; it is "unreported", never a number`,
       ),
-    ...(written === "written"
+    ...(wrote
       ? []
       : ["run port: run.file did not read the file the agent wrote"]),
     ...(run.sh("true").state === "not-started"

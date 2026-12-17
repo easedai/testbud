@@ -15,12 +15,12 @@ import {
   agentText,
   shResultOfConfined,
   shResultOfSpawn,
-  type AgentText,
+  type RunFile,
   type RunRequest,
   type ShResult,
 } from "./core/eval-kit/run.js";
 import { hostShRefusal } from "./core/sandbox-texts.js";
-import type { KitRunMachine } from "./core/eval-kit/machine.js";
+import type { KitRunMachine, MachineFile } from "./core/eval-kit/machine.js";
 import { describeWorkspaceRefusal } from "./core/world-refusal.js";
 import type { TrialExecution } from "./eval-container.js";
 import { confinedShellRequest } from "./eval-confined-attempt.js";
@@ -78,10 +78,12 @@ export function layProject(
 export function fileIn(
   m: KitRunMachine,
   cwd: string,
-): (path: string) => AgentText | null {
+): (path: string) => RunFile {
   return (path) => {
-    const text = m.readFile(inside(cwd, path, "run.file"));
-    return text === null ? null : agentText(text);
+    const read = m.readFile(inside(cwd, path, "run.file"));
+    return read.state === "present"
+      ? { state: "present", text: agentText(read.text) }
+      : read;
   };
 }
 
@@ -137,6 +139,10 @@ function removeUnder(
   [...files.keys()].filter(under).forEach((f) => files.delete(f));
 }
 
+/** A file in memory as the machine reads it. */
+const fileOf = (text: string | undefined): MachineFile =>
+  text === undefined ? { state: "absent" } : { state: "present", text };
+
 /**
  * A machine whose one tree is files in memory: a run that writes nothing to
  * disk and runs nothing on the host, for a conformance check and a test.
@@ -150,7 +156,7 @@ export function memoryMachine(): KitRunMachine {
       // eslint-disable-next-line functional/immutable-data -- the memory machine's store is its disk.
       files.set(path, text);
     },
-    readFile: (path) => files.get(path) ?? null,
+    readFile: (path) => fileOf(files.get(path)),
     remove: (paths) => {
       removeUnder(files, paths);
     },

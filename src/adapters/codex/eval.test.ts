@@ -206,6 +206,7 @@ test("parseCodexEvalRun is tolerant + returns the Claude-shaped contract", () =>
     "skills",
     "subagents",
     "toolCalls",
+    "toolCallsNotCaptured",
     "turns",
     "usage",
   ]);

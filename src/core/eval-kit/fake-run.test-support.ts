@@ -31,16 +31,14 @@ export function fakeRun(
   usage: RunUsage = paidUsage(0.01),
 ): Run {
   return {
-    toolCalls: [],
+    toolCalls: { observable: true, items: [] },
     output: agentText(output),
     replies: { observable: true, items: [output] },
     turns: reported(1),
     skills: { observable: true, fired: [] },
     cwd: "/fake",
-    exitCode: 0,
-    timedOut: false,
     usage,
-    file: () => null,
+    file: () => ({ state: "absent" }),
     sh: () => ({ state: "not-started", why: "the fake has no shell" }),
   };
 }

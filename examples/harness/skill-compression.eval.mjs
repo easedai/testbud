@@ -75,7 +75,9 @@ export default defineEval({
       const tokens = run.usage.tokens;
       // a harness that reported no tokens is "cannot tell", never a 0
       if (tokens.state !== "reported") return ctx.cannotTell(tokens.why);
-      const reply = run.file("REPLY.txt") ?? "";
+      const read = run.file("REPLY.txt");
+      if (read.state === "unreadable") return ctx.cannotTell(read.why);
+      const reply = read.state === "present" ? read.text : "";
       const answer = /ANSWER:\s*([A-Za-z .]+)/i.exec(reply)?.[1]?.trim() ?? "";
       return {
         inputTokens: tokens.value.input, // the injection cost: skill adds system-prompt tokens

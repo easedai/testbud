@@ -206,7 +206,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `AgentRunner`: runs one trial and returns its raw output.
 - `AgentRunArgs`: the per-trial arguments an `AgentRunner` receives. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`.
 - `ModelOutputParser`: maps a trial's raw output to run facts.
-- `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage.
+- `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage. Set `toolCallsNotCaptured: { why }` when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool".
 - `RunOut`: a trial's raw output: exit code, streams and timeout flag.
 - `HarnessMockHandle`: a running mock model, what `HarnessTestDriver.startMock` returns: its URL, the requests it received, and the script turns it served. Its optional `toolCalls` is for a harness whose output does not carry its tool calls: the mock joins each scripted call with the result the agent sent back, and the run reports those calls instead of parsing them from the output.
 - `HarnessLiveDriver`: what `liveDriver()` returns, for an adapter whose audit runs executing checks against the real binary.

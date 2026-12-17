@@ -794,6 +794,9 @@ export interface ParsedModelRun {
     readonly subagents: SubagentTrace[];
     // (undocumented)
     readonly toolCalls: ToolCall[];
+    readonly toolCallsNotCaptured?: {
+        readonly why: string;
+    };
     // Warning: (ae-forgotten-export) The symbol "Reported" needs to be exported by the entry point kit.d.ts
     readonly turns: number | Reported<number>;
     // Warning: (ae-forgotten-export) The symbol "EvalUsage" needs to be exported by the entry point kit.d.ts

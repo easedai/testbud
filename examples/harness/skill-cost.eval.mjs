@@ -21,8 +21,9 @@ const BASE = {
 
 // The blast radius: load the slug.js the agent wrote and test two inputs (1/0).
 export function check(run) {
-  const source = run.file("slug.js");
-  if (source === null) return 0;
+  const read = run.file("slug.js");
+  if (read.state !== "present") return 0; // absent, or a file it cannot read
+  const source = read.text;
   try {
     const module = { exports: {} };
     const sandbox = createContext({ module, exports: module.exports });

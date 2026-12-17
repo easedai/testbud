@@ -376,6 +376,7 @@ export { scorer, aggregator } from "../core/eval-kit/def.js";
 export { stat } from "../core/eval-kit/stat-build.js";
 export type {
   AgentText,
+  RunFile,
   Run,
   RunRequest,
   ShResult,
@@ -403,7 +404,7 @@ export type { Stat } from "../core/eval-kit/stat.js";
 export type { Joint } from "../core/eval-kit/stat.js";
 export type { Claim, ClaimOptions } from "../core/eval-kit/claim.js";
 export type { CoverageCounts } from "../core/eval-kit/stat-store.js";
-export type { DropReason } from "../core/eval-kit/samples.js";
+export type { DropReason, RunLoss } from "../core/eval-kit/samples.js";
 export type { StatFn } from "../core/eval-kit/stat-build.js";
 export type {
   KeyIssue,

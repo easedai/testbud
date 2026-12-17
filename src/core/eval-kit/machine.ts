@@ -7,6 +7,15 @@
 import type { WorldHost } from "../world-host.js";
 import type { SpawnOutcome } from "./run.js";
 
+/**
+ * A file as the machine read it: its text, no file there, or a file it could
+ * not read and why.
+ */
+export type MachineFile =
+  | { readonly state: "present"; readonly text: string }
+  | { readonly state: "absent" }
+  | { readonly state: "unreadable"; readonly why: string };
+
 /** The machine one run's tree lives on. */
 export interface KitRunMachine {
   /** A fresh, empty directory for one run. */
@@ -15,8 +24,8 @@ export interface KitRunMachine {
   readonly makeDir: (dir: string) => void;
   /** Write `text` at `path`, creating its parent directories. */
   readonly writeFile: (path: string, text: string) => void;
-  /** `path`'s text, or null when no file is there. */
-  readonly readFile: (path: string) => string | null;
+  /** `path` as read: its text, absent, or unreadable with the reason. */
+  readonly readFile: (path: string) => MachineFile;
   /** Remove these trees; never throws. */
   readonly remove: (paths: readonly (string | undefined)[]) => void;
   /** Run `command` with `sh -c` on the host, in `at.cwd`, with no sandbox. */

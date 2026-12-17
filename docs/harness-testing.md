@@ -646,9 +646,14 @@ export default defineEval({
       },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({
-      marked: run.file("SKILL.md")?.includes("testbud:symbol") === true,
-    }),
+    score: (run, ctx) => {
+      const read = run.file("SKILL.md");
+      if (read.state === "unreadable") return ctx.cannotTell(read.why);
+      return {
+        marked:
+          read.state === "present" && read.text.includes("testbud:symbol"),
+      };
+    },
     baseline: "vanilla",
     treatment: "gated",
     better: { marked: "higher" },

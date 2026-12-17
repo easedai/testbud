@@ -33,7 +33,7 @@ import {
   type RunDefaults,
 } from "./core/live-driver.js";
 import { readModelRun } from "./core/parsed-model-run.js";
-import { lostBecause } from "./core/run-loss.js";
+import { lossOf } from "./core/run-loss.js";
 import {
   fileIn,
   KIT_CALLER,
@@ -149,14 +149,15 @@ function runOf(
 ): Run {
   const p = parsedRun(timed.out, o.live.evalDriver.parse, o.harness);
   return {
-    toolCalls: p.toolCalls,
+    toolCalls:
+      p.toolCallsNotCaptured === undefined
+        ? { observable: true, items: p.toolCalls }
+        : { observable: false, harness: o.harness, ...p.toolCallsNotCaptured },
     output: agentText(p.output),
     replies: p.replies,
     turns: p.turns,
     skills: firingFacts(o.live.firing, o.harness, p.skills),
     cwd: at.cwd,
-    exitCode: timed.out.code,
-    timedOut: timed.out.timedOut === true,
     usage: { ...p.usage, durationMs: timed.wallMs },
     file: fileIn(o.machine, at.cwd),
     sh: shOf(o.machine, at.place.execution, {
@@ -169,7 +170,7 @@ function runOf(
 
 /**
  * Run `request` in `at`; a lost run (killed, crashed, or a turn the harness
- * says errored: `lostBecause`) is never scored, and billed what it reported.
+ * says errored: `lossOf`) is never scored, and billed what it reported.
  * It is not retried: the eval's `missing` share is the declared room for a
  * lost run, and a rate-limited one left out of it makes the eval incomplete,
  * never passed.
@@ -180,12 +181,16 @@ async function runIn(
   at: Slot,
 ): Promise<Run> {
   const timed = await started(o, request, at);
-  const why = lostBecause(timed.out, o.live.evalDriver);
-  if (why !== null)
-    throw new LostRun(`the ${o.harness} run was lost: ${why}`, {
-      ...readModelRun(o.live.evalDriver.parse, timed.out, o.harness).usage,
-      durationMs: timed.wallMs,
-    });
+  const loss = lossOf(timed.out, o.live.evalDriver);
+  if (loss !== null)
+    throw new LostRun(
+      `the ${o.harness} run was lost: ${loss.why}`,
+      {
+        ...readModelRun(o.live.evalDriver.parse, timed.out, o.harness).usage,
+        durationMs: timed.wallMs,
+      },
+      loss.cause,
+    );
   const timeoutMs = request.timeoutMs ?? runDefaultsOf(o.live).timeoutMs;
   return runOf(o, timed, { ...at, timeoutMs });
 }
@@ -311,10 +316,10 @@ export function kitInputReader(
       );
     },
     read: (path) => {
-      const text = machine.readFile(resolve(path));
-      if (text === null)
-        throw new Error(`${KIT_CALLER}: no file at ${JSON.stringify(path)}`);
-      return text;
+      const read = machine.readFile(resolve(path));
+      if (read.state === "present") return read.text;
+      const why = read.state === "absent" ? "no file" : read.why;
+      throw new Error(`${KIT_CALLER}: ${JSON.stringify(path)}: ${why}`);
     },
   };
 }

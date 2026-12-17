@@ -73,7 +73,16 @@ test("runReport hands the aggregator the bill of its samples and drops: totals o
       { case: {}, index: 0, trial: 0, value: 1, usage: reported },
       { case: {}, index: 1, trial: 0, value: 1, usage: silent },
     ],
-    [{ case: {}, index: 2, trial: 0, reason: "errored", why: "x" }],
+    [
+      {
+        case: {},
+        index: 2,
+        trial: 0,
+        reason: "errored",
+        cause: { kind: "harness-error" },
+        why: "x",
+      },
+    ],
   );
   // Guards: a dropped run reported nothing, so it is unreported, never a 0 cost.
   assert.deepEqual(

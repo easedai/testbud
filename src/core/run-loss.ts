@@ -28,26 +28,61 @@ import type { EvalDriver, RunOut } from "./eval-driver.js";
 /** The part of a driver that can add a reason a run is lost. */
 export type LossReader = Pick<EvalDriver, "runError">;
 
+/**
+ * What ended a lost run, as a type: the timeout, a non-zero exit, a signal,
+ * or the harness saying the turn failed (a rate limit, an error event).
+ */
+export type LossCause =
+  | { readonly kind: "timed-out" }
+  | { readonly kind: "exited"; readonly code: number }
+  | { readonly kind: "signal"; readonly signal: string | null }
+  | { readonly kind: "harness-error" };
+
+/** A lost run: what ended it, and the sentence that says so. */
+export interface Loss {
+  readonly cause: LossCause;
+  readonly why: string;
+}
+
 /** Why the process itself says the run did not complete, or null for an exit 0. */
-function processLoss(out: Readonly<RunOut>): string | null {
+function processLoss(out: Readonly<RunOut>): Loss | null {
   if (out.timedOut === true)
-    return "the timeout killed the run before it finished";
+    return {
+      cause: { kind: "timed-out" },
+      why: "the timeout killed the run before it finished",
+    };
   // A runner written in JavaScript may hand back `null` for a killed process.
   const code: unknown = out.code;
   if (code === 0) return null;
   if (typeof code === "number" && code > 0)
-    return `the harness exited ${String(code)}`;
-  const signal = out.signal === undefined ? "" : ` (${out.signal})`;
-  return `a signal${signal} ended the run before it exited`;
+    return {
+      cause: { kind: "exited", code },
+      why: `the harness exited ${String(code)}`,
+    };
+  const signal = out.signal ?? null;
+  const named = signal === null ? "" : ` (${signal})`;
+  return {
+    cause: { kind: "signal", signal },
+    why: `a signal${named} ended the run before it exited`,
+  };
 }
 
 /**
- * Why `out` is a lost run, or null when it is evidence: the process facts
- * first, then the driver's own reason, if it has one.
+ * How `out` was lost, or null when it is evidence: the process facts first,
+ * then the driver's own reason, if it has one.
  */
+export function lossOf(out: Readonly<RunOut>, driver: LossReader): Loss | null {
+  const harness = (): Loss | null => {
+    const why = driver.runError?.(out) ?? null;
+    return why === null ? null : { cause: { kind: "harness-error" }, why };
+  };
+  return processLoss(out) ?? harness();
+}
+
+/** Why `out` is a lost run, or null when it is evidence ({@link lossOf}'s sentence). */
 export function lostBecause(
   out: Readonly<RunOut>,
   driver: LossReader,
 ): string | null {
-  return processLoss(out) ?? driver.runError?.(out) ?? null;
+  return lossOf(out, driver)?.why ?? null;
 }

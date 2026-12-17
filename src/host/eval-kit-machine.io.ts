@@ -4,11 +4,11 @@
  * project copy, and `run.sh` on the host when the eval allowed it.
  */
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { makeTmpDir, removeTrees } from "../core/tmp-root.js";
-import type { KitRunMachine } from "../core/eval-kit/machine.js";
+import type { KitRunMachine, MachineFile } from "../core/eval-kit/machine.js";
 import type { SpawnOutcome } from "../core/eval-kit/run.js";
 import { snapshotProject } from "./snapshot.io.js";
 
@@ -26,6 +26,29 @@ function outcomeOf(r: Readonly<SpawnSyncReturns<string>>): SpawnOutcome {
   };
 }
 
+/** No file at the path, as opposed to one that is there and cannot be read. */
+const NOT_THERE = new Set(["ENOENT", "ENOTDIR"]);
+
+/** A read's error as a file: absent when nothing is there, else unreadable. */
+function failedRead(e: unknown): MachineFile {
+  const code: unknown = e instanceof Error ? Reflect.get(e, "code") : null;
+  if (typeof code === "string" && NOT_THERE.has(code))
+    return { state: "absent" };
+  return {
+    state: "unreadable",
+    why: e instanceof Error ? e.message : String(e),
+  };
+}
+
+/** `path` as read: its text, absent, or unreadable with the error's message. */
+function readFile(path: string): MachineFile {
+  try {
+    return { state: "present", text: readFileSync(path, "utf8") };
+  } catch (e) {
+    return failedRead(e);
+  }
+}
+
 /** The machine itself. */
 export const evalKitMachine: KitRunMachine = {
   tree: () => makeTmpDir("kit-run"),
@@ -36,7 +59,7 @@ export const evalKitMachine: KitRunMachine = {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   },
-  readFile: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+  readFile,
   remove: (paths) => {
     removeTrees(paths); // never throws (#626)
   },

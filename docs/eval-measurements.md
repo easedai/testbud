@@ -220,9 +220,14 @@ export default defineEval({
       },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({
-      marked: run.file("SKILL.md")?.includes("testbud:symbol") === true,
-    }),
+    score: (run, ctx) => {
+      const read = run.file("SKILL.md");
+      if (read.state === "unreadable") return ctx.cannotTell(read.why);
+      return {
+        marked:
+          read.state === "present" && read.text.includes("testbud:symbol"),
+      };
+    },
     baseline: "vanilla",
     treatment: "gated",
     better: { marked: "higher" },
@@ -311,18 +316,23 @@ deduced, so a report can say the rate was not observed directly.
 A scorer gets the finished `Run` and a context with the case, the trial and
 `cannotTell(why)`.
 
-| Field                  | What it holds                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------- |
-| `output`               | the agent's final text                                                            |
-| `replies`              | every reply, as the harness reported them                                         |
-| `toolCalls`            | the tool calls the agent made                                                     |
-| `skills`               | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness |
-| `turns`                | `{ state: "reported", value }`, or `{ state: "unreported", why }`                 |
-| `usage`                | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`    |
-| `exitCode`, `timedOut` | how the agent process ended                                                       |
-| `cwd`                  | the run's working directory                                                       |
-| `file(path)`           | a file in the final tree, or `null`                                               |
-| `sh(command)`          | runs a command in the final tree, inside the trial's sandbox                      |
+| Field         | What it holds                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `output`      | the agent's final text                                                                    |
+| `replies`     | every reply, as the harness reported them                                                 |
+| `toolCalls`   | `{ observable: true, items }`, or `{ observable: false, why }` when none was captured     |
+| `skills`      | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness         |
+| `turns`       | `{ state: "reported", value }`, or `{ state: "unreported", why }`                         |
+| `usage`       | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`            |
+| `cwd`         | the run's working directory                                                               |
+| `file(path)`  | a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why` |
+| `sh(command)` | runs a command in the final tree, inside the trial's sandbox                              |
+
+Only a run that completed reaches a scorer: one the timeout killed, one that
+crashed and one whose turn the harness marked failed are dropped as `errored`
+first, each with its `cause` (`timed-out`, `exited`, `signal`,
+`harness-error`, …), so a run carries no exit code of its own. `Run` gains
+fields in minor releases.
 
 `run.sh` returns `{ state: "exited", exitCode, stdout }` only for a command that
 ran. A timeout, a kill and a command that never started are separate states
@@ -457,14 +467,20 @@ const Paths = Schema.toStandardSchemaV1(
 const cleanRefactor = (paths: readonly string[]) =>
   scorer<Score, unknown, Pick<Run, "file" | "turns">>(
     { id: "acme:cleanRefactor", key: { paths: [...paths] }, schema: Paths },
-    (run, ctx) =>
+    (run, ctx) => {
       // `turns` is what the harness reported, or the reason it did not.
-      run.turns.state === "reported"
-        ? {
-            clean: paths.every((p) => !(run.file(p) ?? "").includes("TODO")),
-            turns: run.turns.value,
-          }
-        : ctx.cannotTell(run.turns.why),
+      if (run.turns.state !== "reported") return ctx.cannotTell(run.turns.why);
+      // A file is present, absent, or there and unreadable: never the same answer.
+      const reads = paths.map((p) => run.file(p));
+      const bad = reads.find((r) => r.state === "unreadable");
+      if (bad?.state === "unreadable") return ctx.cannotTell(bad.why);
+      return {
+        clean: reads.every(
+          (r) => r.state !== "present" || !r.text.includes("TODO"),
+        ),
+        turns: run.turns.value,
+      };
+    },
   );
 
 // The median of numeric scores. `stat` never calls this on zero runs.

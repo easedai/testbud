@@ -212,18 +212,17 @@ export interface DiffOptions {
 }
 
 // @public
-export interface Dropped<C> {
-    // (undocumented)
+export type Dropped<C> = {
     readonly case: C;
-    // (undocumented)
     readonly index: number;
-    // (undocumented)
-    readonly reason: DropReason;
-    // (undocumented)
     readonly trial: number;
-    // (undocumented)
     readonly why: string;
-}
+} & ({
+    readonly reason: "errored";
+    readonly cause: RunLoss;
+} | {
+    readonly reason: "cannot-tell" | "excluded";
+});
 
 // @public
 export type DropReason = "cannot-tell" | "errored" | "excluded";
@@ -501,13 +500,9 @@ export type RegressionGate = DiffOptions & PowerGate & ({
 export interface Run {
     // (undocumented)
     readonly cwd: string;
-    // (undocumented)
-    readonly exitCode: number;
-    file(path: string): AgentText | null;
+    file(path: string): RunFile;
     // (undocumented)
     readonly output: AgentText;
-    // Warning: (ae-forgotten-export) The symbol "Facts" needs to be exported by the entry point eval.d.ts
-    //
     // (undocumented)
     readonly replies: Facts<string>;
     sh(command: string): ShResult;
@@ -515,12 +510,9 @@ export interface Run {
     //
     // (undocumented)
     readonly skills: SkillFacts;
-    // (undocumented)
-    readonly timedOut: boolean;
+    // Warning: (ae-forgotten-export) The symbol "Facts" needs to be exported by the entry point eval.d.ts
     // Warning: (ae-forgotten-export) The symbol "ToolCall" needs to be exported by the entry point eval.d.ts
-    //
-    // (undocumented)
-    readonly toolCalls: readonly ToolCall[];
+    readonly toolCalls: Facts<ToolCall>;
     // Warning: (ae-forgotten-export) The symbol "Reported" needs to be exported by the entry point eval.d.ts
     readonly turns: Reported<number>;
     // Warning: (ae-forgotten-export) The symbol "RunUsage" needs to be exported by the entry point eval.d.ts
@@ -528,6 +520,36 @@ export interface Run {
     // (undocumented)
     readonly usage: RunUsage;
 }
+
+// @public
+export type RunFile = {
+    readonly state: "present";
+    readonly text: AgentText;
+} | {
+    readonly state: "absent";
+} | {
+    readonly state: "unreadable";
+    readonly why: string;
+};
+
+// @public
+export type RunLoss = {
+    readonly kind: "timed-out";
+} | {
+    readonly kind: "exited";
+    readonly code: number;
+} | {
+    readonly kind: "signal";
+    readonly signal: string | null;
+} | {
+    readonly kind: "harness-error";
+} | {
+    readonly kind: "over-budget";
+} | {
+    readonly kind: "run-failed";
+} | {
+    readonly kind: "not-evidence";
+};
 
 // @public
 export interface RunRequest {
@@ -798,7 +820,7 @@ export type WithMeta<F> = F & {
 
 // Warnings were encountered during analysis:
 //
-// src/check.ts:1507:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
+// src/check.ts:1513:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
 // src/entries/eval.ts:138:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
 
 // (No @packageDocumentation comment for this package)

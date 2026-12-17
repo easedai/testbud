@@ -44,7 +44,9 @@ const lost = (
   case: { id: index },
   index,
   trial,
-  reason,
+  ...(reason === "errored"
+    ? { reason, cause: { kind: "harness-error" } }
+    : { reason }),
   why: "no evidence",
 });
 

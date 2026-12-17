@@ -93,9 +93,13 @@ export default defineEval({
       with: { project: { files: { "CLAUDE.md": RULE } } },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({
-      followed: (run.file("COMMIT_MSG") ?? "").startsWith("[APP-417]"),
-    }),
+    score: (run, ctx) => {
+      const read = run.file("COMMIT_MSG"); // present, absent, or unreadable
+      if (read.state === "unreadable") return ctx.cannotTell(read.why);
+      return {
+        followed: read.state === "present" && read.text.startsWith("[APP-417]"),
+      };
+    },
     baseline: "without",
     treatment: "with",
     better: { followed: "higher" },

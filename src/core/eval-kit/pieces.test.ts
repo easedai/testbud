@@ -110,7 +110,16 @@ test("where: a subset's dropped runs go with it", () => {
   const r = runReport(
     only0,
     [sample({ i: 0 }, 0, true), sample({ i: 1 }, 1, false)],
-    [{ case: { i: 0 }, index: 2, trial: 0, reason: "errored", why: "x" }],
+    [
+      {
+        case: { i: 0 },
+        index: 2,
+        trial: 0,
+        reason: "errored",
+        cause: { kind: "harness-error" },
+        why: "x",
+      },
+    ],
   );
   assert.deepEqual(r.coverage, {
     planned: 2,

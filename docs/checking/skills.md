@@ -150,8 +150,10 @@ arms: {
   no_skill: { project: { files: BASE } },
   with_skill: { project: { files: { ...BASE, "SKILL.md": SKILL } } },
 },
-score: (run) => {
-  const msg = (run.file("COMMIT_MSG") ?? "").trim();
+score: (run, ctx) => {
+  const read = run.file("COMMIT_MSG"); // present, absent, or unreadable
+  if (read.state === "unreadable") return ctx.cannotTell(read.why);
+  const msg = read.state === "present" ? read.text.trim() : "";
   return { followed: /^(feat|fix|chore|docs|refactor|test)(\(|:)/.test(msg) };
 },
 better: { followed: "higher" },

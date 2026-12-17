@@ -65,7 +65,7 @@ export default defineEval({
       on: { project: "fixtures/sum", plugin: "." },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({ tested: run.file("sum.test.js") !== null }),
+    score: (run) => ({ tested: run.file("sum.test.js").state === "present" }),
     baseline: "off",
     treatment: "on",
     better: { tested: "higher" },
@@ -177,10 +177,11 @@ A `task` returns a `RunRequest`: `prompt` (required), `plugin`, `skillsDir`,
 `effort`, `tools`, `stubSkillBodies`, `timeoutMs`. A key outside that list is
 refused before any run.
 
-A scorer reads a `Run`: `output`, `replies`, `toolCalls`, `skills` (observable
-or not, with the reason), `turns` and `usage` (each `Reported`: a value, or the
-reason the harness gave none, never a fake 0), `cwd`, `exitCode`, `timedOut`,
-`file(path)` (text or `null`) and `sh(command)`, which returns a `ShResult`:
+A scorer reads a `Run`: `output`, `replies`, `toolCalls` and `skills` (each
+observable or not, with the reason), `turns` and `usage` (each `Reported`: a
+value, or the reason the harness gave none, never a fake 0), `cwd`,
+`file(path)` (a `RunFile`: `present` with its text, `absent`, or `unreadable`
+with the reason) and `sh(command)`, which returns a `ShResult`:
 `exited` with `exitCode` and `stdout`, or `timed-out`, `killed`, `not-started`.
 The table with every field: [what a run carries](../eval-measurements.md#what-a-run-carries).
 
@@ -314,8 +315,8 @@ A statistic built with `stat()` refuses anything that is not the engine's
 ### Types
 
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`.
-- The run: `Run`, `RunRequest`, `ShResult`, `AgentText`.
-- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`.
+- The run: `Run`, `RunRequest`, `ShResult`, `RunFile`, `AgentText`.
+- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.

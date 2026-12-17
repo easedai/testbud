@@ -96,6 +96,17 @@ export function ledgerWhy(
   return `no evidence beyond the declared share ${String(missing)}: ${named}${more}; lost because ${reasons.join("; ")}`;
 }
 
+/** A lost outcome as the samples keep it: an errored one with what ended it. */
+const droppedOf = <C>([o, c]: readonly [Lost, C]): Dropped<C> => ({
+  case: c,
+  index: o.index,
+  trial: o.trial,
+  ...(o.kind === "errored"
+    ? { reason: o.kind, cause: o.cause }
+    : { reason: o.kind }),
+  why: o.why,
+});
+
 /** An outcome the ledger can count: scored, or lost for a reason the eval allows. */
 type Sound = Exclude<Outcome, { readonly kind: "broken" }>;
 type Scored = Extract<Outcome, { readonly kind: "scored" }>;
@@ -145,15 +156,7 @@ function samplesOf<C, V>(
       value: o.value as V,
     }),
   );
-  const dropped = withCase(outcomes.filter(isLost), p).map(
-    ([o, c]): Dropped<C> => ({
-      case: c,
-      index: o.index,
-      trial: o.trial,
-      reason: o.kind,
-      why: o.why,
-    }),
-  );
+  const dropped = withCase(outcomes.filter(isLost), p).map(droppedOf);
   return makeSamples(scored, dropped, root);
 }
 

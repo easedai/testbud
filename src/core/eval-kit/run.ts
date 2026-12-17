@@ -94,23 +94,37 @@ export type ShResult =
   | { readonly state: "not-started"; readonly why: string };
 
 /**
- * What one finished run carries.
+ * What `run.file` read: the file's text, no file there, or a file it could
+ * not read (a directory, no permission). Narrow on `state`; new states may be
+ * added in a minor release, so a `switch` over it keeps a `default` branch.
+ *
+ * @public
+ */
+export type RunFile =
+  | { readonly state: "present"; readonly text: AgentText }
+  | { readonly state: "absent" }
+  | { readonly state: "unreadable"; readonly why: string };
+
+/**
+ * What one finished run carries. Only a run that COMPLETED reaches a scorer
+ * (one the timeout killed, a crash, a turn the harness marked failed is
+ * dropped as errored first), so there is no exit code or timeout flag here.
+ * Fields are added in minor releases.
  *
  * @public
  */
 export interface Run {
-  readonly toolCalls: readonly ToolCall[];
+  /** The tools the agent called, or why the harness captured none (a run that was not streamed). */
+  readonly toolCalls: Facts<ToolCall>;
   readonly output: AgentText;
   readonly replies: Facts<string>;
   /** The harness's turn count, or why it reported none (a run the timeout killed). */
   readonly turns: Reported<number>;
   readonly skills: SkillFacts;
   readonly cwd: string;
-  readonly exitCode: number;
-  readonly timedOut: boolean;
   readonly usage: RunUsage;
-  /** A file in the final tree, or null. */
-  file(path: string): AgentText | null;
+  /** A file in the final tree, as {@link RunFile} says. */
+  file(path: string): RunFile;
   /** A command in the final tree, inside the trial's sandbox. */
   sh(command: string): ShResult;
 }
