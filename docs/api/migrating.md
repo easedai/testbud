@@ -55,26 +55,27 @@ export default defineEval({
 
 ### Old to new, one construct at a time
 
-| Before                                                       | After                                                                                                                                                          |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `measureTriggerRate: { pluginDir, prompts, trials }`         | `...triggerRate({ plugin, skill, prompts })`, with `trials` beside it                                                                                          |
-| `fired: check.skill("my-plugin:greet")`                      | `skill: "my-plugin:greet"`, checked against the plugin's skills before any run                                                                                 |
-| `irrelevantPrompts: ["…"]`                                   | `irrelevant: ["…"]`                                                                                                                                            |
-| `stubSkillBodies: true` in a trigger-rate spec               | nothing: `triggerRate` always stubs skill bodies                                                                                                               |
-| the trigger-rate default model, `"sonnet"`                   | `model: "sonnet"` on `defineEval`; left out, a run uses `"haiku"`                                                                                              |
-| `skillsDir: ".claude/skills"` or `fixture: { … }`            | a hand-written eval: `task: (c) => ({ prompt: c.prompt, skillsDir, project: { files } })`                                                                      |
-| `runEval: { arms, task, measure, trials }`                   | `...abTest({ cases, arms, task, score, baseline, treatment, better })`                                                                                         |
-| `task: "…"` (one string)                                     | `cases: () => [{ prompt: "…" }]` and `task: (c) => ({ prompt: c.prompt })`                                                                                     |
-| `project: { dir: "." }`                                      | `project: "."` in the request `task` returns                                                                                                                   |
-| `extensions: [{ kind: "plugin", dir: "./p" }]`               | `plugin: "./p"` in the request                                                                                                                                 |
-| `name` inside the measurement spec                           | `name` on `defineEval`                                                                                                                                         |
-| `measure: (ctx) => ({ ok: ctx.file("a") !== null })`         | `score: (run) => ({ ok: run.file("a") !== null })`                                                                                                             |
-| `checks: [check.skill(id)]` with no `arms`                   | `score: (run, ctx) => run.skills.observable ? run.skills.fired.some((s) => s.id === id) : ctx.cannotTell(run.skills.why)`, `report: summary({ rate: rate() })` |
-| `checks: [paid_judged(rubric)]`                              | `score: (run) => paid_judge({ output: run.output, rubric }).pass`, `report: summary({ rate: rate() })`                                                         |
-| `ctx.usage` and a cost gate                                  | `score: cost()`, `report: usage()`, `assert: (r) => r.cost.atMost(0.05, (v) => v.mean)`                                                                        |
-| `assertRates(report, { min: 0.8 })`                          | `r.rate.atLeast(0.8, (v) => v.rate)`; `(v) => v.interval.lo` is the `bound: "lower"` form                                                                      |
-| `assertRates(report, { maxFalsePositive: 0.1 })`             | `r.falsePositiveRate.atMost(0.1, (v) => v.rate)`                                                                                                               |
-| `assertImproves(report, { arm, metric, significant: true })` | `r.deltas.<metric>.equals("better", (v) => v.verdict)`                                                                                                         |
+| Before                                                       | After                                                                                                                                                                        |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `measureTriggerRate: { pluginDir, prompts, trials }`         | `...triggerRate({ plugin, skill, prompts })`, with `trials` beside it                                                                                                        |
+| `fired: check.skill("my-plugin:greet")`                      | `skill: "my-plugin:greet"`, checked against the plugin's skills before any run                                                                                               |
+| `irrelevantPrompts: ["…"]`                                   | `irrelevant: ["…"]`                                                                                                                                                          |
+| `stubSkillBodies: true` in a trigger-rate spec               | nothing: `triggerRate` always stubs skill bodies                                                                                                                             |
+| the trigger-rate default model, `"sonnet"`                   | `model: "sonnet"` on `defineEval`; left out, a run uses `"haiku"`                                                                                                            |
+| `minModel`: a run below sonnet refused                       | no floor: nothing refuses a weaker model, so set `model` yourself                                                                                                            |
+| `skillsDir: ".claude/skills"` or `fixture: { … }`            | a hand-written eval: `task: (c) => ({ prompt: c.prompt, skillsDir, project: { files } })`                                                                                    |
+| `runEval: { arms, task, measure, trials }`                   | `...abTest({ cases, arms, task, score, baseline, treatment, better })`                                                                                                       |
+| `task: "…"` (one string)                                     | `cases: () => [{ prompt: "…" }]` and `task: (c) => ({ prompt: c.prompt })`                                                                                                   |
+| `project: { dir: "." }`                                      | `project: "."` in the request `task` returns                                                                                                                                 |
+| `extensions: [{ kind: "plugin", dir: "./p" }]`               | `plugin: "./p"` in the request                                                                                                                                               |
+| `name` inside the measurement spec                           | `name` on `defineEval`                                                                                                                                                       |
+| `measure: (ctx) => ({ ok: ctx.file("a") !== null })`         | `score: (run) => ({ ok: run.file("a") !== null })`                                                                                                                           |
+| `checks: [check.skill(id)]` with no `arms`                   | `score: (run, ctx) => run.skills.observable ? run.skills.fired.some((s) => s.id === id && !s.isError) : ctx.cannotTell(run.skills.why)`, `report: summary({ rate: rate() })` |
+| `checks: [paid_judged(rubric)]`                              | `score: (run) => paid_judge({ output: run.output, rubric }).pass`, `report: summary({ rate: rate() })`                                                                       |
+| `ctx.usage` and a cost gate                                  | `score: cost()`, `report: usage()`, `assert: (r) => r.cost.atMost(0.05, (v) => v.mean)`                                                                                      |
+| `assertRates(report, { min: 0.8 })`                          | `r.rate.atLeast(0.8, (v) => v.rate)`; `(v) => v.interval.lo` is the `bound: "lower"` form                                                                                    |
+| `assertRates(report, { maxFalsePositive: 0.1 })`             | `r.falsePositiveRate.atMost(0.1, (v) => v.rate)`                                                                                                                             |
+| `assertImproves(report, { arm, metric, significant: true })` | `r.deltas.<metric>.equals("better", (v) => v.verdict)`                                                                                                                       |
 
 Not in the new shape yet, so these stay on the older one for now:
 `measureSelectionMatrix` with `assertNoCollision`, `compare(weak, strong)`,
@@ -102,6 +103,7 @@ assertRates(report, { min: 0.8 });
 export default defineEval({
   ...triggerRate({ plugin, skill, prompts }),
   trials: 3,
+  model: "sonnet",
   assert: (r) => r.rate.atLeast(0.8, (v) => v.rate),
 });
 ```

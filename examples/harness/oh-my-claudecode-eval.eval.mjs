@@ -36,6 +36,8 @@ export default defineEval({
     ],
   }),
   trials: 1,
+  // measureTriggerRate ran this on sonnet; left out, a new eval uses haiku.
+  model: "sonnet",
   // A measurement with no `assert` reports its rate and gates nothing. To gate
   // it where auth exists:
   //   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),

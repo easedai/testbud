@@ -281,7 +281,7 @@ export default defineEval({
   task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
   score: (run, ctx) =>
     run.skills.observable
-      ? run.skills.fired.some((s) => s.id === "my-plugin:greet")
+      ? run.skills.fired.some((s) => s.id === "my-plugin:greet" && !s.isError)
       : ctx.cannotTell(run.skills.why),
   report: summary({ rate: rate() }),
   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
@@ -392,7 +392,7 @@ export default defineEval({
     if (tests.state !== "exited")
       return ctx.cannotTell(`the tests did not run: ${tests.state}`);
     const fired = run.skills.fired.some(
-      (s) => s.id === "superpowers:test-driven-development",
+      (s) => s.id === "superpowers:test-driven-development" && !s.isError,
     );
     const solved = tests.exitCode === 0;
     return { fired, solved, both: fired && solved };
@@ -600,7 +600,7 @@ export function firesOn(
     task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
     score: (run, ctx) =>
       run.skills.observable
-        ? run.skills.fired.some((s) => s.id === o.skill)
+        ? run.skills.fired.some((s) => s.id === o.skill && !s.isError)
         : ctx.cannotTell(run.skills.why),
     report: aggregator(
       {

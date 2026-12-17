@@ -143,6 +143,7 @@ export default defineEval({
     ],
   }),
   trials: 3,
+  model: "sonnet", // a trigger rate on a weaker model under-measures selection
   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
 ```

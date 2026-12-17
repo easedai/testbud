@@ -72,7 +72,9 @@ export default defineEval({
   score: (run, ctx) => {
     // a harness that cannot see skills fire is "cannot tell", never "did not fire"
     if (!run.skills.observable) return ctx.cannotTell(run.skills.why);
-    const fired = run.skills.fired.some((s) => s.id === "my-plugin:my-skill");
+    const fired = run.skills.fired.some(
+      (s) => s.id === "my-plugin:my-skill" && !s.isError,
+    );
     // paid_judge bills one model call (haiku by default) per run it grades
     const judged = paid_judge({
       output: run.output,

@@ -62,8 +62,10 @@ export default defineEval({
     better: { followed: "higher" },
   }),
   name: "skill-outcome",
-  trials: 3,
+  // At 3 trials per arm the two Wilson intervals overlap even at 3/3 vs 0/3, so
+  // the delta has no verdict and the claim fails. At 5 per arm a clean 5/5 vs
+  // 0/5 split is a verdict; a single miss is not, so raise trials to gate on less.
+  trials: 5,
   model: "haiku",
-  // No signal is unmeasured, so this claim is unknown and fails: raise trials.
   assert: (r) => r.deltas.followed.equals("better", (v) => v.verdict),
 });
