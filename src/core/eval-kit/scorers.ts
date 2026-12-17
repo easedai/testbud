@@ -54,7 +54,8 @@ const FiredKey = Schema.toStandardSchemaV1(
  * harness's reason on an adapter that does not observe skill firing.
  *
  * Reach for it in an eval's `score` instead of reading `run.skills` by hand;
- * an id no planned run loads is refused before any run starts. The name may
+ * an id no planned run loads is refused before any run starts. It runs on a
+ * harness whose firing is inferred (Codex), where `run.skills.inferred` says so. The name may
  * change in any release.
  *
  * @param id - the skill, as it fires
@@ -71,7 +72,7 @@ export const experimental_skillFired = <C = unknown>(
       id: "testbud:skillFired",
       key: { kind: "skill", id },
       schema: FiredKey,
-      requires: ["skillFiring"],
+      requires: ["skillFiringInferred"],
     },
     (run, ctx) =>
       run.skills.observable

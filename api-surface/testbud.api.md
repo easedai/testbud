@@ -1170,6 +1170,9 @@ export interface SkillContractOptions {
 export type SkillFacts = {
     readonly observable: true;
     readonly fired: readonly SkillFire[];
+    readonly inferred?: {
+        readonly caveat: string;
+    };
 } | {
     readonly observable: false;
     readonly harness: string;

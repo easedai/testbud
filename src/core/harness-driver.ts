@@ -130,6 +130,9 @@ export const firedOk = (fired: readonly SkillFire[], id: string): boolean =>
  * a skill that did not trigger.
  *
  * - `observable: true` — `fired` lists every activation seen, possibly none.
+ *   `inferred`, when present, says the list was deduced rather than read off
+ *   a skill-selection event (Codex: a read of the skill's `SKILL.md`), which
+ *   can be wrong in both directions; `caveat` is the sentence to print.
  * - `observable: false` — the adapter cannot tell; `harness` names it and `why`
  *   says what is missing (a run that was not streamed, a harness tier that
  *   captures no commands).
@@ -137,7 +140,11 @@ export const firedOk = (fired: readonly SkillFire[], id: string): boolean =>
  * @public
  */
 export type SkillFacts =
-  | { readonly observable: true; readonly fired: readonly SkillFire[] }
+  | {
+      readonly observable: true;
+      readonly fired: readonly SkillFire[];
+      readonly inferred?: { readonly caveat: string };
+    }
   | {
       readonly observable: false;
       readonly harness: string;

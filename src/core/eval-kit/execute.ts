@@ -38,6 +38,12 @@ export interface RunPort {
    */
   readonly defaults?: RunDefaults;
   /**
+   * What the harness can observe, by the names a piece's `requires` uses
+   * (`liveCapabilities`); the plan refuses a piece that requires one missing
+   * here. Absent: nothing is checked (a port in a test).
+   */
+  readonly capabilities?: readonly string[];
+  /**
    * Ready the place every run goes (its sandbox, its login) once, before the
    * first run, given how many the plan holds. A rejection refuses the eval
    * before anything spends. Absent: there is nothing to ready.

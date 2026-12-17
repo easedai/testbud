@@ -168,7 +168,12 @@ export function summary(
 export interface PassCheck<T> {
   /** What the check observes, as `check.*` names it (`"tool"`, `"skill"`, …). */
   readonly kind: string;
-  /** Capabilities the eval's adapter must declare. */
+  /**
+   * Capabilities the eval's harness must offer, or the eval is refused
+   * before any run: `"skillFiring"` (which skill fired, read off a selection
+   * event) or `"skillFiringInferred"` (whether it fired, possibly deduced).
+   * More may be added in a minor release.
+   */
   readonly requires?: readonly string[];
   /** Pass, fail, or "cannot tell" (`unknown`) with the reason. */
   readonly eval: (

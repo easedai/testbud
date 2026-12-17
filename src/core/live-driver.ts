@@ -20,6 +20,7 @@
  * port already holds.
  */
 import type { EvalDriver, Trace } from "./eval-driver.js";
+import type { SkillFacts } from "./harness-driver.js";
 
 /**
  * Whether a REAL model is reachable for the executing tiers, and on whose bill.
@@ -169,6 +170,52 @@ export interface RunDefaults {
   readonly tools: readonly string[];
   /** How long a run may go before it is killed and lost, in milliseconds. */
   readonly timeoutMs: number;
+}
+
+/**
+ * The capabilities an eval piece may require (`requires` on a scorer or an
+ * aggregator), as a live driver offers them. Derived from its ports, never
+ * declared beside them, so the two cannot disagree:
+ *
+ * - `skillFiring` — WHICH skill fired, read off a discrete selection event
+ *   (`firing.kind === "event"`). The selection matrix requires it.
+ * - `skillFiringInferred` — whether a skill fired, possibly deduced from
+ *   something else the model did (`firing` of either kind). Every harness that
+ *   offers `skillFiring` offers this too.
+ *
+ * A piece that requires a capability its harness does not offer is refused
+ * before any run. More capabilities may be added in a minor release.
+ */
+export function liveCapabilities(
+  live: Pick<HarnessLiveDriver, "firing">,
+): readonly string[] {
+  switch (live.firing.kind) {
+    case "event":
+      return ["skillFiring", "skillFiringInferred"];
+    case "inferred":
+      return ["skillFiringInferred"];
+  }
+}
+
+/**
+ * A run's skill facts as a scorer reads them: the parser's, carrying the
+ * harness's caveat when its firing is inferred, so a deduced firing is never
+ * shown as observed; "cannot tell" when the parser reports none.
+ */
+export function firingFacts(
+  firing: SkillFiringSignal,
+  harness: string,
+  parsed: SkillFacts | undefined,
+): SkillFacts {
+  if (parsed === undefined)
+    return {
+      observable: false,
+      harness,
+      why: "the harness's parser reports no skill fires",
+    };
+  return parsed.observable && firing.kind === "inferred"
+    ? { ...parsed, inferred: { caveat: firing.caveat } }
+    : parsed;
 }
 
 /**

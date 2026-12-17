@@ -6,7 +6,8 @@
  * cannot copy (it holds a function), a `check.skill` id in the scorer's key
  * that no planned plugin loads (a check that can never match reads every run as
  * "did not fire"), and a request that cannot run as resolved on the harness
- * (`./resolve.ts`: a model named where the harness picks its own).
+ * (`./resolve.ts`: a model named where the harness picks its own), and a
+ * piece whose `requires` names a capability the harness does not offer.
  */
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -119,11 +120,44 @@ function requestsOf<C>(
   };
 }
 
-/** The harness a plan is resolved for: its name and what it fills a request with. */
+/** The harness a plan is resolved for: its name, what it fills a request with, what it can observe. */
 export interface PlanTarget {
   readonly harness: string;
   readonly defaults?: RunDefaults;
+  readonly capabilities?: readonly string[];
 }
+
+/**
+ * Why a piece of `def` requires a capability `target` does not offer, or
+ * undefined. A scorer that needs WHICH skill fired, run on a harness that can
+ * only infer it, would score every run on a guess, so it never starts.
+ */
+export function missingCapability<C, V, R>(
+  def: EvalDef<C, V, R>,
+  target: PlanTarget | undefined,
+): string | undefined {
+  const offered = target?.capabilities;
+  if (target === undefined || offered === undefined) return undefined;
+  const lacking = [def.score.meta, def.report.meta]
+    .flatMap((meta) =>
+      (meta?.requires ?? [])
+        .filter((c) => !offered.includes(c))
+        .map((c) => ({ id: meta?.id ?? "a piece", c })),
+    )
+    .at(0);
+  return lacking === undefined
+    ? undefined
+    : `${lacking.id} requires "${lacking.c}", which the ${target.harness} harness does not offer (it offers ${offered.join(", ") || "none"}): its results there would be guesses`;
+}
+
+/** Why the planned requests cannot be scored as `def` scores them on `target`, or undefined. */
+const unscorable = <C, V, R>(
+  def: EvalDef<C, V, R>,
+  runs: { readonly requests: readonly RunRequest[]; readonly io: InputReader },
+  target: PlanTarget | undefined,
+): string | undefined =>
+  skillNotLoaded(def.score.meta?.key, runs.requests, runs.io) ??
+  missingCapability(def, target);
 
 /** The requests as they will run on `target`, or why one cannot. */
 function resolvedOn<C, V, R>(
@@ -150,8 +184,8 @@ export function plan<C, V, R>(
   if ("why" in copy) return copy;
   const r = requestsOf(copy.cases, (c: C) => def.task(c, io));
   if ("why" in r) return r;
-  const skill = skillNotLoaded(def.score.meta?.key, r.requests, io);
-  if (skill !== undefined) return { why: skill };
+  const why = unscorable(def, { requests: r.requests, io }, target);
+  if (why !== undefined) return { why };
   const resolved = resolvedOn(r.requests, def, target);
   if ("why" in resolved) return resolved;
   return {

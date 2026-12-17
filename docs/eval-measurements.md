@@ -293,6 +293,19 @@ lost, never as "did not fire". Its name carries `experimental_` while its shape
 may still change. `rate()` counts the booleans and returns a `Stat` with the
 Wilson interval. `summary({ ... })` gathers aggregators into a record.
 
+**What a piece needs from the harness.** A scorer or an aggregator can name
+the capabilities it needs (`requires` in its meta), and an eval whose pieces
+need one its harness lacks is refused before any run. There are two today:
+
+| Capability            | What it means                                                           | Who needs it                                 |
+| --------------------- | ----------------------------------------------------------------------- | -------------------------------------------- |
+| `skillFiring`         | which skill fired is read off a selection event (Claude Code)           | `whichSkill()`, the selection matrix         |
+| `skillFiringInferred` | whether a skill fired, possibly deduced from what the model did (Codex) | `experimental_skillFired(id)`, `triggerRate` |
+
+A harness that offers `skillFiring` offers `skillFiringInferred` too. On a
+harness where firing is inferred, `run.skills.inferred.caveat` says how it was
+deduced, so a report can say the rate was not observed directly.
+
 ### What a run carries
 
 A scorer gets the finished `Run` and a context with the case, the trial and

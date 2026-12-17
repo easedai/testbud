@@ -68,7 +68,12 @@ export type KeyData =
 export interface PieceLabel {
   /** `testbud:<x>` for built-ins, `<pkg>:<x>` for third parties; the report label. */
   readonly id?: string;
-  /** Capabilities the eval's adapter must declare. */
+  /**
+   * Capabilities the eval's harness must offer, or the eval is refused
+   * before any run: `"skillFiring"` (which skill fired, read off a selection
+   * event) or `"skillFiringInferred"` (whether it fired, possibly deduced).
+   * More may be added in a minor release.
+   */
   readonly requires?: readonly string[];
 }
 

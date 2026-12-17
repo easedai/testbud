@@ -79,10 +79,10 @@ test("experimental_skillFired: cannot-tell with the harness's reason when firing
   assert.equal(isCannotTell(r) ? r.why : r, "no hook events");
 });
 
-test("experimental_skillFired: needs skill firing, and records the skill as check.skill does", () => {
+test("experimental_skillFired: needs only an inferred firing, and records the skill as check.skill does", () => {
   const f = experimental_skillFired("p:a");
-  // Guards: an eval on an adapter without skill firing is refused, not run.
-  assert.deepEqual(f.meta?.requires, ["skillFiring"]);
+  // Guards: whether a skill fired runs where firing is only inferred; an adapter with none is refused.
+  assert.deepEqual(f.meta?.requires, ["skillFiringInferred"]);
   // Guards: the plan's "names no skill the runs load" refusal reads this key.
   assert.deepEqual(f.meta?.key, { kind: "skill", id: "p:a" });
   // Guards: a blank id is refused when the scorer is built, before any run.

@@ -26,7 +26,12 @@ import {
 } from "./core/eval-kit/execute.js";
 import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
-import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
+import {
+  firingFacts,
+  liveCapabilities,
+  type HarnessLiveDriver,
+  type RunDefaults,
+} from "./core/live-driver.js";
 import { readModelRun } from "./core/parsed-model-run.js";
 import { lostBecause } from "./core/run-loss.js";
 import {
@@ -73,7 +78,7 @@ export interface LivePortOptions {
   readonly harness: string;
   readonly live: Pick<
     HarnessLiveDriver,
-    "evalDriver" | "installsStubs" | "runDefaults"
+    "evalDriver" | "installsStubs" | "runDefaults" | "firing"
   >;
   /** The eval's own `env` and `sandbox`, parsed as a measurement's are. */
   readonly place: { readonly env?: unknown; readonly sandbox?: unknown };
@@ -143,13 +148,12 @@ function runOf(
   at: Slot & { readonly timeoutMs: number },
 ): Run {
   const p = parsedRun(timed.out, o.live.evalDriver.parse, o.harness);
-  const silent = "the harness's parser reports no skill fires";
   return {
     toolCalls: p.toolCalls,
     output: agentText(p.output),
     replies: p.replies,
     turns: p.turns,
-    skills: p.skills ?? { observable: false, harness: o.harness, why: silent },
+    skills: firingFacts(o.live.firing, o.harness, p.skills),
     cwd: at.cwd,
     exitCode: timed.out.code,
     timedOut: timed.out.timedOut === true,
@@ -243,6 +247,7 @@ export function liveRunPort(o: LivePortOptions): RunPort {
   const port: RunPort = {
     harness: o.harness,
     defaults: runDefaultsOf(o.live),
+    capabilities: liveCapabilities(o.live),
     async begin(runs) {
       const place = ready(runs);
       PLACES.set(port, place);

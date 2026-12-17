@@ -17,7 +17,10 @@ import type {
   ModelOutputParser,
   RunOut,
 } from "./core/eval-driver.js";
-import { LostRun } from "./core/eval-kit/execute.js";
+import { scorer } from "./core/eval-kit/def.js";
+import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
+import { fakeIo } from "./core/eval-kit/fake-run.test-support.js";
+import { plan } from "./core/eval-kit/plan.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import {
@@ -27,6 +30,12 @@ import {
 } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+
+/** The live driver of `adapter`. */
+async function liveOf(adapter: HarnessAdapter) {
+  if (!adapter.harnessTesting) throw new Error("not a live adapter");
+  return adapter.liveDriver();
+}
 
 /** The port of `adapter`, its runner replaced by `runner`. */
 async function portOf(
@@ -402,8 +411,64 @@ const inputCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+const capabilityCases = (adapter: HarnessAdapter): void => {
+  /** The plan of an eval whose score requires `needs`, on `port`. */
+  const planned = (port: RunPort, needs: readonly string[]) =>
+    plan(
+      {
+        cases: () => [{}],
+        trials: 1,
+        task: () => ({ prompt: "p" }),
+        score: scorer({ id: "t:needs", requires: needs }, () => 1),
+        report: () => ({}),
+      },
+      fakeIo(),
+      port,
+    );
+
+  it("an eval requiring a capability the harness lacks is refused before any run", async () => {
+    const port = await portOf(adapter, silent);
+    const offered = port.capabilities ?? [];
+    // Guards: every harness that runs a skill can at least tell, by inference, that it fired.
+    expect(offered).toContain("skillFiringInferred");
+    // Guards: a piece needing only what the harness offers plans.
+    expect("plan" in planned(port, offered)).toBe(true);
+    // Guards (P1): a piece needing what the harness lacks never spends a run.
+    expect("why" in planned(port, [...offered, "notACapability"])).toBe(true);
+  });
+
+  it("the selection matrix runs only where WHICH skill fired is an event", async () => {
+    const port = await portOf(adapter, silent);
+    const live = await liveOf(adapter);
+    // Guards (P1): an inferred firing never scores a matrix of which skill took which prompt.
+    expect("plan" in planned(port, ["skillFiring"])).toBe(
+      live.firing.kind === "event",
+    );
+  });
+
+  it("an inferred firing reaches the scorer with its caveat", async () => {
+    const live = await liveOf(adapter);
+    const parse: ModelOutputParser = (out) => ({
+      ...live.evalDriver.parse(out),
+      skills: { observable: true, fired: [] },
+    });
+    const port = await portOf(adapter, silent, {
+      live: {
+        ...live,
+        evalDriver: { ...live.evalDriver, runner: silent, parse },
+      },
+    });
+    const skills = await seen(port, { prompt: "p" }, (r) => r.skills);
+    // Guards: a deduced firing is never shown as observed.
+    expect(skills.observable && skills.inferred !== undefined).toBe(
+      live.firing.kind === "inferred",
+    );
+  });
+};
+
 sharedSuite("the six-concept eval's live run port", (adapter) => {
   reportCases(adapter);
+  capabilityCases(adapter);
   earlierShapeCases(adapter);
   treeCases(adapter);
   copyCases(adapter);
