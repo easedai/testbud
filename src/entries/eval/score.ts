@@ -29,7 +29,11 @@ export {
   summary,
   where,
 } from "../../core/eval-kit/pieces.js";
-export { cost, whichSkill } from "../../core/eval-kit/scorers.js";
+export {
+  cost,
+  experimental_skillFired,
+  whichSkill,
+} from "../../core/eval-kit/scorers.js";
 export { rate, usage } from "../../core/eval-kit/statistics.js";
 export { welch } from "../../core/eval-kit/welch.js";
 export { wilsonBounds as wilson } from "../../core/eval-kit/wilson.js";

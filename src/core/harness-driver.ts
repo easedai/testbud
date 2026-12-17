@@ -113,6 +113,15 @@ export interface SkillFire {
 }
 
 /**
+ * Whether skill `id` fired in `fired`: at least one activation with that id
+ * that did not come back as an error. An errored activation is an attempt, not
+ * a fire. The one definition of "fired", read by `check.skill` and the
+ * `experimental_skillFired` scorer, so the two never disagree.
+ */
+export const firedOk = (fired: readonly SkillFire[], id: string): boolean =>
+  fired.some((f) => f.id === id && !f.isError);
+
+/**
  * Which skills fired in a run — as the ADAPTER that parsed it can tell.
  *
  * Two different answers, kept apart by the type (make-the-distinction-a-type):

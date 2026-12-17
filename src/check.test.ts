@@ -229,6 +229,17 @@ test("skill(): an errored activation fails with what it returned", () => {
   );
 });
 
+test("skill(): a call that resolved after an errored one passes, as the experimental_skillFired scorer reads it", () => {
+  const retried = makeTrace({
+    toolCalls: [
+      toolCall("Skill", { input: { skill: "vig:x" }, isError: true }),
+      toolCall("Skill", { input: { skill: "vig:x" } }),
+    ],
+  });
+  // Guards: check.skill and the experimental_skillFired scorer share one definition of "fired".
+  assert.equal(skill("vig:x").eval(retried).verdict, "pass");
+});
+
 test("skill(): reads the adapter's Trace.skills, not one harness's tool name", () => {
   // A fire the adapter reported, with no `Skill` tool call anywhere (Codex).
   const reported = makeTrace({

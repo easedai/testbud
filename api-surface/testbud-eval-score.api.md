@@ -36,6 +36,9 @@ export function cross<C, const A extends string>(cases: (io: InputReader) => rea
 }[];
 
 // @beta
+export const experimental_skillFired: <C = unknown>(id: string) => Scorer<boolean, C, Pick<Run, "skills">>;
+
+// @beta
 export function groupBy<V, R, C, const K extends string>(key: (c: C) => K, groups: readonly K[], agg: Aggregator<V, R, C>): Aggregator<V, Readonly<Partial<Record<K, R>>>, C>;
 
 // @beta

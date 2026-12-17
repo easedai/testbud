@@ -28,21 +28,22 @@ it. So every piece here keeps the gap visible:
 
 ## What is in `testbud/eval/score`
 
-| Kind       | Name                           | What it gives                                                                                |
-| ---------- | ------------------------------ | -------------------------------------------------------------------------------------------- |
-| scorer     | `whichSkill()`                 | the first skill that fired, `null` when none did; cannot tell where firing is not observable |
-| scorer     | `cost()`                       | the run's reported cost in USD; cannot tell when the harness reported none                   |
-| scorer     | `passes(check)`                | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                |
-| statistic  | `rate()`                       | the share of `true` scores, with its Wilson interval                                         |
-| statistic  | `abDelta(arm, options)`        | where a treatment arm stands against a baseline arm, only when the test finds a signal       |
-| statistic  | `usage()`                      | mean cost and mean duration over the scored runs, each its own `Stat`                        |
-| combinator | `summary({ ... })`             | several statistics under your names, as one report record                                    |
-| combinator | `where(keep, stat)`            | a statistic over only the cases `keep` accepts                                               |
-| combinator | `groupBy(label, groups, stat)` | one statistic per group; a group with no run is unmeasured, never left out                   |
-| combinator | `onCase(scorer, f)`            | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                    |
-| combinator | `cross(cases, variants)`       | every case once per variant: an A/B is this                                                  |
-| test       | `wilson(k, n, alpha?)`         | the Wilson score interval for `k` successes in `n` trials                                    |
-| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)     |
+| Kind       | Name                           | What it gives                                                                                                      |
+| ---------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| scorer     | `experimental_skillFired(id)`  | whether skill `id` fired without an error (an errored call is `false`); cannot tell where firing is not observable |
+| scorer     | `whichSkill()`                 | the first skill that fired, `null` when none did; cannot tell where firing is not observable                       |
+| scorer     | `cost()`                       | the run's reported cost in USD; cannot tell when the harness reported none                                         |
+| scorer     | `passes(check)`                | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                                      |
+| statistic  | `rate()`                       | the share of `true` scores, with its Wilson interval                                                               |
+| statistic  | `abDelta(arm, options)`        | where a treatment arm stands against a baseline arm, only when the test finds a signal                             |
+| statistic  | `usage()`                      | mean cost and mean duration over the scored runs, each its own `Stat`                                              |
+| combinator | `summary({ ... })`             | several statistics under your names, as one report record                                                          |
+| combinator | `where(keep, stat)`            | a statistic over only the cases `keep` accepts                                                                     |
+| combinator | `groupBy(label, groups, stat)` | one statistic per group; a group with no run is unmeasured, never left out                                         |
+| combinator | `onCase(scorer, f)`            | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                                          |
+| combinator | `cross(cases, variants)`       | every case once per variant: an A/B is this                                                                        |
+| test       | `wilson(k, n, alpha?)`         | the Wilson score interval for `k` successes in `n` trials                                                          |
+| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)                           |
 
 ### When `abDelta` gives a verdict
 

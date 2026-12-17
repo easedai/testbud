@@ -269,7 +269,7 @@ Here is the trigger-rate eval with no battery at all:
 
 ```ts
 import { defineEval } from "testbud/eval";
-import { rate, summary } from "testbud/eval/score";
+import { experimental_skillFired, rate, summary } from "testbud/eval/score";
 
 export default defineEval({
   name: "greet-fires",
@@ -279,20 +279,19 @@ export default defineEval({
   ],
   trials: 5,
   task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
-  score: (run, ctx) =>
-    run.skills.observable
-      ? run.skills.fired.some((s) => s.id === "my-plugin:greet" && !s.isError)
-      : ctx.cannotTell(run.skills.why),
+  score: experimental_skillFired("my-plugin:greet"),
   report: summary({ rate: rate() }),
   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
 ```
 
-The scorer reads `run.skills`, which says whether the harness can see skills
-fire at all. Where it cannot, the scorer returns `ctx.cannotTell(why)`, and the
-engine counts that run as lost, never as "did not fire". `rate()` counts the
-booleans and returns a `Stat` with the Wilson interval. `summary({ ... })`
-gathers aggregators into a record.
+`experimental_skillFired(id)` reads `run.skills`, which says whether the harness
+can see skills fire at all. A run where the skill was called but the call
+errored is `false`: an errored call is not a fire. Where the harness cannot see
+skills fire, the scorer returns cannot tell, and the engine counts that run as
+lost, never as "did not fire". Its name carries `experimental_` while its shape
+may still change. `rate()` counts the booleans and returns a `Stat` with the
+Wilson interval. `summary({ ... })` gathers aggregators into a record.
 
 ### What a run carries
 
@@ -366,7 +365,9 @@ import {
   type RateValue,
   type Stat,
 } from "testbud/eval";
-import { rate, summary } from "testbud/eval/score";
+import { experimental_skillFired, rate, summary } from "testbud/eval/score";
+
+const tddFired = experimental_skillFired("superpowers:test-driven-development");
 
 type Both = { fired: boolean; solved: boolean; both: boolean };
 
@@ -386,16 +387,15 @@ export default defineEval({
   cases: () => [{ prompt: "The test in sum.test.js fails; fix the code." }],
   trials: 5,
   task: (c) => ({ prompt: c.prompt, project: "fixtures/sum" }),
-  score: (run, ctx) => {
-    if (!run.skills.observable) return ctx.cannotTell(run.skills.why);
+  score: async (run, ctx) => {
+    const fire = await tddFired(run, ctx);
+    // not a boolean: the harness cannot see skills fire, so this run is cannot tell
+    if (typeof fire !== "boolean") return fire;
     const tests = run.sh("node --test");
     if (tests.state !== "exited")
       return ctx.cannotTell(`the tests did not run: ${tests.state}`);
-    const fired = run.skills.fired.some(
-      (s) => s.id === "superpowers:test-driven-development" && !s.isError,
-    );
     const solved = tests.exitCode === 0;
-    return { fired, solved, both: fired && solved };
+    return { fired: fire, solved, both: fire && solved };
   },
   report: summary({
     fired: rateOf("fired"),
@@ -579,7 +579,7 @@ import {
   type RateValue,
   type Stat,
 } from "testbud/eval";
-import { rate } from "testbud/eval/score";
+import { experimental_skillFired, rate } from "testbud/eval/score";
 
 type Case = { readonly prompt: string };
 type Options = { readonly skill: string; readonly prompts: readonly string[] };
@@ -598,10 +598,7 @@ export function firesOn(
   return {
     cases: () => o.prompts.map((prompt) => ({ prompt })),
     task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
-    score: (run, ctx) =>
-      run.skills.observable
-        ? run.skills.fired.some((s) => s.id === o.skill && !s.isError)
-        : ctx.cannotTell(run.skills.why),
+    score: experimental_skillFired<Case>(o.skill),
     report: aggregator(
       {
         id: "acme:firesOn",
@@ -619,13 +616,17 @@ A battery whose report is one `Stat` is gated on it directly:
 
 ### What testbud ships in `testbud/eval/score`
 
-| Kind        | Names                                            |
-| ----------- | ------------------------------------------------ |
-| scorers     | `whichSkill()`, `cost()`, `passes(check)`        |
-| statistics  | `rate()`, `usage()`, `abDelta(armOf, options)`   |
-| combinators | `summary`, `where`, `groupBy`, `onCase`, `cross` |
-| tests       | `wilson(k, n, alpha?)`, `welch(a, b)`            |
+| Kind        | Names                                                                    |
+| ----------- | ------------------------------------------------------------------------ |
+| scorers     | `experimental_skillFired(id)`, `whichSkill()`, `cost()`, `passes(check)` |
+| statistics  | `rate()`, `usage()`, `abDelta(armOf, options)`                           |
+| combinators | `summary`, `where`, `groupBy`, `onCase`, `cross`                         |
+| tests       | `wilson(k, n, alpha?)`, `welch(a, b)`                                    |
 
+- `experimental_skillFired(id)` is `true` when skill `id` fired without an
+  error, `false` when it did not fire or every call errored, and cannot tell on
+  a harness that cannot see skills fire. Its id is checked against the skills
+  the planned runs load before any run starts.
 - `whichSkill()` returns the first skill that fired as the harness names it, or
   `null` when none did. On a harness that cannot see skills fire it is cannot
   tell, never `null`.
@@ -633,7 +634,7 @@ A battery whose report is one `Stat` is gated on it directly:
   fail is `false`, unknown is cannot tell. `check.writes(...)` from `testbud`
   fits it. `check.skill`, `check.tool` and `check.output` are typed for a
   harness-test trace and do not type-check as an eval scorer; for skill firing,
-  use `triggerRate` or a scorer over `run.skills`.
+  use `experimental_skillFired(id)` or `triggerRate`.
 - `where(keep, agg)` reports over only the cases `keep` accepts, their lost runs
   included. `groupBy(label, groups, agg)` gives one aggregate per group, and a
   group with no run is unmeasured, never left out.
@@ -745,7 +746,8 @@ skipped claim fails the gate.
 - How often a skill fires: recall, false-positive rate, precision, per prompt (`triggerRate`).
 - An A/B of a change with a verdict of `better` or `worse` beyond noise, per
   field, with each arm's cost and duration (`abTest`).
-- Which skill fired first on a run (`whichSkill`).
+- Whether a skill fired on a run, an errored call not counted
+  (`experimental_skillFired`), and which skill fired first (`whichSkill`).
 - Whether a run wrote the files you name, as a boolean per run (`passes(check.writes(...))`).
 - Cost and duration, per run and as means over the eval (`cost`, `usage`).
 - A rate with its Wilson interval, over every case, a subset or per group

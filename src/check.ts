@@ -24,7 +24,7 @@ import type {
 } from "./harness-test.js";
 import type { HookRunResult, EgressAttempt } from "./run-hook.js";
 import type { CheckJSON } from "./core/eval-report.js";
-import type { SkillFacts } from "./core/harness-driver.js";
+import { firedOk, type SkillFacts } from "./core/harness-driver.js";
 import { parseShellCommand } from "./core/hook-program.js";
 import { shellNeverLaunched } from "./run-script.js";
 import { judge as runJudge } from "./judge.js";
@@ -591,9 +591,8 @@ export function skill(id: string): Check<SkillTrace> {
           `cannot tell whether skill "${id}" fired: skill activations are not observable on ${facts.harness} in this run (${facts.why})`,
           facts,
         );
+      if (firedOk(facts.fired, id)) return ok(`skill "${id}" resolved`);
       const fire = facts.fired.find((f) => f.id === id);
-      if (fire !== undefined && !fire.isError)
-        return ok(`skill "${id}" resolved`);
       if (fire !== undefined)
         return no(
           `skill "${id}" was invoked but errored: ${fire.resultText.slice(0, 200) || "(no result text)"}`,
