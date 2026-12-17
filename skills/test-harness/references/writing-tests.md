@@ -51,7 +51,7 @@ assertChecks(r, [
 ]);
 ```
 
-**Eval — absolute (`runEval` with `checks` + `paid_judged`)** — testing _one_ skill, the usual case:
+**Eval — absolute (a `score` that calls `paid_judge`)** — testing _one_ skill, the usual case:
 score its output directly against a rubric. No on/off baseline — this is the
 "is it any good?" oracle (what promptfoo/DeepEval lead with), and the right
 default when there's nothing to compare against:
@@ -60,52 +60,54 @@ An eval file **describes** its eval — it must never run one at the top level,
 because importing such a file spends real money. Write `<name>.eval.mjs`:
 
 ```ts
-import { defineEval, check } from "testbud";
-// paid_judged is a Check whose default judge bills; assertRates reads the report (free)
-import { paid_judged, assertRates } from "testbud/eval";
+import { defineEval, paid_judge } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" }, // required: a throwaway HOME, or { kind: "local", inherit: "all", reason }
-    pluginDir: "./", // no `arms`: one configuration, reported as the arm "default"
-    task: "…a task the skill should handle…",
-    checks: [
-      check.skill("my-plugin:my-skill"), // it fired
-      paid_judged("the answer correctly does X and avoids Y"), // …and the output is good
-    ],
-    trials: 6,
-    model: "sonnet", // the default is haiku; measure on the model your users run
+  name: "my-skill-output", // names the lock
+  cases: () => [{ prompt: "…a task the skill should handle…" }],
+  trials: 6,
+  model: "sonnet", // the default is haiku; measure on the model your users run
+  task: (c) => ({ prompt: c.prompt, plugin: "./" }),
+  score: (run, ctx) => {
+    // a harness that cannot see skills fire is "cannot tell", never "did not fire"
+    if (!run.skills.observable) return ctx.cannotTell(run.skills.why);
+    const fired = run.skills.fired.some((s) => s.id === "my-plugin:my-skill");
+    // paid_judge bills one model call (haiku by default) per run it grades
+    const judged = paid_judge({
+      output: run.output,
+      rubric: "the answer correctly does X and avoids Y",
+    });
+    return fired && judged.pass; // it fired, and the output is good
   },
-  assert: (report) => assertRates(report, { min: 0.8 }), // each check ≥ 80% of trials
+  report: summary({ good: rate() }),
+  assert: (r) => r.good.atLeast(0.8, (v) => v.rate), // ≥ 80% of trials
 });
 ```
 
 Run it with `npx testbud eval <file>` — never `node <file>`, which refuses.
 
-**Eval — relative (`runEval` + `assertImproves({ significant: true })`)** — when the question is
+**Eval — relative (`abTest`, claim `better`)** — when the question is
 _lift over no-skill_ (regression, or proving a change isn't noise): A/B the
 change on vs off and gate on significance, not eyeballing:
 
 ```ts
-import { defineEval } from "testbud";
-import { assertImproves } from "testbud/eval";
+import { abTest, defineEval } from "testbud/eval";
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" }, // required: a throwaway HOME, or { kind: "local", inherit: "all", reason }
-    arms: { off: {}, on: { pluginDir: "./" } },
-    task: "…a task the harness change should affect…",
-    measure: (ctx) => ({ ok: /* a bare predicate over the trace */ true }), // or `checks: [...]`
-    trials: 6,
-    cache: "readwrite",
-  },
-  assert: (report) =>
-    assertImproves(report, {
-      baseline: "off",
-      arm: "on",
-      metric: "ok",
-      significant: true,
-    }),
+  ...abTest({
+    cases: () => [{ prompt: "…a task the harness change should affect…" }],
+    arms: { off: {}, on: { plugin: "./" } },
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run) => ({ ok: run.output.length > 0 }), // a record of booleans or numbers
+    baseline: "off",
+    treatment: "on",
+    better: { ok: "higher" },
+  }),
+  name: "my-change-lifts",
+  trials: 6,
+  // no signal is unmeasured, so the claim is unknown and the eval fails: raise trials
+  assert: (r) => r.deltas.ok.equals("better", (v) => v.verdict),
 });
 ```
 

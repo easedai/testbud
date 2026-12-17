@@ -13,7 +13,7 @@
 export const PROMPT = [
   "Grade this agent harness with testbud: run `npx testbud audit`. Then, to",
   "measure whether my skills actually fire, run `npx testbud init` and use the",
-  "test-harness skill (measureTriggerRate).",
+  "test-harness skill (the triggerRate eval).",
 ].join("\n");
 
 const SLUG_RE = /^[\w.-]+\/[\w.-]+$/;
