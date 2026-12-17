@@ -47,8 +47,6 @@ import {
   notADescriptionMessage,
   refusalText,
   runFailure,
-  UNANSWERED_STUB_EXIT_CODE,
-  UNANSWERED_STUB_VERB_EXIT,
   type AnyReport,
 } from "./eval-entry.js";
 import {
@@ -62,7 +60,18 @@ import {
 import { reportText, ungatedLine } from "./eval-print.js";
 import type { Paint } from "./term-render.js";
 import { recordUngated } from "./check-count.js";
-import { measureSelectionMatrix } from "./scan-behavioral.js";
+import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
+import type { HarnessAdapter } from "./core/adapter.js";
+import type { EvalDef } from "./core/eval-kit/def.js";
+import type { KitRunMachine } from "./eval-kit-live.js";
+import { isKitForm, runKitForm } from "./eval-kit-run.js";
+import { exitCodeOf, type EvalOutcome } from "./eval-outcome.js";
+
+export {
+  exitCodeOf,
+  publicExitCodeOf,
+  type EvalOutcome,
+} from "./eval-outcome.js";
 
 /** What {@link runDeclared} runs: the declared measurement and how to run it. */
 interface DeclaredRun {
@@ -72,6 +81,7 @@ interface DeclaredRun {
   readonly evalDriver: EvalDriver | undefined;
   readonly host: EvalHost | undefined;
   readonly viewOf: ViewOf;
+  readonly lockName: string | undefined;
 }
 
 /** Run the one declared measurement. The only place the paid runners are called. */
@@ -91,58 +101,13 @@ async function runDeclared(run: DeclaredRun): Promise<AnyReport> {
         ...(evalDriver ? { evalDriver } : {}),
         host,
       });
-    case "measureSelectionMatrix": {
-      const { pluginDir, ...opts } = withTrials(spec as SelectionMatrixSpec);
-      return measureSelectionMatrix(run.viewOf(pluginDir), opts, host);
-    }
+    case "measureSelectionMatrix":
+      // Through the eval lock, like the other two: `--check` replays or fails.
+      return measureSelectionMatrixLocked(
+        withTrials(spec as SelectionMatrixSpec),
+        { ...run, host },
+      );
   }
-}
-
-/**
- * How a run of one eval description ended. Every way it can end is a variant, so
- * a caller cannot read "no report" as "passed": `skipped` and `refused` carry
- * their reason, `failed` its exit code, and `measured` is a run whose
- * description declares no `assert` — it measured, and nothing could fail it
- * (testbud#422), so it is not `passed` either. Exit 0, like `passed`.
- *
- * @public
- */
-export type EvalOutcome =
-  | { readonly kind: "passed"; readonly report: AnyReport }
-  | { readonly kind: "measured"; readonly report: AnyReport }
-  | {
-      readonly kind: "failed";
-      readonly code: number;
-      readonly message: string;
-      readonly report: AnyReport | undefined;
-    }
-  | { readonly kind: "skipped"; readonly reason: string }
-  | { readonly kind: "refused"; readonly message: string };
-
-/** The exit code `testbud eval` gives each outcome. Pure. */
-export function exitCodeOf(outcome: EvalOutcome): number {
-  switch (outcome.kind) {
-    case "passed":
-    case "measured":
-      return 0;
-    case "failed":
-      return outcome.code;
-    case "skipped":
-      return 77;
-    case "refused":
-      return 1;
-  }
-}
-
-/**
- * The exit code a CALLER of the eval sees. Equal to {@link exitCodeOf} except
- * for the unanswered-stub sentinel: the eval program exits 78 so `testbud eval`
- * can tell that failure apart, and the CLI then exits 2. The programmatic door
- * is the caller's process, so it gives the 2 directly. Pure.
- */
-export function publicExitCodeOf(outcome: EvalOutcome): number {
-  const code = exitCodeOf(outcome);
-  return code === UNANSWERED_STUB_EXIT_CODE ? UNANSWERED_STUB_VERB_EXIT : code;
 }
 
 /** An error as the text a person reads: its stack when it has one. */
@@ -164,6 +129,16 @@ export interface RunDefinitionOptions {
   readonly notADescription?: (why: string) => string;
   /** How the report's verdicts and marks are coloured; plain when absent. */
   readonly paint?: Paint;
+  /**
+   * The eval lock's key for a measurement whose spec has no `name` (the
+   * selection matrix): the eval file's path, from `evalLockName`.
+   * Without it such a measurement has no lock, and `--check` refuses it.
+   */
+  readonly lockName?: string;
+  /** The harness a six-concept eval runs on; without it that form is refused. */
+  readonly adapter?: HarnessAdapter;
+  /** The machine a six-concept eval's runs lay their trees out on; without it that form is refused. */
+  readonly machine?: KitRunMachine;
 }
 
 /**
@@ -177,7 +152,7 @@ export interface RunDefinitionOptions {
 export async function runDefinition(
   exported: unknown,
   o: RunDefinitionOptions,
-): Promise<EvalOutcome> {
+): Promise<EvalOutcome<unknown>> {
   try {
     return await runReady(exported, o);
   } catch (err) {
@@ -196,7 +171,9 @@ export async function runDefinition(
 async function runReady(
   exported: unknown,
   o: RunDefinitionOptions,
-): Promise<EvalOutcome> {
+): Promise<EvalOutcome<unknown>> {
+  if (isEvalDefinition(exported) && isKitForm(exported))
+    return runKit(exported, o);
   const ready = preflight(exported, o);
   if (ready.kind !== "ready") return ready;
   const { def, measures: kind, spec } = ready;
@@ -207,8 +184,9 @@ async function runReady(
     evalDriver: def.evalDriver,
     host: o.host,
     viewOf: o.viewOf,
+    lockName: o.lockName,
   });
-  console.log(reportText(report, spec, o.paint));
+  say(reportText(report, spec, o.paint));
   const failure = runFailure(o.label, kind, report, spec);
   if (failure !== undefined)
     return failed(failure.code, failure.message, report);
@@ -285,7 +263,7 @@ function notADescription(
 function skipped(def: EvalDefinition): EvalOutcome | undefined {
   const reason = def.skipIf?.();
   if (typeof reason !== "string" || reason === "") return undefined;
-  console.log(`SKIPPED: ${reason}`);
+  say(`SKIPPED: ${reason}`);
   return { kind: "skipped", reason };
 }
 
@@ -303,7 +281,7 @@ async function asserted(
     | ((r: AnyReport) => void | Promise<void>)
     | undefined;
   if (assert === undefined) {
-    console.log(ungatedLine(report));
+    say(ungatedLine(report));
     recordUngated();
     return { kind: "measured", report };
   }
@@ -315,17 +293,41 @@ async function asserted(
   return { kind: "passed", report };
 }
 
-function refused(message: string): EvalOutcome {
-  console.error(message);
+/** Run a six-concept description on `o.adapter`'s harness. */
+async function runKit(
+  def: EvalDef<unknown, unknown, unknown>,
+  o: RunDefinitionOptions,
+): Promise<EvalOutcome<unknown>> {
+  const v = await runKitForm(def, o);
+  v.lines.forEach(say);
+  v.warnings.forEach(warn);
+  if (v.outcome.kind === "measured") recordUngated();
+  if (v.outcome.kind === "refused") return refused(v.outcome.message);
+  if (v.outcome.kind !== "failed") return v.outcome;
+  return failed(v.outcome.code, v.outcome.message, v.outcome.report);
+}
+
+/** One line of the run's own output, on stdout. */
+function say(line: string): void {
+  console.log(line);
+}
+
+/** One line about the run, on stderr. */
+function warn(line: string): void {
+  console.error(line);
+}
+
+function refused(message: string): EvalOutcome<never> {
+  warn(message);
   return { kind: "refused", message };
 }
 
-function failed(
+function failed<R>(
   code: number,
   message: string,
-  report: AnyReport | undefined,
-): EvalOutcome {
-  console.error(message);
+  report: R | undefined,
+): EvalOutcome<R> {
+  warn(message);
   return { kind: "failed", code, message, report };
 }
 

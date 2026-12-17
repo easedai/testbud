@@ -701,17 +701,27 @@ test("judged(): model-graded check with an injectable judge (no real model)", ()
   });
 });
 
+const usageRun = (u: {
+  readonly costUsd: number;
+  readonly durationMs: number;
+  readonly tokens: { readonly input: number; readonly output: number };
+  readonly cache: { readonly creation: number; readonly read: number };
+}) => ({
+  usage: {
+    costUsd: { state: "reported", value: u.costUsd } as const,
+    durationMs: u.durationMs,
+    tokens: { state: "reported", value: u.tokens } as const,
+    cacheTokens: { state: "reported", value: u.cache } as const,
+  },
+});
+
 test("cost / latency / tokens checks over a run's usage", () => {
-  const run = {
-    usage: {
-      costUsd: 0.02,
-      durationMs: 1500,
-      inputTokens: 800,
-      outputTokens: 200,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
-    },
-  };
+  const run = usageRun({
+    costUsd: 0.02,
+    durationMs: 1500,
+    tokens: { input: 800, output: 200 },
+    cache: { creation: 0, read: 0 },
+  });
   assert.equal(cost({ maxUsd: 0.05 }).eval(run).verdict, "pass");
   assert.equal(cost({ maxUsd: 0.01 }).eval(run).verdict, "fail");
   assert.match(
@@ -728,17 +738,43 @@ test("cost / latency / tokens checks over a run's usage", () => {
   });
 });
 
-test("tokens: maxInput / maxOutput / maxCache each bound their class, with score and toJSON", () => {
-  const run = {
+test("cost and tokens cannot tell over a usage the harness did not report", () => {
+  const silent = {
     usage: {
-      costUsd: 0.02,
-      durationMs: 600,
-      inputTokens: 800,
-      outputTokens: 200,
-      cacheCreationTokens: 400,
-      cacheReadTokens: 300,
+      costUsd: { state: "unreported", harness: "h", why: "no cost" } as const,
+      durationMs: 10,
+      tokens: { state: "unreported", harness: "h", why: "no tokens" } as const,
+      cacheTokens: {
+        state: "unreported",
+        harness: "h",
+        why: "no cache",
+      } as const,
     },
   };
+  // Guards (P0): an unreported cost is not $0, so a ceiling neither holds nor breaks.
+  const c = cost({ maxUsd: 1 }).eval(silent);
+  assert.equal(c.verdict, "unknown");
+  assert.ok(c.verdict === "unknown" && c.why === "no cost");
+  assert.equal(tokens({ max: 1 }).eval(silent).verdict, "unknown");
+  assert.equal(tokens({ maxCache: 1 }).eval(silent).verdict, "unknown");
+  // Guards: a bound broken on a reported class fails whatever another class says.
+  const half = {
+    usage: {
+      ...silent.usage,
+      tokens: { state: "reported", value: { input: 5, output: 5 } } as const,
+    },
+  };
+  assert.equal(tokens({ max: 3, maxCache: 1 }).eval(half).verdict, "fail");
+  assert.equal(tokens({ max: 30, maxCache: 1 }).eval(half).verdict, "unknown");
+});
+
+test("tokens: maxInput / maxOutput / maxCache each bound their class, with score and toJSON", () => {
+  const run = usageRun({
+    costUsd: 0.02,
+    durationMs: 600,
+    tokens: { input: 800, output: 200 },
+    cache: { creation: 400, read: 300 },
+  });
   assert.equal(scoreOf(tokens({ maxInput: 800 }).eval(run)), 1);
   assert.match(
     tokens({ maxInput: 800 }).eval(run).message,

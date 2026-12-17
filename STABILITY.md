@@ -239,6 +239,10 @@ merges only with `function` declarations (`experimental_skill` is a `const`).
 - **`experimental_ruleProof`** in `testbud/rule-proof` — install a repository's pinned
   ESLint or Ruff, prove one configuration on a planted pair, list the files it flags
   (`docs/linter-support.md#does-a-linter-rule-actually-fire--experimental_ruleproof`). One consumer so far; the reading shape may change.
+- **`testbud/eval/score`** and **`testbud/eval/testing`** — the scorers,
+  statistics and combinators an eval reduces its runs with, and `runReport` to
+  test them on recorded runs ([the page](docs/api/eval-score.md)). Both entries
+  are beta: a name or a value shape may change in a minor release.
 - **`experimental_effect()`** / effect-region (parked).
 - The whole-harness codegen (`generate harness`) and capability lattice.
 - Internal-only research/spike modules (`guards`, `hook-spec`, `evolve`) — not

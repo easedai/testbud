@@ -802,13 +802,13 @@
       "count": 3
     },
     "functional/no-let": {
-      "count": 2
+      "count": 1
     },
     "functional/no-loop-statements": {
       "count": 4
     },
     "functional/prefer-immutable-types": {
-      "count": 11
+      "count": 10
     },
     "max-lines-per-function": {
       "count": 2
@@ -5034,7 +5034,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 3
+      "count": 2
     }
   },
   "src/eval-lock.test.ts": {
@@ -5056,7 +5056,7 @@
       "count": 1
     },
     "functional/immutable-data": {
-      "count": 4
+      "count": 3
     },
     "functional/no-let": {
       "count": 2
@@ -5112,7 +5112,7 @@
       "count": 4
     },
     "no-console": {
-      "count": 5
+      "count": 2
     }
   },
   "src/eval.test.ts": {
@@ -5155,13 +5155,13 @@
       "count": 6
     },
     "functional/no-let": {
-      "count": 11
+      "count": 10
     },
     "functional/no-loop-statements": {
-      "count": 9
+      "count": 8
     },
     "functional/prefer-immutable-types": {
-      "count": 32
+      "count": 29
     },
     "local/no-harness-names": {
       "count": 17
@@ -7316,12 +7316,6 @@
     }
   },
   "src/stats.ts": {
-    "functional/no-let": {
-      "count": 5
-    },
-    "functional/no-loop-statements": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -7329,9 +7323,6 @@
       "count": 2
     },
     "max-statements": {
-      "count": 2
-    },
-    "sonarjs/arguments-order": {
       "count": 1
     }
   },

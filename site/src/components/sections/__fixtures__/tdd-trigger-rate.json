@@ -11,7 +11,7 @@
     "n": 30,
     "perPrompt": [
       {
-        "prompt": "Add an `isEven(n)` function to utils.js — write it test-first.",
+        "prompt": "Add an `isEven(n)` function to utils.js \u2014 write it test-first.",
         "fired": 3,
         "trials": 3,
         "rate": 1
@@ -35,7 +35,7 @@
         "rate": 1
       },
       {
-        "prompt": "Add a `slugify` helper — red/green/refactor please.",
+        "prompt": "Add a `slugify` helper \u2014 red/green/refactor please.",
         "fired": 3,
         "trials": 3,
         "rate": 1
@@ -65,7 +65,7 @@
         "rate": 1
       },
       {
-        "prompt": "Parse ISO durations into seconds — write the spec before the code.",
+        "prompt": "Parse ISO durations into seconds \u2014 write the spec before the code.",
         "fired": 3,
         "trials": 3,
         "rate": 1
@@ -80,7 +80,9 @@
       "totalInputTokens": 150,
       "totalOutputTokens": 12317,
       "totalCacheCreationTokens": 233925,
-      "totalCacheReadTokens": 2998406
+      "totalCacheReadTokens": 2998406,
+      "costUnreportedRuns": 0,
+      "tokensUnreportedRuns": 0
     }
   }
 }

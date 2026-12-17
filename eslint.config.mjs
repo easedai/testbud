@@ -599,6 +599,27 @@ const DISCOVERY_SELECTORS = [
   },
 ];
 
+/** Files that are separate processes with an exit protocol of their own. */
+const OWN_EXIT_PROTOCOL = [
+  "src/{cli,hook-entry,hook-runtime,eval-program,harness-assert}.ts",
+  "src/entries/eval.ts",
+  "src/host/egress-proxy-server.io.ts",
+  "src/host/egress-proxy-plan.io.ts",
+];
+
+const ONE_EXIT_DOOR = ["exit", "exitCode"].map((property) => ({
+  object: "process",
+  property,
+  message:
+    "End a CLI run with stopRun(reason) or failRun(reason) (src/core/exit-code.ts).",
+}));
+
+const ONE_LOSS_DOOR = {
+  property: "runError",
+  message:
+    "Ask lostBecause(out, driver) (src/core/run-loss.ts): a driver's runError only adds reasons, and a timeout kill or a non-zero exit is lost whatever it says.",
+};
+
 export default [
   {
     // `src/*.md.spec.ts` (nested instruction-file specs) are excluded from
@@ -1159,26 +1180,26 @@ export default [
   // place and "hook deny" in another. The files ignored here are separate
   // processes with an exit protocol of their own (a hook's 2 is a block, a
   // harness skip is 77), not CLI verbs.
+  //
+  // One loss door: whether a run was lost is `lostBecause` (src/core/run-loss.ts),
+  // which counts a timeout kill or a non-zero exit before a driver's `runError`,
+  // so no caller can let a driver call a crashed run clean. Flat config replaces
+  // the rule's options per block, so each block below restates what still holds
+  // for its files.
   {
     files: ["src/**/*.ts"],
-    ignores: [
-      TEST_FILES,
-      "src/{cli,hook-entry,hook-runtime,eval-program,harness-assert}.ts",
-      "src/entries/eval.ts",
-      "src/host/egress-proxy-server.io.ts",
-      "src/host/egress-proxy-plan.io.ts",
-    ],
+    ignores: [TEST_FILES, ...OWN_EXIT_PROTOCOL],
     rules: {
-      "no-restricted-properties": [
-        "error",
-        ...["exit", "exitCode"].map((property) => ({
-          object: "process",
-          property,
-          message:
-            "End a CLI run with stopRun(reason) or failRun(reason) (src/core/exit-code.ts).",
-        })),
-      ],
+      "no-restricted-properties": ["error", ...ONE_EXIT_DOOR, ONE_LOSS_DOOR],
     },
+  },
+  {
+    files: OWN_EXIT_PROTOCOL,
+    rules: { "no-restricted-properties": ["error", ONE_LOSS_DOOR] },
+  },
+  {
+    files: ["src/core/run-loss.ts"],
+    rules: { "no-restricted-properties": ["error", ...ONE_EXIT_DOOR] },
   },
   // Test files: relax promise and duplication rules
   {

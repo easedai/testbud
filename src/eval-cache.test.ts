@@ -42,8 +42,8 @@ test("a host run's cache key keeps its bytes: `execution` absent and undefined h
   };
   // Guards: adding `execution` did not move a host key, so every entry
   // recorded before container runs existed still replays (re-pinned at
-  // CACHE_FORMAT_VERSION 5, when `files` became the world's `subject`).
-  assert.equal(cacheKey(host), "56d49978b3f3cd89");
+  // CACHE_FORMAT_VERSION 6, when the record gained the run's wall clock).
+  assert.equal(cacheKey(host), "9af050cbcbb83326");
   // Guards: the host runner passes `execution: undefined`, which must hash
   // exactly as the field's absence.
   assert.equal(cacheKey({ ...host, execution: undefined }), cacheKey(host));
@@ -219,6 +219,7 @@ test("writeCache then readCache round-trips a record", () => {
     const key = cacheKey(baseKey);
     const record = {
       out: { code: 0, stdout: "stream" },
+      wallMs: 1200,
       files: { "OUT.txt": "result" },
     };
     writeCache(dir, key, record);

@@ -73,8 +73,8 @@ scripted model does not read what it is sent.
 `runEval` runs a task with and without the rule and measures the difference
 across trials. Every trial also checks that the project's instruction files
 reached the model's first request; a trial where one is missing is not scored.
-→ [`runEval`](../harness-testing.md#eval-measure-a-change-moves-behaviour-runeval),
-[one runner, two choices](../api/eval.md#runeval-one-runner-two-choices),
+→ [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
+[the older `runEval` shape](../api/eval-legacy.md#runeval-one-runner-two-choices),
 [Evals](../evals.md)
 
 ## On Codex

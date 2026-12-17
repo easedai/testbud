@@ -25,9 +25,12 @@ import type {
   SkillFacts,
 } from "./harness-driver.js";
 import type { StubCall } from "./stub-rules.js";
+import type { Reported } from "./reported.js";
 
 /**
  * Per-run resource use, parsed from the terminal `result` event (0 when absent).
+ * The shape `runEval`'s `ctx.usage` has always had; the six-concept eval's
+ * `Run` carries {@link RunUsage}, which says when a value was not reported.
  *
  * @public
  */
@@ -43,6 +46,35 @@ export interface EvalUsage {
   readonly cacheCreationTokens: number;
   /** Tokens served from the prompt cache this run (~0.1× input price). */
   readonly cacheReadTokens: number;
+}
+
+/**
+ * What one run spent, as the six-concept eval's `Run` reads it. The cost and
+ * the token counts are what the HARNESS reported (each `unreported`, with the
+ * reason, when it wrote none, never 0); the duration is the engine's own wall
+ * clock around the run, so it exists for every harness and for a run the
+ * timeout killed.
+ *
+ * @public
+ */
+export interface RunUsage {
+  /** `total_cost_usd` the harness reported for the run, or why it reported none. */
+  readonly costUsd: Reported<number>;
+  /** Wall-clock ms the engine measured around the run. */
+  readonly durationMs: number;
+  /** Fresh (uncached) input tokens, billed at full input price, and output tokens. */
+  readonly tokens: Reported<{
+    readonly input: number;
+    readonly output: number;
+  }>;
+  /**
+   * Prompt-cache tokens: written this run (~1.25× input price) and served from
+   * the cache (~0.1× input price).
+   */
+  readonly cacheTokens: Reported<{
+    readonly creation: number;
+    readonly read: number;
+  }>;
 }
 
 /**
@@ -230,10 +262,20 @@ export type AgentRunner = (args: AgentRunArgs) => Promise<RunOut>;
  * the eval tier (`measureTriggerRate`/`runEval`) isn't bound to Claude's format.
  * The non-harness fields (cwd/exitCode/stdout/file/sh) stay in `makeContext`.
  *
+ * TWO SHAPES ARE ACCEPTED for the run's turn count and spend, so a parser
+ * written before they could say "not reported" keeps compiling and keeps its
+ * meaning: `turns` as a plain number (reported) and `usage` as
+ * {@link EvalUsage} plus `costObserved`, or each as a {@link Reported} fact.
+ * testbud normalises the result once, where it reads a parser's output.
+ *
  * @public
  */
 export interface ParsedModelRun {
-  readonly turns: number;
+  /**
+   * The model turns the harness reported for the run, or why it reported
+   * none. A plain number is read as reported.
+   */
+  readonly turns: number | Reported<number>;
   readonly output: string;
   readonly toolCalls: ToolCall[];
   readonly hooks: HookFacts;
@@ -242,15 +284,54 @@ export interface ParsedModelRun {
   readonly replies: Facts<string>;
   /** Which skills fired, as this harness can tell (see `SkillFacts`). */
   readonly skills?: SkillFacts;
-  readonly usage: EvalUsage;
   /**
-   * Whether the run reported what it cost. False when the harness wrote no cost
-   * (a run killed before its final `result`, or a harness that reports no USD):
-   * `usage.costUsd` is then 0 because nothing was reported, not because nothing
-   * was spent. Absent means true.
+   * What the harness reported the run spent. The duration is not read: the
+   * engine times the run itself (see {@link RunUsage}). The {@link EvalUsage}
+   * form reads every count as reported, its cost too unless `costObserved` is
+   * false.
+   */
+  readonly usage: EvalUsage | Omit<RunUsage, "durationMs">;
+  /**
+   * For the {@link EvalUsage} form: whether the run reported what it cost.
+   * False when the harness wrote no cost (a run killed before its final
+   * `result`, or a harness that reports no USD): `usage.costUsd` is then read
+   * as unreported, not as 0 spent. Absent means true.
    */
   readonly costObserved?: boolean;
 }
+
+/**
+ * A parser's result after the one normalisation testbud applies where it
+ * reads it: the turn count and the spend each a {@link Reported} fact. What
+ * every internal reader takes; a built-in driver's public `parse` returns the
+ * plain {@link PlainParsedModelRun} and carries this richer read beside it.
+ *
+ * @beta
+ */
+export type ReportedModelRun = Omit<
+  ParsedModelRun,
+  "turns" | "usage" | "costObserved"
+> & {
+  readonly turns: Reported<number>;
+  readonly usage: Omit<RunUsage, "durationMs">;
+};
+
+/**
+ * A parser's result in the plain-number spelling: `turns` a number and
+ * `usage` an {@link EvalUsage}, 0 where nothing was reported and
+ * `costObserved` false when the cost was not. What a built-in driver's public
+ * `parse` returns, so an adapter that wraps one reads the fields it was
+ * written against.
+ *
+ * @public
+ */
+export interface PlainParsedModelRun extends ParsedModelRun {
+  /** The model turns the harness reported; 0 when it reported none. */
+  readonly turns: number;
+  /** The spend as reported, 0 per field the harness did not report. */
+  readonly usage: EvalUsage;
+}
+
 /**
  * A harness's parser from a real model run's raw output to the common run
  * fields. Supply one when adding a harness to the eval tier; the built-in
@@ -266,14 +347,20 @@ export type ModelOutputParser = (out: RunOut) => ParsedModelRun;
  * own (e.g. `paid_codexEvalDriver` from `testbud/harness/codex`) and passes it as
  * `measureTriggerRate(spec, { evalDriver })` — the eval-tier analog of
  * `runHarnessTest`'s `{ adapter }`. `runError` lets the loop drop an
- * errored/rate-limited turn instead of scoring it as a miss.
+ * errored/rate-limited turn instead of scoring it as a miss; a run the timeout
+ * killed or that exited non-zero is dropped without asking it.
  *
  * @public
  */
 export interface EvalDriver {
   readonly runner: AgentRunner;
   readonly parse: ModelOutputParser;
-  /** Name why a run errored (rate limit, crash), so the trial is dropped instead of scored as a miss; `null` for a clean run. */
+  /**
+   * Name why a run that exited 0 still errored (a rate limit, an error event),
+   * so the trial is dropped instead of scored as a miss; `null` for a clean run.
+   * It can only ADD a reason: a run the timeout killed or that exited non-zero
+   * is lost before this is asked, so returning `null` never makes it evidence.
+   */
   readonly runError?: (out: RunOut) => string | null;
   /**
    * The harness this driver runs (e.g. the adapter's `name`). Folded into a
@@ -297,4 +384,16 @@ export interface EvalDriver {
    * asserts the two agree on every adapter.
    */
   readonly experimental?: string;
+}
+
+/**
+ * A built-in eval driver: its `parse` returns the plain-number spelling
+ * ({@link PlainParsedModelRun}); testbud's own engine reads the run through a
+ * richer parse that says what the harness did not report.
+ *
+ * @public
+ */
+export interface BuiltInEvalDriver extends EvalDriver {
+  /** The run's fields in the plain spelling an adapter that wraps it reads. */
+  readonly parse: (out: Readonly<RunOut>) => PlainParsedModelRun;
 }

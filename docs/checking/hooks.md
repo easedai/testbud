@@ -74,7 +74,7 @@ How far 2d reaches, event by event, is in [What's covered today](../harness-test
 
 `runEval` runs the same task with and without the hook, across trials, and
 reports the difference with error bars: does the hook actually move the agent?
-→ [`runEval`](../harness-testing.md#eval-measure-a-change-moves-behaviour-runeval),
+→ [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
 [Evals](../evals.md)
 
 For `PreCompact` / `Notification` / `SessionEnd` the eval tier is only

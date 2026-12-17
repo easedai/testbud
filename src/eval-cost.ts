@@ -14,7 +14,8 @@
  * Pure + injectable (env + an output sink), so the whole thing is unit-tested
  * without a model or a real key.
  */
-import type { EvalUsage, ArmUsage, EvalReport } from "./eval.js";
+import type { ArmUsage, EvalReport, RunUsage } from "./eval.js";
+import type { Reported } from "./core/reported.js";
 
 /** A normalized cost/token snapshot — the common shape a report renders from. */
 export interface CostSummary {
@@ -24,6 +25,8 @@ export interface CostSummary {
   readonly outputTokens: number;
   readonly cacheCreationTokens: number;
   readonly cacheReadTokens: number;
+  /** Runs that reported no cost or no tokens: above 0, the sums are a floor. */
+  readonly unreportedRuns: number;
 }
 
 const ZERO: CostSummary = {
@@ -32,6 +35,7 @@ const ZERO: CostSummary = {
   outputTokens: 0,
   cacheCreationTokens: 0,
   cacheReadTokens: 0,
+  unreportedRuns: 0,
 };
 
 /** Total tokens across all four billing buckets. */
@@ -41,15 +45,28 @@ export function totalTokens(c: CostSummary): number {
   );
 }
 
-/** A per-run {@link EvalUsage} → the common snapshot. */
-export function costFromRun(u: EvalUsage): CostSummary {
+/**
+ * A per-run {@link RunUsage} → the common snapshot: what the run REPORTED.
+ * A value the harness did not report adds nothing here and the run is counted
+ * in `unreportedRuns`, so a summary over it is a floor and says so.
+ */
+export function costFromRun(u: RunUsage): CostSummary {
+  const tokens = valueOr(u.tokens, { input: 0, output: 0 });
+  const cache = valueOr(u.cacheTokens, { creation: 0, read: 0 });
+  const silent = [u.costUsd, u.tokens].some((r) => r.state === "unreported");
   return {
-    costUsd: u.costUsd,
-    inputTokens: u.inputTokens,
-    outputTokens: u.outputTokens,
-    cacheCreationTokens: u.cacheCreationTokens,
-    cacheReadTokens: u.cacheReadTokens,
+    costUsd: valueOr(u.costUsd, 0),
+    inputTokens: tokens.input,
+    outputTokens: tokens.output,
+    cacheCreationTokens: cache.creation,
+    cacheReadTokens: cache.read,
+    unreportedRuns: silent ? 1 : 0,
   };
+}
+
+/** A reported value, or the sum's identity for one the run did not report. */
+function valueOr<T>(r: Reported<T>, identity: T): T {
+  return r.state === "reported" ? r.value : identity;
 }
 
 /** An aggregated per-arm {@link ArmUsage} → the common snapshot. */
@@ -60,6 +77,11 @@ export function costFromArm(u: ArmUsage): CostSummary {
     outputTokens: u.totalOutputTokens,
     cacheCreationTokens: u.totalCacheCreationTokens,
     cacheReadTokens: u.totalCacheReadTokens,
+    // A report recorded before the counts existed has neither: read as 0.
+    unreportedRuns: Math.max(
+      u.costUnreportedRuns ?? 0,
+      u.tokensUnreportedRuns ?? 0,
+    ),
   };
 }
 
@@ -72,6 +94,7 @@ export function sumCosts(costs: readonly CostSummary[]): CostSummary {
       outputTokens: a.outputTokens + c.outputTokens,
       cacheCreationTokens: a.cacheCreationTokens + c.cacheCreationTokens,
       cacheReadTokens: a.cacheReadTokens + c.cacheReadTokens,
+      unreportedRuns: a.unreportedRuns + c.unreportedRuns,
     }),
     ZERO,
   );
@@ -154,6 +177,11 @@ export function formatCostSummary(
     `  Spent: ${fmtInt(totalTokens(c))} tokens ` +
       `(${fmtK(c.inputTokens)} in · ${fmtK(c.outputTokens)} out · ${fmtK(c.cacheReadTokens)} cache) ` +
       `· ~${fmtUsd(c.costUsd)} API-equivalent`,
+    ...(c.unreportedRuns > 0
+      ? [
+          `  ${String(c.unreportedRuns)} run(s) reported no cost or tokens: the totals above are a floor.`,
+        ]
+      : []),
   );
   if (opts.billing.metered) {
     const v = opts.billing.keyVar ?? "ANTHROPIC_API_KEY";
@@ -185,8 +213,10 @@ export function emitCostSummary(
     out?: (s: string) => void;
   } = {},
 ): string {
-  // A no-cost run (a replay, a zero-trial eval) has nothing to report.
-  if (totalTokens(c) === 0 && c.costUsd === 0) return "";
+  // A no-cost run (a replay, a zero-trial eval) has nothing to report; a run
+  // that reported nothing still says so.
+  if (totalTokens(c) === 0 && c.costUsd === 0 && c.unreportedRuns === 0)
+    return "";
   const billing = detectBilling(opts.env ?? process.env);
   const session = recordSessionCost(c);
   const text = formatCostSummary(c, { billing, session });

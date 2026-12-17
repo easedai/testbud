@@ -118,38 +118,27 @@ defineEval({
   runEval: { task: "t", checks: [check.tool("Bash")] },
 });
 // `home` exists only on a throwaway HOME — "seed my real HOME" cannot be written.
-defineEval({
-  runEval: {
-    env: {
-      kind: "local",
-      inherit: "all",
-      reason: "r",
-      // @ts-expect-error no `home` on `inherit: "all"`
-      home: { kind: "files", files: {} },
-    },
-    arms: {},
-    task: "t",
-    measure: () => ({ ok: 1 }),
-  },
-});
+// (An excess key is reported at the call: `defineEval` has an overload per form.)
+// One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
+// prettier-ignore
+// @ts-expect-error no `home` on `inherit: "all"`
+defineEval({ runEval: { env: { kind: "local", inherit: "all", reason: "r", home: { kind: "files", files: {} } }, arms: {}, task: "t", measure: () => ({ ok: 1 }) } });
 defineEval({
   measureSelectionMatrix: { pluginDir: "." },
   assert: (r: SelectionReport) => void r.collisionRate,
 });
 
 // The report is the DECLARED measurement's, not any other's.
+// One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
+// prettier-ignore
 // @ts-expect-error a TriggerRateReport is not an EvalReport
-defineEval({
-  measureTriggerRate: { prompts: [], fired: () => true },
-  assert: (r: EvalReport) => void r.arms,
-});
+defineEval({ measureTriggerRate: { prompts: [], fired: () => true }, assert: (r: EvalReport) => void r.arms });
 
 // Exactly one measurement: two keys is a file whose author expected both to run.
+// One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
+// prettier-ignore
 // @ts-expect-error `measureTriggerRate` and `runEval` cannot both be declared
-defineEval({
-  measureTriggerRate: { prompts: [], fired: () => true },
-  runEval: { env, arms: {}, task: "t", measure: () => ({ ok: 1 }) },
-});
+defineEval({ measureTriggerRate: { prompts: [], fired: () => true }, runEval: { env, arms: {}, task: "t", measure: () => ({ ok: 1 }) } });
 
 // The keys folded into `runEval` in v55 are gone.
 defineEval({

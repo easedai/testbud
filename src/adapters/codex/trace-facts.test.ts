@@ -64,7 +64,7 @@ function traceOf(stdout: string): Trace {
     hooks: p.hooks,
     output: p.output,
     modelRequests: [],
-    turns: p.turns,
+    turns: p.turns.state === "reported" ? p.turns.value : 0,
     ...(p.skills === undefined ? {} : { skills: p.skills }),
     file: () => null,
   };

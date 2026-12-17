@@ -1,0 +1,13 @@
+// 🔴 PUBLIC ENTRY POINT `testbud/eval/testing` — every export here is a promise to users. The
+// default for a symbol is INTERNAL. It is exported only if (a) a NAMED external consumer uses it, or
+// (b) it is a deliberate extension point listed in STABILITY.md. Review point: the diff of
+// `api-surface/testbud-eval-testing.api.md`, which `npm run api:check` fails on.
+/**
+ * `testbud/eval/testing` — testing an eval's own pieces without a model run:
+ * `runReport` reduces recorded runs through a statistic or a whole report
+ * exactly as the engine does, so a user can unit-test what they wrote.
+ *
+ * The name follows the `@angular/core/testing` convention: "X and its tests"
+ * is a second level under X.
+ */
+export { runReport } from "../../core/eval-kit/run-report.js";

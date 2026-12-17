@@ -1,0 +1,222 @@
+/**
+ * The six-concept eval's lock (`./eval-kit-lock.ts`) at the seam where a run
+ * ends: a run that did not complete never becomes a recorded result, and the
+ * definition's `lock.env` reaches the lock's tracking, and each definition
+ * value that steers a run is in the lock's hash. Driven through
+ * `runDefinition`, as `testbud eval` runs a file, on every built-in adapter.
+ */
+import { it } from "vitest";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { EVAL_DEFINITION } from "./eval-define.js";
+import { diskView } from "./host/disk-view.io.js";
+import { evalKitMachine } from "./host/eval-kit-machine.io.js";
+import { sharedSuite } from "./testing/harnesses.test-support.js";
+import type { HarnessAdapter } from "./core/adapter.js";
+import type { EvalDriver, RunOut } from "./core/eval-driver.js";
+import type { GateView } from "./core/eval-kit/gate-types.js";
+import type { Run } from "./core/eval-kit/run.js";
+import type { Samples, ReduceInput } from "./core/eval-kit/samples.js";
+import type { Stat } from "./core/eval-kit/stat.js";
+import { stat } from "./core/eval-kit/stat-build.js";
+import { exitCodeOf, runDefinition } from "./eval-run.js";
+import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
+import {
+  withLockTracking,
+  type LockTracking,
+  type TrackedInputs,
+} from "./core/eval-tracked.js";
+
+const NAME = "evals/kit.eval.mjs";
+
+const fired = stat<number, number, { readonly n: number }>(
+  { id: "t:fired" },
+  (xs) => xs.filter((x) => x.value === 1).length / xs.length,
+);
+
+/** A should-not eval: it passes while the skill fires on at most 10% of runs. */
+const shouldNot = (patch: object = {}) => ({
+  [EVAL_DEFINITION]: true,
+  cases: () => [{ n: 0 }],
+  trials: 2,
+  sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
+  task: () => ({ prompt: "do not fire" }),
+  score: (run: Run) => (run.output.includes("fired") ? 1 : 0),
+  report: (s: Samples<{ readonly n: number }, number>, i: ReduceInput) => ({
+    fired: fired(s, i),
+  }),
+  assert: (r: GateView<{ readonly fired: Stat<number> }>) =>
+    r.fired.atMost(0.1),
+  ...patch,
+});
+
+/** `base` with every live run returning `out`, its driver's `runError` kept or dropped. */
+async function harnessReturning(
+  base: HarnessAdapter,
+  out: RunOut,
+  o: { readonly driver: "own" | "third-party"; readonly runs?: RunOut[] },
+): Promise<HarnessAdapter> {
+  if (!base.harnessTesting) throw new Error("not a live adapter");
+  const live = await base.liveDriver();
+  const { runError, ...rest } = live.evalDriver;
+  const evalDriver: EvalDriver = {
+    ...(o.driver === "own" && runError !== undefined ? { runError } : {}),
+    ...rest,
+    runner: () => {
+      o.runs?.push(out);
+      return Promise.resolve(out);
+    },
+  };
+  return {
+    ...base,
+    liveDriver: () => Promise.resolve({ ...live, evalDriver }),
+  };
+}
+
+/** Run `body` in a scratch folder with the lock in `mode`, then put both back. */
+async function inScratch(
+  mode: "check" | "update",
+  body: (dir: string) => Promise<void>,
+): Promise<void> {
+  const dir = mkdtempSync(join(tmpdir(), "tb-kit-lock-"));
+  const saved = { cwd: process.cwd(), mode: process.env["TESTBUD_EVAL_LOCK"] };
+  process.chdir(dir);
+  process.env["TESTBUD_EVAL_LOCK"] = mode;
+  try {
+    await body(dir);
+  } finally {
+    process.chdir(saved.cwd);
+    if (saved.mode === undefined) delete process.env["TESTBUD_EVAL_LOCK"];
+    else process.env["TESTBUD_EVAL_LOCK"] = saved.mode;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const locked = (definition: object, adapter: HarnessAdapter) =>
+  runDefinition(definition, {
+    label: NAME,
+    trials: undefined,
+    host: undefined,
+    viewOf: diskView,
+    lockName: NAME,
+    adapter,
+    machine: evalKitMachine,
+  });
+
+/** A run that never completed, as a stand-in runner returns it. */
+const UNFINISHED: readonly (readonly [string, RunOut])[] = [
+  ["a crash (exit 101, no error event)", { code: 101, stdout: "" }],
+  ["a hang the timeout killed", { code: -1, stdout: "", timedOut: true }],
+];
+
+const lostRunCases = (adapter: HarnessAdapter): void => {
+  it.each(
+    UNFINISHED.flatMap(([what, out]) =>
+      (["own", "third-party"] as const).map(
+        (driver) => [what, driver, out] as const,
+      ),
+    ),
+  )(
+    "--update of a should-not eval over %s (%s driver) fails and writes no lock",
+    async (_what, driver, out) => {
+      await inScratch("update", async (dir) => {
+        const outcome = await locked(
+          shouldNot(),
+          await harnessReturning(adapter, out, { driver }),
+        );
+        // Guards (P0): a run that did not complete is lost, never a "did not
+        // fire" that passes a should-not gate, whatever the driver's runError
+        // says or whether it has one.
+        assert.notEqual(outcome.kind, "passed");
+        assert.notEqual(exitCodeOf(outcome), 0);
+        assert.equal(
+          existsSync(lockPath(join(dir, DEFAULT_LOCK_DIR), NAME)),
+          false,
+        );
+      });
+    },
+  );
+};
+
+const defStaleCases = (adapter: HarnessAdapter): void => {
+  it.each([
+    ["the spend cap", { maxCostUsd: 2 }],
+    ["where the agent runs", { env: { kind: "local", inherit: "none" } }],
+    ["the sandbox", { sandbox: { dangerouslyUnsandboxed: "another reason" } }],
+    ["the host-run permission", { unconfinedSh: { reason: "a script" } }],
+    [
+      "a run's time limit",
+      { task: () => ({ prompt: "do not fire", timeoutMs: 5000 }) },
+    ],
+  ])(
+    "--check fails stale when %s changed since --update, without a run",
+    async (_what, patch) => {
+      const runs: RunOut[] = [];
+      const clean = { code: 0, stdout: "" };
+      const live = await harnessReturning(adapter, clean, {
+        driver: "own",
+        runs,
+      });
+      await inScratch("update", async () => {
+        assert.equal((await locked(shouldNot(), live)).kind, "passed");
+        process.env["TESTBUD_EVAL_LOCK"] = "check";
+        runs.length = 0;
+        const outcome = await locked(shouldNot(patch), live);
+        // Guards (P0): a definition value that steers a run is hashed, so a
+        // moved one is stale, never a replay of the old result.
+        assert.equal(outcome.kind, "failed");
+        assert.match(outcome.kind === "failed" ? outcome.message : "", /STALE/);
+        assert.equal(runs.length, 0);
+      });
+    },
+  );
+};
+
+/** A tracking record with nothing in it: the fake tracking's every answer. */
+const UNTOUCHED: TrackedInputs = {
+  code: {},
+  imports: [],
+  unresolved: [],
+  reads: {},
+  absent: [],
+  env: {},
+  envUnlocked: [],
+  envEnumerated: false,
+};
+
+const lockEnvCases = (adapter: HarnessAdapter): void => {
+  it("a six-concept eval's lock.env reaches the lock's tracking at --update and --check", async () => {
+    const declared: (readonly string[])[] = [];
+    const tracking: LockTracking = {
+      readiness: () => ({ kind: "ready" }),
+      record: (env) => {
+        declared.push(env);
+        return { tracked: UNTOUCHED, notes: [] };
+      },
+      drift: (_recorded, env) => {
+        declared.push(env);
+        return [];
+      },
+    };
+    const clean = { code: 0, stdout: "" };
+    const live = await harnessReturning(adapter, clean, { driver: "own" });
+    const def = shouldNot({ lock: { env: ["KIT_KNOB"] } });
+    await inScratch("update", async () => {
+      await withLockTracking(tracking, () => locked(def, live));
+      process.env["TESTBUD_EVAL_LOCK"] = "check";
+      await withLockTracking(tracking, () => locked(def, live));
+    });
+    // Guards: the kit form declares the env its result reads in `lock.env`,
+    // the key the lock's warning names, so a declared variable is tracked.
+    assert.deepEqual(declared, [["KIT_KNOB"], ["KIT_KNOB"]]);
+  });
+};
+
+sharedSuite("the six-concept eval lock", (adapter) => {
+  lostRunCases(adapter);
+  lockEnvCases(adapter);
+  defStaleCases(adapter);
+});

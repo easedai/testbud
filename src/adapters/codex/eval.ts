@@ -39,15 +39,15 @@ import {
 import { dirname, join } from "node:path";
 import type { HarnessLiveDriver } from "../../core/live-driver.js";
 
-import type {
-  ParsedModelRun,
-  AgentRunArgs,
-  RunOut,
-  EvalDriver,
-} from "../../eval.js";
+import type { ReportedModelRun, AgentRunArgs, RunOut } from "../../eval.js";
+import {
+  experimental_withReportedRead as withReportedRead,
+  type BuiltInEvalDriver,
+} from "../../entries/harness/kit.js";
 import type { SkillFacts, ToolCall } from "../../core/harness-driver.js";
 import { codexShell, codexSkillFires } from "./command-facts.js";
 import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
+import { plainCodexRun } from "./eval-plain.js";
 
 /** A line of `codex exec --json` output. */
 interface CodexEvent {
@@ -99,34 +99,45 @@ function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
   };
 }
 
-/** Map a `turn.completed` usage block to the common EvalUsage. */
-function usageFrom(u: Record<string, unknown>): ParsedModelRun["usage"] {
+type HarnessUsage = ReportedModelRun["usage"];
+
+const NO_USD =
+  "`codex exec --json` reports tokens, never a USD cost for the run";
+const NO_CACHE_WRITES =
+  "`codex exec --json` reports cached input reads, never cache writes";
+const NO_TURN = "the run printed no `turn.completed` event";
+
+const unreportedHere = (why: string) =>
+  ({ state: "unreported", harness: "codex", why }) as const;
+
+/** Map a `turn.completed` usage block to what Codex reports of a run. */
+function usageFrom(u: Readonly<Record<string, unknown>>): HarnessUsage {
+  const [input, output] = [u.input_tokens, u.output_tokens];
   return {
-    costUsd: 0, // codex on the ChatGPT sub reports no per-run USD
-    durationMs: 0,
-    inputTokens: num(u.input_tokens),
-    outputTokens: num(u.output_tokens),
-    cacheCreationTokens: 0,
-    cacheReadTokens: num(u.cached_input_tokens),
+    costUsd: unreportedHere(NO_USD),
+    tokens:
+      typeof input === "number" && typeof output === "number"
+        ? { state: "reported", value: { input, output } }
+        : unreportedHere("the `turn.completed` event carries no token counts"),
+    cacheTokens: unreportedHere(NO_CACHE_WRITES),
   };
 }
 
-const ZERO_USAGE: ParsedModelRun["usage"] = {
-  costUsd: 0,
-  durationMs: 0,
-  inputTokens: 0,
-  outputTokens: 0,
-  cacheCreationTokens: 0,
-  cacheReadTokens: 0,
+/** A run with no `turn.completed` event reported nothing it spent. */
+const SILENT_USAGE: HarnessUsage = {
+  costUsd: unreportedHere(NO_USD),
+  tokens: unreportedHere(NO_TURN),
+  cacheTokens: unreportedHere(NO_CACHE_WRITES),
 };
 
 /** Parse `codex exec --json` stdout into the common trace fields (confirmed schema). */
-export function parseCodexEvalRun(out: { stdout: string }): ParsedModelRun {
+export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
   const texts: string[] = [];
   const toolCalls: ToolCall[] = [];
-  let usage = ZERO_USAGE;
-  for (const e of parseLines(out.stdout)) {
-    if (e.type === "turn.completed" && e.usage) usage = usageFrom(e.usage);
+  const events = parseLines(out.stdout);
+  const turns = events.filter((e) => e.type === "turn.completed");
+  const metered = turns.flatMap((e) => (e.usage ? [e.usage] : [])).at(-1);
+  for (const e of events) {
     // Count COMPLETED items only — item.started carries the same id mid-flight.
     if (e.type !== "item.completed" || !e.item) continue;
     const itemType = str(e.item.type);
@@ -140,7 +151,10 @@ export function parseCodexEvalRun(out: { stdout: string }): ParsedModelRun {
   return {
     // Fallback to trimmed stdout if no agent_message was seen (keeps output non-empty).
     output: texts.join("\n") || out.stdout.trim(),
-    turns: texts.length,
+    turns:
+      turns.length === 0
+        ? unreportedHere(NO_TURN)
+        : { state: "reported", value: turns.length },
     toolCalls,
     // Each `agent_message` item is one message the agent wrote; `--json` does
     // not say which of them ended a turn rather than narrating before a tool
@@ -160,11 +174,16 @@ export function parseCodexEvalRun(out: { stdout: string }): ParsedModelRun {
       why: "the eval tier runs `codex exec --json`, which prints no hook status lines; observe hooks on the harness tier",
     },
     subagents: [],
-    usage,
-    // `codex exec` reports tokens, never USD: the 0 above is "not reported".
-    costObserved: false,
+    usage: metered === undefined ? SILENT_USAGE : usageFrom(metered),
   };
 }
+
+/** What `paid_codexEvalDriver.parse` returns (`./eval-plain.ts`); the engine reads {@link parseCodexEvalRun}. */
+export const parseCodexEvalRunPlain = withReportedRead(
+  (out: Readonly<RunOut>) =>
+    plainCodexRun(parseCodexEvalRun(out), parseLines(out.stdout)),
+  parseCodexEvalRun,
+);
 
 /**
  * The error message if the run errored or was rate-limited (an `error` /
@@ -301,9 +320,9 @@ export const CODEX_TRIGGER_RATE_EXPERIMENTAL =
  *
  * @public
  */
-export const paid_codexEvalDriver: EvalDriver = {
+export const paid_codexEvalDriver: BuiltInEvalDriver = {
   runner: codexEvalAgentRunner,
-  parse: parseCodexEvalRun,
+  parse: parseCodexEvalRunPlain,
   runError: codexRunError,
   // The harness identity → folded into the trigger-rate lock hash, so a report
   // recorded on Claude Code is STALE if the eval is switched to Codex (and v.v.).
@@ -355,6 +374,7 @@ export const codexLiveDriver: HarnessLiveDriver = {
   // and the selection-collision matrix refuses this driver at the type level.
   firing: { kind: "inferred", caveat: CODEX_TRIGGER_RATE_EXPERIMENTAL },
   // No namespace: firing is the SKILL.md read, which carries the bare name.
+  skillId: (skill) => skill,
   firedFor:
     (skill) =>
     (t): boolean =>
@@ -378,7 +398,7 @@ export function codexEvalRunner(args: {
   task: string;
   cwd: string;
   timeoutMs: number;
-}): { code: number; stdout: string } {
+}): RunOut {
   // The DOCUMENTED alternative to the default Claude runner, and the one the
   // untested-skill nudge now recommends — so it is exactly as able to be
   // collected by a stray `npx vitest run`, and exactly as expensive.
@@ -405,6 +425,16 @@ export function codexEvalRunner(args: {
       maxBuffer: 64 * 1024 * 1024,
     },
   );
-  return { code: r.status ?? 1, stdout: r.stdout ?? "" };
+  // A kill leaves no status: -1 plus the signal, and `timedOut` when the
+  // timeout sent it, so the run reads as lost for the reason it was.
+  const timedOut =
+    r.error !== undefined && "code" in r.error && r.error.code === "ETIMEDOUT";
+  return {
+    code: r.status ?? -1,
+    stdout: r.stdout ?? "",
+    stderr: r.stderr ?? "",
+    ...(r.signal === null ? {} : { signal: r.signal }),
+    ...(timedOut ? { timedOut: true } : {}),
+  };
 }
 /* v8 ignore stop */

@@ -6,7 +6,7 @@
  *
  * The order a run asks them in, and why, is in `./eval-run.ts`.
  */
-import type { EvalKind, RemovedEvalKind } from "./eval-define.js";
+import { type EvalKind, type RemovedEvalKind } from "./eval-define.js";
 import type { EvalReport, TriggerRateReport } from "./eval.js";
 import {
   unansweredInReport,

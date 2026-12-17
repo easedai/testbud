@@ -45,6 +45,8 @@ function mkReport(
         totalOutputTokens: 0,
         totalCacheCreationTokens: 0,
         totalCacheReadTokens: 0,
+        costUnreportedRuns: 0,
+        tokensUnreportedRuns: 0,
       },
     };
   }

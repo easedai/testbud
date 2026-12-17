@@ -237,7 +237,7 @@ async function postEdit(
 ): Promise<string> {
   if (file === undefined) return "";
   const hook = await editHook();
-  const { isEvalInputFile } = await import("./eval-lock.js");
+  const { isEvalInputFile } = await import("./source-kinds.js");
   const run = hook.postEditSteps(harness.postEdit, file, {
     nodeProject: existsSync(resolve(root, "package.json")),
     evalInput: isEvalInputFile(file),

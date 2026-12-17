@@ -52,6 +52,7 @@
  */
 import { basename } from "node:path";
 import * as Result from "effect/Result";
+import { isKitDef, parseDef, type EvalDef } from "./core/eval-kit/def.js";
 import { isEvalScript } from "./source-kinds.js";
 
 import type {
@@ -100,9 +101,18 @@ export interface EvalMeasurements {
    * A task over N trials, one configuration or several arms, scored by
    * `checks` or `measure(ctx)` — `paid_runEval`. Since v55 also what the
    * removed `measure` and `measureArms` keys declared.
+   *
+   * @deprecated Describe the eval as its parts instead:
+   * `defineEval({ cases, trials, task, score, report, assert })`, with `abTest`
+   * from `testbud/eval` for arms. Deleted at the next major.
    */
   readonly runEval?: EvalSpec;
-  /** Does a skill's description actually fire — the trigger-rate runner. */
+  /**
+   * Does a skill's description actually fire — the trigger-rate runner.
+   *
+   * @deprecated Spread `triggerRate({ plugin, skill, prompts, irrelevant })`
+   * from `testbud/eval` into `defineEval`. Deleted at the next major.
+   */
   readonly measureTriggerRate?: TriggerRateSpec;
   /**
    * The N×N skill-selection collision matrix — `measureSelectionMatrix` from
@@ -189,6 +199,29 @@ export type AnyEvalDefinitionInput = {
     readonly [P in Exclude<EvalKind, K>]?: never;
   } & EvalHooks<K>;
 }[EvalKind];
+
+/**
+ * An eval in the six-concept form: `cases`, `trials`, `task`, `score`,
+ * `report` and an optional `assert`, and no measurement key beside them. Each
+ * piece is typed from the others, so none needs an annotation: `score` gets
+ * the run and its case, `report` the samples of what `score` returned, and
+ * `assert` the report `report` built.
+ *
+ * @public
+ */
+export type KitEvalInput<C, V, R> = EvalDef<C, V, R> & {
+  readonly [P in EvalKind]?: never;
+} & { readonly evalDriver?: never };
+
+/**
+ * The branded value {@link defineEval} returns for an eval in the six-concept
+ * form; `testbud eval` and `paid_runEval` run it.
+ *
+ * @public
+ */
+export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
+  readonly [EVAL_DEFINITION]: true;
+};
 
 /**
  * The branded value {@link defineEval} returns.
@@ -328,6 +361,7 @@ export function ranAsEntryRefusal(argv1: string): string {
   );
 }
 
+/* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
  * Declare the eval a file describes. Returns a plain, branded value; it starts
  * nothing, spends nothing, and touches no filesystem.
@@ -350,15 +384,39 @@ export function ranAsEntryRefusal(argv1: string): string {
  * @throws if node was pointed straight at the eval file — see the module doc.
  *   That is the ONE thing this function does besides build a value, and it is
  *   here rather than in each file precisely so that no author can forget it.
+ * @throws a TypeError for a definition in the cases/task/score/report form
+ *   that does not parse (trials, the `missing` share, a piece that is not a
+ *   function, an unknown key): it is refused where it is written, before any run.
  *
  * @public
  */
 export function defineEval(
   def: AnyEvalDefinitionInput,
-): { [K in EvalKind]: EvalDefinition<K> }[EvalKind] {
+): { [K in EvalKind]: EvalDefinition<K> }[EvalKind];
+/**
+ * Declare an eval in the six-concept form: `cases`, `trials`, a `task` per
+ * case, a `score` per run, a `report` over the samples, and an `assert` over
+ * the report's claims. It is parsed here, and `testbud eval` runs it on the
+ * repository's harness.
+ *
+ * @throws a TypeError for a definition that does not parse (trials, the
+ *   `missing` share, a piece that is not a function, an unknown key).
+ *
+ * @public
+ */
+export function defineEval<C, V, R>(
+  def: KitEvalInput<C, V, R>,
+): KitEvalDefinition<C, V, R>;
+export function defineEval(
+  def: AnyEvalDefinitionInput | KitEvalInput<unknown, unknown, unknown>,
+):
+  | { [K in EvalKind]: EvalDefinition<K> }[EvalKind]
+  | KitEvalDefinition<unknown, unknown, unknown> {
+  /* eslint-enable no-redeclare */
   /* v8 ignore next 3 -- the entry-point branch is exercised through a child process (eval-define.test.ts) */
   const argv1 = process.argv[1];
   if (argv1 !== undefined && ranAsEntry(argv1))
     throw new Error(ranAsEntryRefusal(argv1));
+  if (isKitDef(def)) parseDef(def);
   return { ...def, [EVAL_DEFINITION]: true };
 }

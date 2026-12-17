@@ -21,11 +21,13 @@ For signatures and option types, see the generated [API reference](https://zerni
 
 Usable, but they may change in a minor release. Each page says so under its title.
 
-| Entry                | Who it is for                                                     | Page                           | Stability |
-| -------------------- | ----------------------------------------------------------------- | ------------------------------ | --------- |
-| `testbud/hook`       | authors of a compiled hook                                        | [hook.md](hook.md)             | beta      |
-| `testbud/fixtures`   | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)     | beta      |
-| `testbud/rule-proof` | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md) | beta      |
+| Entry                  | Who it is for                                                     | Page                           | Stability |
+| ---------------------- | ----------------------------------------------------------------- | ------------------------------ | --------- |
+| `testbud/hook`         | authors of a compiled hook                                        | [hook.md](hook.md)             | beta      |
+| `testbud/fixtures`     | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)     | beta      |
+| `testbud/rule-proof`   | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md) | beta      |
+| `testbud/eval/score`   | the scorers, statistics and combinators an eval reduces runs with | [eval-score.md](eval-score.md) | beta      |
+| `testbud/eval/testing` | unit-testing an eval's own statistics on recorded runs, no model  | [eval-score.md](eval-score.md) | beta      |
 
 ## Which entry do I import from?
 
@@ -73,16 +75,16 @@ Every tier produces one **`Trace`**: the observable record of a run. A
 `runHarnessTest` result _is_ a `Trace`, and so is the `ctx` handed to a `runEval`
 `measure` or check. Its fields:
 
-| Field           | What it holds                                                      |
-| --------------- | ------------------------------------------------------------------ |
-| `toolCalls`     | every tool the agent invoked (name + input)                        |
-| `hooks`         | each `HookFire` — `name`, `event`, `exitCode`, `blocked`, `output` |
-| `output`        | the agent's final answer                                           |
-| `modelRequests` | what actually reached the model (did injected context land?)       |
-| `turns`         | number of agent turns                                              |
-| `file(p)`       | read a file from the post-run filesystem                           |
-| `sh(cmd)`       | run a shell command in the trial's sandbox (eval ctx; see Safety)  |
-| `usage`         | `{ costUsd, durationMs, inputTokens, outputTokens }` (eval)        |
+| Field           | What it holds                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| `toolCalls`     | every tool the agent invoked (name + input)                                                     |
+| `hooks`         | each `HookFire` — `name`, `event`, `exitCode`, `blocked`, `output`                              |
+| `output`        | the agent's final answer                                                                        |
+| `modelRequests` | what actually reached the model (did injected context land?)                                    |
+| `turns`         | number of agent turns                                                                           |
+| `file(p)`       | read a file from the post-run filesystem                                                        |
+| `sh(cmd)`       | run a shell command in the trial's sandbox (eval ctx; see Safety)                               |
+| `usage`         | `{ costUsd, durationMs, tokens, cacheTokens }` (eval); each but `durationMs` is reported or not |
 
 `trace.hooks` is **recorded**, not inferred: each `HookFire` comes from the CLI's
 stream events, so a test asserts a hook _actually_ fired and blocked — no marker
@@ -94,17 +96,18 @@ over a run that captured nothing throws instead of passing.
 Each part of the testing reference sits on the page of the entry its names are
 imported from:
 
-| Topic                                              | Page                                                                                                |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| assertions, the `check` vocabulary, `assertChecks` | [`testbud`: how checks work](testbud.md#how-checks-work)                                            |
-| testing a compiled hook in process                 | [`testbud/hook/testing`](hook-testing.md#test-a-compiled-hook-in-process)                           |
-| the guard battery (`runGuardrail`, `disasters`, …) | [`testbud/hook/testing`](hook-testing.md#prove-a-guard-blocks-every-disaster)                       |
-| a subagent's typed outcome                         | [`testbud/spec`](spec.md#assert-a-subagents-outcome-without-a-model-judge)                          |
-| vitest / jest matchers                             | [matchers](matchers.md)                                                                             |
-| `measureTriggerRate` options                       | [`testbud/eval`](eval.md#measuretriggerrate-options)                                                |
-| `runEval`: arms or one, `checks` or `measure`      | [`testbud/eval`](eval.md#runeval-one-runner-two-choices)                                            |
-| significance and regression gating                 | [`testbud/eval`](eval.md#significance--regression-gating)                                           |
-| the selection-collision matrix (Claude Code only)  | [`testbud/harness/claude-code`](harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts) |
+| Topic                                                         | Page                                                                                                |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| assertions, the `check` vocabulary, `assertChecks`            | [`testbud`: how checks work](testbud.md#how-checks-work)                                            |
+| testing a compiled hook in process                            | [`testbud/hook/testing`](hook-testing.md#test-a-compiled-hook-in-process)                           |
+| the guard battery (`runGuardrail`, `disasters`, …)            | [`testbud/hook/testing`](hook-testing.md#prove-a-guard-blocks-every-disaster)                       |
+| a subagent's typed outcome                                    | [`testbud/spec`](spec.md#assert-a-subagents-outcome-without-a-model-judge)                          |
+| vitest / jest matchers                                        | [matchers](matchers.md)                                                                             |
+| an eval's parts: `cases`, `task`, `score`, `report`, `assert` | [`testbud/eval`](eval.md#defineeval-fields)                                                         |
+| `triggerRate` and `abTest` options                            | [`testbud/eval`](eval.md#triggerrate-options)                                                       |
+| statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                                       |
+| the older `runEval` / `measureTriggerRate` shape (deprecated) | [the older shape](eval-legacy.md)                                                                   |
+| the selection-collision matrix (Claude Code only)             | [`testbud/harness/claude-code`](harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts) |
 
 ## Imports &amp; harness selection
 

@@ -21,6 +21,8 @@ const NO_USAGE = {
   totalOutputTokens: 0,
   totalCacheCreationTokens: 0,
   totalCacheReadTokens: 0,
+  costUnreportedRuns: 0,
+  tokensUnreportedRuns: 0,
 } as const;
 
 const NO_MISSES = { usage: NO_USAGE, unansweredStubCalls: [] } as const;

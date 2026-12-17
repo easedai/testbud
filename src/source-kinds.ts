@@ -154,6 +154,19 @@ export function isEvalScript(filename: string): boolean {
   return k.kind === "testbud-test" && k.test === "eval";
 }
 
+/**
+ * Does an edited path plausibly change an eval's INPUTS — so a committed lock may
+ * now be stale? Two surfaces feed the hash: a skill's trigger surface (`SKILL.md`)
+ * and the eval script that holds the prompts/spec (`*.eval.{mjs,cjs,js,mts,cts,ts}`).
+ * Pure (string-only), and here rather than beside the lock so the post-edit
+ * hook, which runs on every edit, asks it without loading the lock's encoder.
+ */
+export function isEvalInputFile(path: string): boolean {
+  const p = path.replace(/\\/g, "/");
+  if (/(^|\/)SKILL\.md$/.test(p)) return true;
+  return isEvalScript(p.split("/").at(-1) ?? "");
+}
+
 /** Is this basename a testbud test of either tier? */
 export function isTestbudTest(filename: string): boolean {
   return classifySource(filename).kind === "testbud-test";

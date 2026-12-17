@@ -28,7 +28,6 @@
  * not declare (named in a warning, its value never stored). A read through a
  * child process, a worker or a native addon is not seen.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
 import { isAbsolute, relative, sep } from "node:path";
 import * as Schema from "effect/Schema";
 import * as R from "remeda";
@@ -362,34 +361,9 @@ export interface RecordedRun {
   readonly envEnumerated: Set<string>;
 }
 
-/**
- * The lock's view of the machine for ONE eval file, injected by the program
- * that runs it (`src/eval-program.ts`). A run without it (an eval run in a
- * caller's own process) records no tracked inputs, and `--check` says so.
- */
-export interface LockTracking {
-  /** At `--update`, before the first run: why the inputs cannot be recorded, or undefined. */
-  readonly refusal: () => string | undefined;
-  /** At `--update`, after the run: the tracked inputs and one note per thing worth knowing. */
-  readonly record: (declaredEnv: readonly string[]) => {
-    readonly tracked: TrackedInputs;
-    readonly notes: readonly string[];
-  };
-  /** At `--check`: one line per tracked input that moved (see {@link driftOf}). */
-  readonly drift: (
-    recorded: TrackedInputs,
-    declaredEnv: readonly string[],
-  ) => readonly string[];
-}
-
-const trackingScope = new AsyncLocalStorage<LockTracking>();
-
-/** Run `fn` with `tracking` as the lock's view of the machine for every eval it runs. */
-export function withLockTracking<T>(tracking: LockTracking, fn: () => T): T {
-  return trackingScope.run(tracking, fn);
-}
-
-/** The lock tracking of the current run, or undefined outside `testbud eval`. */
-export function currentLockTracking(): LockTracking | undefined {
-  return trackingScope.getStore();
-}
+export {
+  currentLockTracking,
+  withLockTracking,
+  type LockTracking,
+  type TrackingReadiness,
+} from "./lock-tracking.js";

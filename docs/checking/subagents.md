@@ -66,7 +66,7 @@ rail is not live-armed: 🟡 in
 `runEval` with `check.subagent(name, [checks])` runs a task that should
 dispatch the subagent through `Task`, then runs the checks over what the
 **subagent** did, not only that `Task` fired.
-→ [`runEval`](../harness-testing.md#eval-measure-a-change-moves-behaviour-runeval),
+→ [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
 [Evals](../evals.md)
 
 Runnable: [`subagent.eval.mjs`](../../examples/harness/subagent.eval.mjs)

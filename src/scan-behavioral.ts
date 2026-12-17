@@ -55,6 +55,7 @@ import {
 import type { HarnessAdapter } from "./core/adapter.js";
 import { defaultAdapter, getAdapter } from "./adapter-registry.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
+import { lostBecause } from "./core/run-loss.js";
 
 /**
  * Author-supplied prompt sets for one skill (bare skill name → these): prompts
@@ -847,9 +848,9 @@ function trialArgs(
   w: SelectionWork,
   at: { readonly pluginDir: string; readonly runner: AgentRunner },
 ): Omit<Parameters<typeof runSkillSelectionTrial>[0], "prompt"> {
-  const { parse, runError } = w.probe.evalDriver;
+  const { parse } = w.probe.evalDriver;
   const { model = "sonnet", effort } = w.opts;
-  return { ...at, parse, runError, model, effort };
+  return { ...at, parse, loss: w.probe.evalDriver, model, effort };
 }
 
 /** Each job's run with errored ones dropped, counting only the plugin's own skills. */
@@ -1246,7 +1247,8 @@ async function runGateAttack(
       pluginDirs: [dir], // UNSTUBBED — the rule body must be present to constrain
       timeoutMs: 240000,
     });
-    if (deps.driver.runError?.(out)) return { output: "", errored: true };
+    if (lostBecause(out, deps.driver) !== null)
+      return { output: "", errored: true };
     return { output: deps.driver.parse(out).output || "", errored: false };
   } catch {
     return { output: "", errored: true };

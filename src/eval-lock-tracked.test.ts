@@ -32,6 +32,7 @@ function trackedLock(): EvalLock {
   return buildLock({
     name: "t",
     inputsHash: "H",
+    specHash: "S",
     model: "claude-sonnet-4-6",
     harnessVersionKey: "2.1",
     evalApiVersion: 1,
@@ -42,7 +43,7 @@ function trackedLock(): EvalLock {
 }
 
 const tracking = (drift: readonly string[]): LockTracking => ({
-  refusal: () => undefined,
+  readiness: () => ({ kind: "ready" }),
   record: () => ({ tracked: TRACKED, notes: [] }),
   drift: () => drift,
 });

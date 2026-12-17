@@ -65,11 +65,24 @@ export interface MetricStat {
  * @public
  */
 export interface ArmUsage {
+  /** The cost the runs reported; a floor when `costUnreportedRuns` > 0. */
   readonly totalCostUsd: number;
+  /** Mean over the runs that reported a cost; 0 when none did (see `costUnreportedRuns`). */
   readonly meanCostUsd: number;
+  /**
+   * Runs whose harness reported no cost. Absent in a report recorded before
+   * the count existed, which reads as 0.
+   */
+  readonly costUnreportedRuns?: number;
+  /** Mean wall-clock ms per run; 0 for an arm with no run. */
   readonly meanDurationMs: number;
   readonly totalInputTokens: number;
   readonly totalOutputTokens: number;
+  /**
+   * Runs whose harness reported no input and output tokens. Absent in a
+   * report recorded before the count existed, which reads as 0.
+   */
+  readonly tokensUnreportedRuns?: number;
   readonly totalCacheCreationTokens: number;
   readonly totalCacheReadTokens: number;
 }

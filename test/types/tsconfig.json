@@ -19,8 +19,10 @@
     "eval-spec-schema.ts",
     "eval-cases-exports.ts",
     "eval-definition.ts",
+    "eval-kit-definition.ts",
     "run-env.ts",
     "sandbox-option.ts",
+    "model-output-parser.ts",
     "../../examples/**/*.spec.ts"
   ]
 }

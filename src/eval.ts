@@ -120,12 +120,26 @@ import {
 import type {
   AgentRunArgs,
   AgentRunner,
+  BuiltInEvalDriver,
   EvalDriver,
   EvalUsage,
   ModelOutputParser,
-  ParsedModelRun,
+  PlainParsedModelRun,
+  ReportedModelRun,
   RunOut,
+  RunUsage,
 } from "./core/eval-driver.js";
+import {
+  experimental_withReportedRead as withReportedRead,
+  readModelRun,
+} from "./core/parsed-model-run.js";
+import { lostBecause, type LossReader } from "./core/run-loss.js";
+import {
+  reported,
+  reportedNumber,
+  unreported,
+  type Reported,
+} from "./core/reported.js";
 // The executing tiers' shared shapes moved to core so a core PORT
 // (`HarnessLiveDriver`) can reference them — the core may not import this
 // module. Re-exported here unchanged, so `testbud/eval` and every existing
@@ -133,11 +147,15 @@ import type {
 export type {
   AgentRunArgs,
   AgentRunner,
+  BuiltInEvalDriver,
   EvalDriver,
   EvalUsage,
   ModelOutputParser,
   ParsedModelRun,
+  PlainParsedModelRun,
+  ReportedModelRun,
   RunOut,
+  RunUsage,
 } from "./core/eval-driver.js";
 // The report shapes moved to core so every entry that speaks them imports them
 // from one module and none imports another entry's barrel. Re-exported here so
@@ -194,6 +212,15 @@ import {
   type EvalLock,
   type EvalLockOptions,
 } from "./eval-lock.js";
+import {
+  DISK_SPEC_IO,
+  EVAL_SPEC_LOCK,
+  lockedSpecHash,
+  specReplayNotes,
+  staleOnSpec,
+  TRIGGER_RATE_LOCK_SPEC,
+  type LockedSpec,
+} from "./eval-spec-lock.js";
 import {
   declaredEnvOf,
   replayNotes,
@@ -971,6 +998,42 @@ export function withStartGuard(runner: AgentRunner): AgentRunner {
     });
 }
 
+/** The `result` fields that say a turn ended in an error; another type reads as absent. */
+const ResultError = z.object({
+  is_error: z.boolean().catch(false),
+  api_error_status: z.number().nullish().catch(undefined),
+  result: z.string().catch(""),
+});
+
+/**
+ * Why a Claude Code run errored, or null for one that is evidence. The
+ * driver's `runError`, the one rule every measurement drops a run by, as
+ * Codex's `codexRunError` is for Codex: a run the timeout killed, a `result`
+ * the harness marked `is_error` (a 429, a 5xx, a refused request), or a
+ * non-zero exit with no `result` at all. Each reads as "the skill did not
+ * fire, cost $0" when scored, so a should-not gate would pass on nothing.
+ * A run that printed no `result` and exited 0 stays evidence. Pure.
+ */
+export function claudeRunError(out: Readonly<RunOut>): string | null {
+  if (out.timedOut === true)
+    return "the timeout killed the run before it reported a result";
+  const result = parseResultEvent(out.stdout);
+  if (result !== null) return resultError(ResultError.parse(result));
+  return out.code === 0
+    ? null
+    : `the harness exited ${String(out.code)} with no result`;
+}
+
+/** Why a `result` event says its turn errored, or null. Pure. */
+function resultError(e: Readonly<z.infer<typeof ResultError>>): string | null {
+  if (!e.is_error) return null;
+  const status =
+    typeof e.api_error_status === "number"
+      ? ` (status ${String(e.api_error_status)})`
+      : "";
+  return `the result is an error${status}: ${e.result.trim() || "(no message)"}`;
+}
+
 /**
  * The real `claude`-spawning runner (composition root). Exported so other
  * real-model entries (e.g. the `audit` trigger tier) bind the same runner.
@@ -1099,23 +1162,69 @@ export async function runEvalOnHost<M extends Metrics>(
 const sleep = (ms: number): Promise<void> =>
   new Promise((r) => setTimeout(r, ms));
 
-/** Pull cost / latency / tokens out of a parsed `result` event (0 when absent). */
-function usageFrom(result: Record<string, unknown> | null): EvalUsage {
-  const num = (v: unknown): number => (typeof v === "number" ? v : 0);
-  const usage = (result?.usage ?? {}) as Record<string, unknown>;
+/** Why a run with no `result` event (one the timeout killed) reports nothing. */
+const NO_RESULT = "the run ended without a result event";
+
+/** Two numeric fields of one record, under new names, reported only when both are numbers. */
+function reportedPair<K extends string>(
+  record: Readonly<Record<string, unknown>>,
+  fields: Readonly<Record<K, string>>,
+  why: string,
+): Reported<Readonly<Record<K, number>>> {
+  const entries = Object.entries<string>(fields).map(
+    ([name, key]) => [name, record[key]] as const,
+  );
+  return entries.every(([, v]) => typeof v === "number")
+    ? reported(Object.fromEntries(entries) as Record<K, number>)
+    : unreported(EVAL_RUNTIME.name, why);
+}
+
+/** The `result` event's `usage` keys behind each reported pair. */
+const TOKEN_FIELDS = { input: "input_tokens", output: "output_tokens" };
+const CACHE_FIELDS = {
+  creation: "cache_creation_input_tokens",
+  read: "cache_read_input_tokens",
+};
+
+/**
+ * What a run spent, read from its `result` event. A field the event lacks is
+ * `unreported`, and a run with no `result` event reports nothing: its cost is
+ * unknown, never $0.
+ */
+function usageFrom(
+  result: Record<string, unknown> | null,
+): Omit<RunUsage, "durationMs"> {
+  const usage = isRecord(result?.usage) ? result.usage : {};
+  const why = (text: string): string =>
+    result === null ? NO_RESULT : `the result event carries no ${text}`;
   return {
-    costUsd: num(result?.total_cost_usd),
-    durationMs: num(result?.duration_ms),
+    costUsd: reportedNumber(
+      result?.total_cost_usd,
+      EVAL_RUNTIME.name,
+      why("total_cost_usd"),
+    ),
+    tokens: reportedPair(usage, TOKEN_FIELDS, why("token counts")),
+    cacheTokens: reportedPair(usage, CACHE_FIELDS, why("cache token counts")),
+  };
+}
+
+/** Parse per-run cost and tokens from a stream — pure, model-free. */
+export function parseUsage(stdout: string): Omit<RunUsage, "durationMs"> {
+  return usageFrom(parseResultEvent(stdout));
+}
+
+/** `runEval`'s `ctx.usage` from a Claude Code `result` event (0 when absent). */
+function legacyUsageFrom(result: Readonly<Record<string, unknown>>): EvalUsage {
+  const num = (v: unknown): number => (typeof v === "number" ? v : 0);
+  const usage = isRecord(result.usage) ? result.usage : {};
+  return {
+    costUsd: num(result.total_cost_usd),
+    durationMs: num(result.duration_ms),
     inputTokens: num(usage.input_tokens),
     outputTokens: num(usage.output_tokens),
     cacheCreationTokens: num(usage.cache_creation_input_tokens),
     cacheReadTokens: num(usage.cache_read_input_tokens),
   };
-}
-
-/** Parse per-run cost/latency/tokens from a stream — pure, model-free. */
-export function parseUsage(stdout: string): EvalUsage {
-  return usageFrom(parseResultEvent(stdout));
 }
 
 /** An `assistant` event's message id and usage, or null for any other line. */
@@ -1163,66 +1272,184 @@ function streamUsage(stdout: string): EvalUsage {
   };
 }
 
+/** A reported value, or 0 for one the harness did not report: the old shape's reading. */
+const orZero = <T>(r: Reported<T>, zero: T): T =>
+  r.state === "reported" ? r.value : zero;
+
+/** A parser's own `usage`, when it is written in the plain-number spelling. */
+function plainUsageOf(
+  parse: ModelOutputParser,
+  out: Readonly<RunOut>,
+): Readonly<Record<string, unknown>> | undefined {
+  const u: unknown = parse(out).usage;
+  if (!isRecord(u)) return undefined;
+  const cost = u.costUsd;
+  return isRecord(cost) ? undefined : u;
+}
+
+/**
+ * `ctx.usage` as `runEval` has always shaped it: plain numbers, 0 where
+ * nothing was reported. A Claude Code run reads its stream as it always did
+ * (the `result` event, or the assistant events' floor for a run with none).
+ * A parser in the plain-number spelling has its own numbers passed through,
+ * its own `durationMs` included, as they always were; a parser in the
+ * `Reported` spelling is read off what it reported, timed by the engine.
+ */
+export function legacyUsage(
+  out: Readonly<RunOut>,
+  usage: RunUsage,
+  parse: ModelOutputParser,
+): EvalUsage {
+  if (parse === parseClaudeRun || parse === parseClaudeRunPlain) {
+    const result = parseResultEvent(out.stdout);
+    return result === null ? streamUsage(out.stdout) : legacyUsageFrom(result);
+  }
+  const plain = plainUsageOf(parse, out);
+  const num = (k: string, fallback: number): number => {
+    const v = plain?.[k];
+    return typeof v === "number" ? v : fallback;
+  };
+  const tokens = orZero(usage.tokens, { input: 0, output: 0 });
+  const cache = orZero(usage.cacheTokens, { creation: 0, read: 0 });
+  return {
+    costUsd: num("costUsd", orZero(usage.costUsd, 0)),
+    durationMs: num("durationMs", usage.durationMs),
+    inputTokens: num("inputTokens", tokens.input),
+    outputTokens: num("outputTokens", tokens.output),
+    cacheCreationTokens: num("cacheCreationTokens", cache.creation),
+    cacheReadTokens: num("cacheReadTokens", cache.read),
+  };
+}
+
 /**
  * Parse Claude Code's stream-json stdout into the common trace fields.
  *
  * @public
  */
-export function parseClaudeRun(out: RunOut): ParsedModelRun {
+export function parseClaudeRun(out: RunOut): ReportedModelRun {
   const result = parseResultEvent(out.stdout);
-  const costObserved = typeof result?.total_cost_usd === "number";
   const toolCalls = parseToolCalls(out.stdout);
   return {
-    turns: typeof result?.num_turns === "number" ? result.num_turns : 0,
+    turns: reportedNumber(
+      result?.num_turns,
+      EVAL_RUNTIME.name,
+      result === null ? NO_RESULT : "the result event carries no num_turns",
+    ),
     output: typeof result?.result === "string" ? result.result : "",
     toolCalls,
     skills: streamSkillFacts(out.stdout, toolCalls),
     hooks: streamHookFacts(out.stdout),
     subagents: parseSubagents(out.stdout),
     replies: replyFacts(out.stdout),
-    // No `result` (a run killed by the timeout): the stream's floor, not zeros.
-    usage: result === null ? streamUsage(out.stdout) : usageFrom(result),
-    costObserved,
+    usage: usageFrom(result),
   };
 }
 
-function makeContext(
-  cwd: string,
-  out: RunOut,
-  parse: ModelOutputParser = parseClaudeRun,
-): RunContext {
-  return makeTrialContext(cwd, out, parse).ctx;
+/**
+ * Claude Code's stream-json in the plain-number spelling: what
+ * `paid_claudeEvalDriver.parse` returns, field for field as it always did
+ * (`turns` and every count 0 when the run reported none, `costObserved`
+ * false when it reported no cost), so an adapter that wraps it keeps reading
+ * numbers. testbud's own engine reads the run through {@link parseClaudeRun},
+ * which says what was not reported.
+ */
+export const parseClaudeRunPlain = withReportedRead(
+  (out: RunOut): PlainParsedModelRun => {
+    const result = parseResultEvent(out.stdout);
+    const run = parseClaudeRun(out);
+    return {
+      output: run.output,
+      toolCalls: run.toolCalls,
+      ...(run.skills === undefined ? {} : { skills: run.skills }),
+      hooks: run.hooks,
+      subagents: run.subagents,
+      replies: run.replies,
+      turns: typeof result?.num_turns === "number" ? result.num_turns : 0,
+      usage:
+        result === null ? streamUsage(out.stdout) : legacyUsageFrom(result),
+      costObserved: typeof result?.total_cost_usd === "number",
+    };
+  },
+  parseClaudeRun,
+);
+
+/** A run's output and the engine's own wall clock around it. */
+export interface TimedOut {
+  readonly out: RunOut;
+  readonly wallMs: number;
 }
 
-/** {@link makeContext}, plus whether the run reported its cost. */
-function makeTrialContext(
-  cwd: string,
+/** Call the runner and time it: the duration every harness has. */
+export async function timedRun(
+  runner: AgentRunner,
+  args: AgentRunArgs,
+): Promise<TimedOut> {
+  const start = performance.now();
+  const out = await runner(args);
+  return { out, wallMs: Math.round(performance.now() - start) };
+}
+
+/** The harness an `unreported` fact names when the caller did not say which. */
+const PARSER_HARNESS = "the eval driver's parser";
+
+/**
+ * A real-model run's output, parsed by its harness's parser and normalised
+ * once (`reportedModelRun`): every reader past here takes `ReportedModelRun`. The one place
+ * every real-model trial's trace is read — `runEval`, `measureTriggerRate`,
+ * the selection runs and the six-concept eval's run port all pass through
+ * here — so the attribution is derived once, from what FIRED. A trigger-rate
+ * run installs competing skills on purpose (`installSet`); crediting the
+ * install set would credit a skill for LOSING selection. See coverage-probe.ts.
+ */
+export function parsedRun(
   out: Readonly<RunOut>,
-  parse: ModelOutputParser = parseClaudeRun,
-): { readonly ctx: RunContext; readonly costObserved: boolean } {
-  const p = parse(out);
-  // The one place every real-model trial's trace is assembled — `runEval`,
-  // `measureTriggerRate` and the selection runs all pass through here — so the
-  // attribution is derived once, from what FIRED. A trigger-rate run installs
-  // competing skills on purpose (`installSet`); crediting the install set would
-  // credit a skill for LOSING selection. See coverage-probe.ts.
+  parse: ModelOutputParser,
+  harness: string = PARSER_HARNESS,
+): ReportedModelRun {
+  const p = readModelRun(parse, out, harness);
   probeTrace({
     toolCalls: p.toolCalls,
     hooks: p.hooks.observable ? p.hooks.fired : [],
   });
+  return p;
+}
+
+function makeContext(
+  cwd: string,
+  run: TimedOut,
+  parse: ModelOutputParser = parseClaudeRun,
+): RunContext {
+  return contextOf(cwd, run, parse).ctx;
+}
+
+/**
+ * A run's context, whose `usage` keeps `runEval`'s old shape, and what the
+ * run reported it spent, `unreported` where it wrote nothing: what the
+ * engine charges, counts and aggregates.
+ */
+function contextOf(
+  cwd: string,
+  run: TimedOut,
+  parse: ModelOutputParser = parseClaudeRun,
+): { readonly ctx: RunContext; readonly usage: RunUsage } {
+  const { out, wallMs } = run;
+  const p = parsedRun(out, parse);
+  const usage: RunUsage = { ...p.usage, durationMs: wallMs };
   const ctx: RunContext = {
     cwd,
     exitCode: out.code,
     timedOut: out.timedOut === true,
     stdout: out.stdout,
-    turns: p.turns,
+    // TODO(#1246): `turns` on the trace is still a number; an unreported
+    // count reads as 0 here until the trace carries `Reported` too.
+    turns: p.turns.state === "reported" ? p.turns.value : 0,
     toolCalls: p.toolCalls,
     hooks: p.hooks,
     output: p.output,
     subagents: p.subagents,
     replies: p.replies,
     ...(p.skills === undefined ? {} : { skills: p.skills }),
-    usage: p.usage,
+    usage: legacyUsage(out, usage, parse),
     // The eval tier drives the real API (no mock between the agent and the model),
     // so the requests can't be captured here — modelRequests is harness-tier only.
     modelRequests: [],
@@ -1235,7 +1462,7 @@ function makeTrialContext(
       hostShRefusal("this check runs outside the run's sandbox"),
     ),
   };
-  return { ctx, costObserved: p.costObserved !== false };
+  return { ctx, usage };
 }
 
 /** `ctx.sh` on the host: the caller's env, in `cwd`, no sandbox. */
@@ -1358,12 +1585,13 @@ export async function runSkillSelectionTrial(args: {
   readonly tools?: readonly string[];
   readonly timeoutMs?: number;
   readonly fixture?: Record<string, string>;
-  readonly runError?: (out: RunOut) => string | null;
+  /** The driver's own reasons a run is lost, beside the ones every run has. */
+  readonly loss?: LossReader;
 }): Promise<SelectionTrialResult> {
   const cwd = makeTmpDir("selection");
   try {
     if (args.fixture) writeFiles(cwd, args.fixture);
-    const out = await args.runner({
+    const run = await timedRun(args.runner, {
       task: args.prompt,
       cwd,
       model: args.model,
@@ -1372,8 +1600,9 @@ export async function runSkillSelectionTrial(args: {
       pluginDirs: [args.pluginDir],
       timeoutMs: args.timeoutMs ?? 240000,
     });
-    if (args.runError?.(out)) return { fired: [], errored: true };
-    const trace = makeContext(cwd, out, args.parse ?? parseClaudeRun);
+    if (lostBecause(run.out, args.loss ?? {}) !== null)
+      return { fired: [], errored: true };
+    const trace = makeContext(cwd, run, args.parse ?? parseClaudeRun);
     return { fired: whichSkillsFired(trace), errored: false };
   } finally {
     removeTrees([cwd]); // never throws (#626)
@@ -1415,10 +1644,10 @@ async function runWithCache(
   runner: AgentRunner,
   cfg: RunConfig,
   collect: () => TrialObservations,
-): Promise<TrialObservations & { readonly out: RunOut }> {
+): Promise<TrialObservations & TimedOut> {
   if (cfg.cache === "off") {
-    const out = await runner(runArgs);
-    return { out, ...collect() };
+    const run = await timedRun(runner, runArgs);
+    return { ...run, ...collect() };
   }
   const key = cacheKey({
     task: runArgs.task,
@@ -1450,6 +1679,8 @@ async function runWithCache(
     // context evidence likewise; a record without it was never checked.
     return {
       out: hit.out,
+      // The recorded run's own wall clock, not the replay's.
+      wallMs: hit.wallMs,
       stubCalls: hit.stubCalls,
       context: hit.context ?? {
         kind: "unobservable",
@@ -1458,18 +1689,19 @@ async function runWithCache(
       },
     };
   }
-  const out = await runner(runArgs);
+  const { out, wallMs } = await timedRun(runner, runArgs);
   refuseCancelled(runArgs.signal);
   const seen = collect();
   if (cfg.cache === "readwrite") {
     writeCache(cfg.cacheDir, key, {
       out,
+      wallMs,
       files: snapshotDir(runArgs.cwd),
       ...(seen.stubCalls === undefined ? {} : { stubCalls: seen.stubCalls }),
       context: seen.context,
     });
   }
-  return { out, ...seen };
+  return { out, wallMs, ...seen };
 }
 
 /**
@@ -1970,10 +2202,9 @@ function containerPath(
 /** A finished trial: its score, usage, and the stub calls nobody answered. */
 interface TrialOutcome {
   readonly score: TrialScore;
-  readonly usage: EvalUsage;
+  /** What the run reported it spent; `ctx.usage` is its old-shape reading. */
+  readonly usage: RunUsage;
   readonly unanswered: readonly StubCall[];
-  /** False when the run reported no cost (see `ParsedModelRun.costObserved`). */
-  readonly costObserved: boolean;
   /** Did the instruction files reach the model? `missing` → not scored. */
   readonly context: ContextEvidence;
 }
@@ -2054,7 +2285,7 @@ async function executeTrial(
       viewOf(plan.workspace, at, armView),
       relayOf(plan.workspace, at, { arm, view: armView }),
     );
-    const { out, stubCalls, context } = await runWithCache(
+    const { out, wallMs, stubCalls, context } = await runWithCache(
       {
         task: plan.task,
         cwd,
@@ -2098,7 +2329,7 @@ async function executeTrial(
         context: observed.finish(),
       }),
     );
-    const { ctx: base, costObserved } = makeTrialContext(cwd, out);
+    const { ctx: base, usage } = contextOf(cwd, { out, wallMs });
     const view = laid.view();
     const ctx: RunContext = {
       ...base,
@@ -2116,8 +2347,7 @@ async function executeTrial(
     return {
       // Scored before `finally` removes the trial dir: a case scores the tree.
       score: await plan.score(ctx),
-      usage: ctx.usage,
-      costObserved,
+      usage,
       unanswered: unansweredCalls(ctx, stubCalls, stubs),
       context,
     };
@@ -2501,10 +2731,8 @@ type DoneResult = {
   readonly score: TrialScore;
   /** The case the trial measured; absent for a `checks`/`measure` spec. */
   readonly caseId?: string;
-  readonly usage: EvalUsage;
+  readonly usage: RunUsage;
   readonly unanswered: readonly StubCall[];
-  /** False when the run reported no cost; absent on results built elsewhere. */
-  readonly costObserved?: boolean;
   /** The trial's context evidence; absent on results built elsewhere. */
   readonly context?: ContextEvidence;
 };
@@ -2565,7 +2793,7 @@ const scoredOf = (done: readonly DoneResult[]): readonly DoneResult[] =>
 // ---------------------------------------------------------------------------
 
 /** Resolved lock settings for a run: mode (CLI/env) + where + the behavior epoch. */
-interface ResolvedLock {
+export interface ResolvedLock {
   readonly mode: LockMode;
   readonly dir: string;
   readonly evalApiVersion: number;
@@ -2573,7 +2801,7 @@ interface ResolvedLock {
   readonly env: readonly string[];
 }
 
-function resolveLock(over?: EvalLockOptions): ResolvedLock {
+export function resolveLock(over?: EvalLockOptions): ResolvedLock {
   return {
     mode: over?.mode ?? lockModeFromEnv(),
     dir: over?.dir ?? resolve(process.cwd(), DEFAULT_LOCK_DIR),
@@ -2603,47 +2831,87 @@ function replayLock(
   existing: EvalLock | null,
   report: unknown,
 ): unknown {
-  if (existing) emitLockNotes(replayNotes(name, existing));
+  if (existing)
+    emitLockNotes([
+      ...replayNotes(name, existing),
+      ...specReplayNotes(name, existing),
+    ]);
   return report;
 }
 
+/** How `--update` records what the result depends on: through `tracking`, or not, and why. */
+type Recording =
+  | { readonly kind: "tracked"; readonly tracking: LockTracking }
+  | { readonly kind: "untracked"; readonly why: string };
+
+const NOT_UNDER_TESTBUD_EVAL =
+  "recorded without tracking the eval's code (it did not run under " +
+  "`testbud eval`): an edit to its code or a file it reads will replay this result.";
+
 /**
- * Refused BEFORE the first paid run: a lock that cannot name the code it
- * depends on would replay a stale result after the next edit.
+ * How `--update` records, decided BEFORE the first paid run: a lock that
+ * cannot name the code it depends on is refused, or written untracked with
+ * the reason, never written over a tracked one.
  */
-function refuseUntrackable(
+function recordingOf(
   mode: LockMode,
   tracking: LockTracking | undefined,
   existing: EvalLock | null,
-): void {
-  const untrackable = tracking?.refusal();
-  if (untrackable !== undefined)
-    throw new Error(`eval lock mode "${mode}": ${untrackable}`);
-  // An untracked run would write version 1 over a tracked lock, and every
-  // later --check would replay it with only a warning.
-  if (tracking === undefined && existing?.tracked !== undefined)
+): Recording {
+  if (tracking === undefined)
+    return untracked(mode, NOT_UNDER_TESTBUD_EVAL, existing);
+  const ready = tracking.readiness();
+  switch (ready.kind) {
+    case "refused":
+      throw new Error(`eval lock mode "${mode}": ${ready.why}`);
+    case "ready":
+      return { kind: "tracked", tracking };
+    case "untracked":
+      return untracked(mode, ready.why, existing);
+  }
+}
+
+/**
+ * An untracked recording, refused over a tracked lock: it would write version
+ * 1 over it, and every later `--check` would replay it with only a warning.
+ */
+function untracked(
+  mode: LockMode,
+  why: string,
+  existing: EvalLock | null,
+): Recording {
+  if (existing?.tracked !== undefined)
     throw new Error(
       `eval lock mode "${mode}": the committed lock tracks the eval's code, ` +
         `reads and env, and this run cannot record them, so it would overwrite ` +
-        `it with a lock that tracks nothing. Record it with \`testbud eval --update\`.`,
+        `it with a lock that tracks nothing (${why}). Record it with \`testbud eval --update\`.`,
     );
+  return { kind: "untracked", why };
 }
 
 /** `--update`'s tracked inputs, recorded after the run, with their notes printed. */
 function recordTracked(
   name: string,
-  tracking: LockTracking | undefined,
+  recording: Recording,
   env: readonly string[],
 ): TrackedInputs | undefined {
-  const recorded = tracking?.record(env);
-  emitLockNotes(
-    recorded?.notes.map((n) => `eval lock "${name}": ${n}`) ?? [
-      `eval lock "${name}" recorded without tracking the eval's code (it ` +
-        `did not run under \`testbud eval\`): an edit to its code or a file it ` +
-        `reads will replay this result.`,
-    ],
+  if (recording.kind === "untracked") {
+    emitLockNotes([`eval lock "${name}" ${recording.why}`]);
+    return undefined;
+  }
+  const recorded = recording.tracking.record(env);
+  emitLockNotes(recorded.notes.map((n) => `eval lock "${name}": ${n}`));
+  return recorded.tracked;
+}
+
+/** What `--check` says to an eval with no lock name: `unnamed`, or the spec's `name`. */
+function unnamedInCheck(unnamed: string | undefined): string {
+  return (
+    unnamed ??
+    `testbud eval --check: an unnamed eval cannot run in CI — it has no ` +
+      `committed lock to replay, and running it would call the model. Add a ` +
+      `\`name\` to the spec to gate it, or exclude it from the --check run.`
   );
-  return recorded?.tracked;
 }
 
 /**
@@ -2653,10 +2921,26 @@ function recordTracked(
  * run path — never on a clean `check`, which is what keeps the CI gate binary-free.
  * A lock-on run with no `name` is a LOUD skip (the lock needs a name to key the file).
  */
-async function withEvalLock<R>(
+/** Why `--check` stopped, with the migration hint when there was no lock at all. */
+const staleText = (
+  reason: string,
+  existing: EvalLock | null,
+  missing: string | undefined,
+): string =>
+  existing === null && missing !== undefined ? `${reason} ${missing}` : reason;
+
+export async function withEvalLock<R>(
   args: {
     readonly name: string | undefined;
+    /** What `--check` says to an eval with no `name`; the spec's `name` by default. */
+    readonly unnamed?: string;
     readonly inputs: unknown;
+    /**
+     * The spec as the caller wrote it, with its declaration: every value that
+     * is not a knob is hashed into the lock's `specHash`, and one the encoder
+     * cannot hash is refused before the first run.
+     */
+    readonly spec: LockedSpec;
     readonly model: string;
     readonly effort?: string | number;
     readonly lock: ResolvedLock;
@@ -2666,6 +2950,8 @@ async function withEvalLock<R>(
      * stub call nobody scripted is not one, so `--update` writes nothing.
      */
     readonly refuse?: (report: R) => string | undefined;
+    /** Appended when `--check` finds no lock: how an eval that never had one migrates. */
+    readonly missing?: string;
   },
   produce: () => Promise<R>,
 ): Promise<R> {
@@ -2677,11 +2963,7 @@ async function withEvalLock<R>(
     // for missing auth — so FAIL LOUDLY instead of silently hitting the model.
     // `update` (local, model available) keeps producing: the eval just isn't gated.
     if (lock.mode === "check") {
-      throw new Error(
-        `testbud eval --check: an unnamed eval cannot run in CI — it has no ` +
-          `committed lock to replay, and running it would call the model. Add a ` +
-          `\`name\` to the spec to gate it, or exclude it from the --check run.`,
-      );
+      throw new Error(unnamedInCheck(args.unnamed));
     }
     emitLockMessage(
       `testbud eval --${lock.mode}: skipped the lock for an unnamed eval — set ` +
@@ -2704,17 +2986,27 @@ async function withEvalLock<R>(
     evalApiVersion: lock.evalApiVersion,
     inputs: args.inputs,
   });
+  // Refused here, before the lock is read or a run starts.
+  const specHash = lockedSpecHash(args.spec);
   const existing = readLock(lock.dir, args.name);
   const tracking = currentLockTracking();
   const decision = staleOnDrift(
-    decideLock(lock.mode, args.name, inputsHash, existing),
+    staleOnSpec(
+      decideLock(lock.mode, args.name, inputsHash, existing),
+      args.name,
+      {
+        existing,
+        specHash,
+      },
+    ),
     args.name,
     () => trackedDrift(existing, tracking, lock.env),
   );
-  if (decision.kind === "stale") throw new Error(decision.reason);
+  if (decision.kind === "stale")
+    throw new Error(staleText(decision.reason, existing, args.missing));
   if (decision.kind === "replay")
     return replayLock(args.name, existing, decision.report) as R;
-  refuseUntrackable(lock.mode, tracking, existing);
+  const recording = recordingOf(lock.mode, tracking, existing);
   const report = await produce();
   const refusal = args.refuse?.(report);
   if (refusal !== undefined) {
@@ -2724,10 +3016,11 @@ async function withEvalLock<R>(
     );
     return report;
   }
-  const tracked = recordTracked(args.name, tracking, lock.env);
+  const tracked = recordTracked(args.name, recording, lock.env);
   const builtLock = buildLock({
     name: args.name,
     inputsHash,
+    specHash,
     model: args.model,
     effort: args.effort,
     harnessVersionKey: harnessVersion(),
@@ -2960,6 +3253,8 @@ type ParsedEvalSpec = Omit<
     readonly host?: EvalHost;
     /** Is the agent binary there? Asked only by a case spec, before it qualifies. */
     readonly probeAgent: () => AgentProbe;
+    /** The spec's own fields as the caller wrote them: what the lock's `specHash` reads. */
+    readonly given: unknown;
   };
 
 /**
@@ -3069,6 +3364,7 @@ export async function runEvalWith<M extends Metrics>(
     envWritten: written,
     execution,
     probeAgent: probeOf(runner),
+    given: input,
     host,
     ...(workspace === undefined ? {} : { workspace }),
   };
@@ -3622,21 +3918,21 @@ async function runResolvedEval(
     // turn and reports its cost; a run killed first is charged the cap.
     const cap =
       spec.maxCostUsd === undefined ? undefined : spec.maxCostUsd - charged;
-    const { score, usage, unanswered, costObserved, context } =
-      await executeTrial(
-        spec,
-        unit.arm,
-        {
-          index: unit.trialIndex,
-          armName: unit.armName,
-          plan: unit.plan,
-          signal,
-          ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
-        },
-        { retrying: retryingOn(ex), execution: ex },
-        cfg,
-      );
-    charged += costObserved ? usage.costUsd : (cap ?? 0);
+    const { score, usage, unanswered, context } = await executeTrial(
+      spec,
+      unit.arm,
+      {
+        index: unit.trialIndex,
+        armName: unit.armName,
+        plan: unit.plan,
+        signal,
+        ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
+      },
+      { retrying: retryingOn(ex), execution: ex },
+      cfg,
+    );
+    charged +=
+      usage.costUsd.state === "reported" ? usage.costUsd.value : (cap ?? 0);
     if (spec.maxCostUsd !== undefined && charged >= spec.maxCostUsd)
       stopped = "budget";
     else if (unanswered.length > 0) stopped = stopped ?? "unanswered";
@@ -3648,7 +3944,6 @@ async function runResolvedEval(
       caseId: unit.plan.caseId,
       usage,
       unanswered,
-      costObserved,
       context,
     };
   };
@@ -3673,6 +3968,7 @@ async function runResolvedEval(
     {
       name: spec.name,
       inputs,
+      spec: { field: EVAL_SPEC_LOCK, value: spec.given, io: DISK_SPEC_IO },
       model: cfg.model,
       effort: cfg.effort,
       lock,
@@ -3780,7 +4076,8 @@ function evalReport(spec: ParsedEvalSpec, run: FinishedRun): EvalReport {
     arms: withNamespaces(arms, spec.namespaces),
     totalCostUsd,
     chargedUsd: Math.max(run.charged, totalCostUsd),
-    unknownCostRuns: done.filter((r) => r.costObserved === false).length,
+    unknownCostRuns: done.filter((r) => r.usage.costUsd.state === "unreported")
+      .length,
     aborted: run.aborted,
     env: runEnvReportView(spec.env, spec.envWritten),
     containment: containmentOf(run.execution),
@@ -3813,7 +4110,8 @@ export interface TriggerRateSpec {
    * **The eval LOCK** — the CI staleness gate (see `src/eval-lock.ts`). With
    * `name` set, `testbud eval --update` records this trigger-rate report locally
    * and `--check` verifies it against the current inputs (skill contents, prompts,
-   * model) with NO model call. Mode normally comes from the CLI flags.
+   * model, and every other spec value that is not a knob, `fired` included) with
+   * NO model call. Mode normally comes from the CLI flags.
    */
   readonly lock?: EvalLockOptions;
   /**
@@ -3843,8 +4141,9 @@ export interface TriggerRateSpec {
    * Did the behaviour fire on this run? A check — `fired: skill("x:y")`, which
    * asks the harness's adapter and so works on every harness — or a predicate
    * over the trace, `(t) => check.skill(t, "x:y")`. Either form scores a trial
-   * the same way, and neither is part of the eval lock's hash: the lock pins
-   * what the MODEL sees, not how the script reads the run.
+   * the same way. The eval lock hashes a check with its arguments, so
+   * `skill("x:y")` → `skill("x:z")` is stale; a predicate is hashed as "a
+   * function", its body tracked as the eval's code.
    */
   readonly fired: Check<Trace> | ((trace: Trace) => boolean);
   /**
@@ -3938,7 +4237,8 @@ export interface TriggerRateSpec {
    * Where each run's agent runs. Default `{ kind: "local", inherit: "none" }`:
    * a throwaway HOME beside a throwaway working folder and a scrubbed
    * environment, in the sandbox, as a local `runEval`. `inherit: "all"` (with
-   * its reason) runs on your real HOME without the sandbox. Not a lock input.
+   * its reason) runs on your real HOME without the sandbox. A lock input,
+   * all but the `reason`.
    */
   readonly env?: Extract<RunEnv, { readonly kind: "local" }>;
   /**
@@ -3965,11 +4265,20 @@ export interface TriggerRateSpec {
  *
  * @public
  */
-export const claudeEvalDriver: EvalDriver = {
+export const claudeEvalDriver: BuiltInEvalDriver = {
   runner: spawnAgent,
-  parse: parseClaudeRun,
+  parse: parseClaudeRunPlain,
+  runError: claudeRunError,
   harness: "claude-code",
 };
+
+/** Claude Code namespaces a plugin's skill as `<plugin>:<skill>`; a loose skill keeps its bare name. */
+function namespacedSkillId(
+  skill: string,
+  plugin: { readonly name: string | null },
+): string {
+  return plugin.name ? `${plugin.name}:${skill}` : skill;
+}
 
 /**
  * The Claude Code {@link HarnessLiveDriver} — the EXECUTING tiers' side of the
@@ -3999,12 +4308,11 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   firing: { kind: "event" },
   // Claude Code namespaces a plugin's skill as `<plugin>:<skill>`; the manifest
   // name is handed in by the domain, which read it off the layout.
+  skillId: namespacedSkillId,
   firedFor:
     (skill, plugin) =>
     (t): boolean =>
-      whichSkillsFired(t).includes(
-        plugin.name ? `${plugin.name}:${skill}` : skill,
-      ),
+      whichSkillsFired(t).includes(namespacedSkillId(skill, plugin)),
   // The probe may rebuild the plugin to skills-only stubs: this is the harness
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,
@@ -4245,13 +4553,13 @@ export function packageInstallSet(opts: {
 const LOOSE_SKILLS_NAMESPACE = "testbud-loose-skills";
 
 /** Where the skills come from: a complete plugin, or a loose skills dir. */
-interface SkillSource {
+export interface SkillSource {
   readonly pluginDir?: string;
   readonly skillsDir?: string;
 }
 
 /** A source resolved to something `--plugin-dir` accepts. */
-interface ResolvedInstall {
+export interface ResolvedInstall {
   /** The dir to install; undefined when the source names nothing. */
   readonly pluginDir?: string;
   /** Set iff testbud BUILT `pluginDir` and the caller must remove it. */
@@ -4279,7 +4587,7 @@ function installNamespace(src: SkillSource): string | undefined {
  * `pluginDir` / `skillsDir` may be set; neither resolves to nothing installed —
  * the caller decides whether that is legal (an arm: yes; a trigger run: no).
  */
-function resolveSkillInstall(
+export function resolveSkillInstall(
   src: SkillSource,
   opts: { caller: string; stub: boolean; installSet?: readonly string[] },
 ): ResolvedInstall {
@@ -4315,13 +4623,31 @@ function resolveSkillInstall(
 
 /** Number of `<name>/SKILL.md` skills installed in a plugin — the selection pool. */
 function countSkills(pluginDir: string): number {
+  return pluginSkills(pluginDir).skills.length;
+}
+
+/**
+ * What a plugin dir installs, read as an install reads it: the namespace its
+ * skill ids carry and the names of its `<name>/SKILL.md` skills.
+ */
+export function pluginSkills(pluginDir: string): {
+  readonly namespace: string;
+  readonly skills: readonly string[];
+} {
   const dir = skillsDirOf(pluginDir);
-  if (!existsSync(dir)) return 0;
-  let n = 0;
-  for (const e of readdirSync(dir, { withFileTypes: true }))
-    if (isSkillDirEntry(dir, e) && existsSync(join(dir, e.name, "SKILL.md")))
-      n++;
-  return n;
+  const skills = existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter(
+          (e) =>
+            isSkillDirEntry(dir, e) &&
+            existsSync(join(dir, e.name, "SKILL.md")),
+        )
+        .map((e) => e.name)
+    : [];
+  return {
+    namespace: pluginName(pluginDir) ?? LOOSE_SKILLS_NAMESPACE,
+    skills,
+  };
 }
 
 function resolveTriggerPluginDir(spec: TriggerRateSpec): {
@@ -4380,8 +4706,8 @@ interface TriggerRunConfig {
   readonly concurrency: number;
   /** How to parse the runner's stdout into a trace (default Claude stream-json). */
   readonly parse: ModelOutputParser;
-  /** Detect an errored/rate-limited turn (excluded from the rate, not a miss). */
-  readonly runError?: (out: RunOut) => string | null;
+  /** The driver's reasons a turn is lost (excluded from the rate, not a miss). */
+  readonly loss: LossReader;
 }
 
 /** Run one prompt set × trials through `runner`, aggregating fired counts. */
@@ -4390,11 +4716,11 @@ async function runTriggerTrial(
   prompt: string,
   cfg: TriggerRunConfig,
   runner: AgentRunner,
-): Promise<{ fired: number; errored: boolean; usage: EvalUsage }> {
+): Promise<{ fired: number; errored: boolean; usage: RunUsage }> {
   const cwd = makeTmpDir("trigger");
   try {
     if (cfg.fixture) writeFiles(cwd, cfg.fixture);
-    const out = await runner({
+    const run = await timedRun(runner, {
       task: prompt,
       cwd,
       model: cfg.model,
@@ -4405,18 +4731,15 @@ async function runTriggerTrial(
     });
     // Usage comes from the parser (harness-neutral: Claude + Codex both fill it),
     // and a run costs tokens even when it errors — so accumulate it either way.
-    const ctx = makeContext(cwd, out, cfg.parse);
+    const { ctx, usage } = contextOf(cwd, run, cfg.parse);
     // An errored/rate-limited turn is NOT a "skill didn't fire" miss — it's
     // excluded from the rate, so e.g. a Codex usage limit can't read as recall 0.
-    const fired = cfg.runError?.(out) ? "unknown" : cfg.fired(ctx);
+    // A run the timeout killed or that crashed is lost too, whatever the driver says.
+    const fired =
+      lostBecause(run.out, cfg.loss) === null ? cfg.fired(ctx) : "unknown";
     // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
-    if (fired === "unknown")
-      return { fired: 0, errored: true, usage: ctx.usage };
-    return {
-      fired: fired ? 1 : 0,
-      errored: false,
-      usage: ctx.usage,
-    };
+    if (fired === "unknown") return { fired: 0, errored: true, usage };
+    return { fired: fired ? 1 : 0, errored: false, usage };
   } finally {
     removeTrees([cwd]); // never throws (#626)
     await sleep(cfg.spacing);
@@ -4437,7 +4760,7 @@ async function runTriggerSet(
   n: number;
   errored: number;
   /** Per-run usage across this set (every run, errored or not — cost is cost). */
-  usages: EvalUsage[];
+  usages: RunUsage[];
 }> {
   // Flatten prompts × trials into one work list so concurrency spans both.
   const jobs = prompts.flatMap((prompt, promptIndex) =>
@@ -4509,11 +4832,16 @@ function assertTriggerDiversity(spec: TriggerRateSpec): void {
   }
 }
 
+/** The driver's own loss reasons, whether passed as a driver or as its `runError`. */
+const lossReaderOf = (loss: LossReader | LossReader["runError"]): LossReader =>
+  typeof loss === "function" ? { runError: loss } : (loss ?? {});
+
 export async function measureTriggerRateWith(
   spec: TriggerRateSpec,
   runner: AgentRunner,
   parse: ModelOutputParser = parseClaudeRun,
-  runError?: (out: RunOut) => string | null,
+  /** The driver (or its `runError`): its own reasons a run is lost. */
+  loss: LossReader | LossReader["runError"] = {},
   harness = "claude-code",
   /** The machine's sandbox port; the `testbud/eval` entry and the audit wire it. */
   host?: EvalHost,
@@ -4559,7 +4887,7 @@ export async function measureTriggerRateWith(
     fixture: spec.fixture,
     concurrency: Math.max(1, spec.concurrency ?? 1),
     parse,
-    runError,
+    loss: lossReaderOf(loss),
   };
 
   const lock = resolveLock(spec.lock);
@@ -4591,6 +4919,7 @@ export async function measureTriggerRateWith(
       {
         name: spec.name,
         inputs: triggerInputs,
+        spec: { field: TRIGGER_RATE_LOCK_SPEC, value: spec, io: DISK_SPEC_IO },
         model: cfg.model,
         effort: cfg.effort,
         lock,
@@ -4659,7 +4988,7 @@ export async function measureTriggerRate(
     spec,
     d.runner,
     d.parse,
-    d.runError,
+    d,
     d.harness ?? "claude-code",
     opts.host,
   );

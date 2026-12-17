@@ -27,6 +27,7 @@ import {
   CODEX_TRIGGER_RATE_EXPERIMENTAL,
   codexLiveDriver,
 } from "./eval.js";
+import { readModelRun } from "../../core/parsed-model-run.js";
 
 // Real plain turn.
 const PLAIN = [
@@ -60,11 +61,15 @@ const SKILL = [
 test("parseCodexEvalRun reads a plain turn (agent_message + usage)", () => {
   const r = parseCodexEvalRun({ stdout: PLAIN });
   assert.equal(r.output, "HELLO_CODEX");
-  assert.equal(r.turns, 1);
+  assert.deepEqual(r.turns, { state: "reported", value: 1 });
   assert.deepEqual(r.toolCalls, []);
-  assert.equal(r.usage.inputTokens, 11625);
-  assert.equal(r.usage.outputTokens, 8);
-  assert.equal(r.usage.cacheReadTokens, 4992); // cached_input_tokens
+  assert.deepEqual(r.usage.tokens, {
+    state: "reported",
+    value: { input: 11625, output: 8 },
+  });
+  // Guards (P0): Codex reports cached reads but never cache writes, so the
+  // cache pair is unreported rather than a write count of 0.
+  assert.equal(r.usage.cacheTokens.state, "unreported");
 });
 
 test("parseCodexEvalRun reads a tool turn, deduping item.started/completed", () => {
@@ -87,6 +92,11 @@ test("codexSkillFired detects a skill via its SKILL.md read", () => {
     codexSkillFired(parseCodexEvalRun({ stdout: PLAIN }), "x"),
     false,
   );
+});
+
+test("codexLiveDriver.skillId is the bare skill name, as its fire carries it", () => {
+  // Firing is the SKILL.md read, which names the skill's directory only.
+  assert.equal(codexLiveDriver.skillId?.("foo", { name: "myplugin" }), "foo");
 });
 
 test("codexRunError detects a rate-limit / errored turn (not a clean miss)", () => {
@@ -137,9 +147,35 @@ test("installCodexSkills materializes a plugin's skills into <cwd>/.agents/skill
 });
 
 test("paid_codexEvalDriver wires the codex parser + rate-limit detector", () => {
-  assert.equal(paid_codexEvalDriver.parse, parseCodexEvalRun);
   assert.equal(paid_codexEvalDriver.runError, codexRunError);
   assert.equal(typeof paid_codexEvalDriver.runner, "function");
+  const out = { code: 0, stdout: SKILL };
+  // Guards: the engine reads the driver's run through the parser that says
+  // what Codex did not report.
+  assert.deepEqual(
+    readModelRun(paid_codexEvalDriver.parse, out, "codex"),
+    parseCodexEvalRun(out),
+  );
+});
+
+test("paid_codexEvalDriver.parse returns the plain numbers a wrapping adapter reads", () => {
+  const plain = paid_codexEvalDriver.parse({ code: 0, stdout: SKILL });
+  // Guards: the public read keeps the shape it had before `Reported`, so an
+  // adapter doing arithmetic on it gets numbers, never NaN.
+  assert.equal(plain.turns, 2);
+  assert.deepEqual(plain.usage, {
+    costUsd: 0,
+    durationMs: 0,
+    inputTokens: 23704,
+    outputTokens: 110,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 16640,
+  });
+  assert.equal(plain.costObserved, false);
+  assert.equal(
+    paid_codexEvalDriver.parse({ code: 0, stdout: "" }).usage.inputTokens,
+    0,
+  );
 });
 
 test("paid_codexEvalDriver flags trigger-rate EXPERIMENTAL (Codex-only, not supported)", () => {
@@ -160,9 +196,10 @@ test("paid_codexEvalDriver flags trigger-rate EXPERIMENTAL (Codex-only, not supp
 test("parseCodexEvalRun is tolerant + returns the Claude-shaped contract", () => {
   const r = parseCodexEvalRun({ stdout: "not json\n{ broken \nplain reply  " });
   assert.equal(r.output, "not json\n{ broken \nplain reply"); // fallback to trimmed stdout
-  assert.equal(r.turns, 0);
+  // Guards (P0): a stream with no `turn.completed` reports no turn count.
+  assert.equal(r.turns.state, "unreported");
+  assert.equal(r.usage.tokens.state, "unreported");
   assert.deepEqual(Object.keys(r).sort(), [
-    "costObserved",
     "hooks",
     "output",
     "replies",
@@ -174,8 +211,8 @@ test("parseCodexEvalRun is tolerant + returns the Claude-shaped contract", () =>
   ]);
 });
 
-// testbud#416: codex reports tokens and never USD, so its 0 is "not reported"
-// and a cost ceiling must not read it as a free run.
+// testbud#416: codex reports tokens and never USD, so a cost ceiling must not
+// read its run as a free one.
 test("parseCodexEvalRun says the run reported no cost", () => {
   const done = parseCodexEvalRun({
     stdout: JSON.stringify({
@@ -183,8 +220,12 @@ test("parseCodexEvalRun says the run reported no cost", () => {
       usage: { input_tokens: 10, output_tokens: 2 },
     }),
   });
-  assert.equal(done.costObserved, false);
-  assert.equal(done.usage.inputTokens, 10);
+  // Guards (P0): no USD from Codex is unreported, never $0.
+  assert.equal(done.usage.costUsd.state, "unreported");
+  assert.deepEqual(done.usage.tokens, {
+    state: "reported",
+    value: { input: 10, output: 2 },
+  });
 });
 
 test("Codex model access is the user's own subscription, whatever the environment says", () => {

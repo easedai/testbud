@@ -47,9 +47,21 @@ import { join } from "node:path";
 
 import { sha256short, type SHA256Hash } from "./core/hash.js";
 import type { TrackedInputs } from "./core/eval-tracked.js";
-import { trackedOf } from "./eval-lock-tracked.js";
+import {
+  assertLockVersion,
+  SPEC_LOCK_VERSION,
+  versionedTracked,
+} from "./eval-lock-version.js";
+
+export {
+  LOCK_VERSION,
+  SPEC_LOCK_VERSION,
+  TRACKED_LOCK_VERSION,
+} from "./eval-lock-version.js";
 import { canonical } from "./eval-cache.js";
-import { isEvalScript } from "./source-kinds.js";
+import { isEvalInputFile } from "./source-kinds.js";
+
+export { isEvalInputFile } from "./source-kinds.js";
 
 /**
  * Lock mode: never touch the lock / verify-only (CI) / record-and-write (local).
@@ -83,21 +95,6 @@ export interface EvalLockOptions {
    */
   readonly env?: readonly string[];
 }
-
-/**
- * On-disk lock-format version, salted into nothing (the lock is keyed by name,
- * not by hash) but VALIDATED on read so an incompatible shape fails loud rather
- * than deserializing into a stale structure. Bump on a breaking shape change.
- *
- * Version 2 adds `tracked` (the code, reads and declared env an eval depends
- * on). A lock with nothing tracked is still written as version 1, byte for
- * byte as before, and both versions are read; a testbud that knows only
- * version 1 refuses a version 2 lock rather than replay it unchecked.
- */
-export const LOCK_VERSION = 1;
-
-/** The version of a lock that carries {@link EvalLock.tracked}. */
-export const TRACKED_LOCK_VERSION = 2;
 
 /** Default directory for committed eval locks (tracked, NOT gitignored). */
 export const DEFAULT_LOCK_DIR = ".testbud/eval-locks";
@@ -165,6 +162,13 @@ export interface EvalLock {
   readonly name: string;
   /** Hash of the model-affecting inputs ({@link evalInputsHash}). */
   readonly inputsHash: string;
+  /**
+   * Hash of every value the spec holds that is not a knob (`./eval-spec-lock.ts`):
+   * a check's argument, a setting, a value an eval file computed from the
+   * environment. Absent on a lock recorded before version 3, which replays
+   * with a note on every `--check`.
+   */
+  readonly specHash?: string;
   /** The model id the report was produced against (for the drift warning). */
   readonly model: string;
   /**
@@ -239,21 +243,8 @@ export function readLock(dir: string, name: string): EvalLock | null {
   // NEVER replays the wrong eval's report. The stored name is the source of truth.
   if (obj.name !== name) return null;
   const lock = obj as unknown as EvalLock;
-  const tracked = trackedOf(
-    path,
-    obj.version === TRACKED_LOCK_VERSION,
-    obj.tracked,
-  );
+  const tracked = versionedTracked(path, obj);
   return tracked === undefined ? lock : { ...lock, tracked };
-}
-
-/** Both lock versions are read; any other throws with the fix. */
-function assertLockVersion(path: string, version: unknown): void {
-  if (version === LOCK_VERSION || version === TRACKED_LOCK_VERSION) return;
-  throw new Error(
-    `eval lock: ${path} has unsupported version ${String(version)} ` +
-      `(expected ${String(LOCK_VERSION)} or ${String(TRACKED_LOCK_VERSION)}) — re-run \`testbud eval --update\``,
-  );
 }
 
 /**
@@ -278,18 +269,6 @@ export function anyLocksCommitted(dir: string): boolean {
 export function countLocks(dir: string): number {
   if (!existsSync(dir)) return 0;
   return readdirSync(dir).filter((f) => f.endsWith(".lock.json")).length;
-}
-
-/**
- * Does an edited path plausibly change an eval's INPUTS — so a committed lock may
- * now be stale? Two surfaces feed the hash: a skill's trigger surface (`SKILL.md`)
- * and the eval script that holds the prompts/spec (`*.eval.{mjs,cjs,js,mts,cts,ts}`).
- * Pure (string-only) so the nudge hook stays cheap and never runs an eval script.
- */
-export function isEvalInputFile(path: string): boolean {
-  const p = path.replace(/\\/g, "/");
-  if (/(^|\/)SKILL\.md$/.test(p)) return true;
-  return isEvalScript(p.split("/").pop() ?? "");
 }
 
 /**
@@ -330,6 +309,7 @@ export function writeLock(dir: string, lock: EvalLock): void {
 export function buildLock(args: {
   readonly name: string;
   readonly inputsHash: string;
+  readonly specHash: string;
   readonly model: string;
   readonly effort?: string | number;
   readonly harnessVersionKey: string;
@@ -340,8 +320,8 @@ export function buildLock(args: {
 }): EvalLock {
   const { tracked, ...rest } = args;
   return tracked === undefined
-    ? { version: LOCK_VERSION, ...rest }
-    : { version: TRACKED_LOCK_VERSION, ...rest, tracked };
+    ? { version: SPEC_LOCK_VERSION, ...rest }
+    : { version: SPEC_LOCK_VERSION, ...rest, tracked };
 }
 
 /** What the lock layer decides an entry point should do for this run. */

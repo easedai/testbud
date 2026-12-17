@@ -56,15 +56,14 @@ export type ArmSettingsField<A extends HarnessAdapter, All extends HarnessAdapte
 
 // @public
 export interface ArmUsage {
-    // (undocumented)
+    readonly costUnreportedRuns?: number;
     readonly meanCostUsd: number;
-    // (undocumented)
     readonly meanDurationMs: number;
+    readonly tokensUnreportedRuns?: number;
     // (undocumented)
     readonly totalCacheCreationTokens: number;
     // (undocumented)
     readonly totalCacheReadTokens: number;
-    // (undocumented)
     readonly totalCostUsd: number;
     // (undocumented)
     readonly totalInputTokens: number;
@@ -159,7 +158,7 @@ export interface CheckVocabulary {
     readonly cost: (opts: {
         readonly maxUsd: number;
     }) => Check<{
-        readonly usage: EvalUsage;
+        readonly usage: EvalUsage | RunUsage;
     }>;
     readonly delivered: () => Check<Pick<HookRunResult, "delivery" | "exitCode" | "ran" | "conditionReason">>;
     readonly egress: (opts: EgressOptions) => Check<{
@@ -171,7 +170,7 @@ export interface CheckVocabulary {
     readonly latency: (opts: {
         readonly maxMs: number;
     }) => Check<{
-        readonly usage: EvalUsage;
+        readonly usage: EvalUsage | RunUsage;
     }>;
     readonly mcp: (server: string, toolName: string) => Check<Trace>;
     readonly onlyTools: (allowed: readonly string[]) => Check<Trace>;
@@ -183,7 +182,7 @@ export interface CheckVocabulary {
     readonly skill: (id: string) => Check<Trace>;
     readonly subagent: (name: string, checks: readonly Check<Trace>[]) => Check<Trace>;
     readonly tokens: (budget: TokenBudget) => Check<{
-        readonly usage: EvalUsage;
+        readonly usage: EvalUsage | RunUsage;
     }>;
     readonly tool: (name: string | Readonly<RegExp>, opts?: ToolOptions) => Check<Trace>;
     readonly toolSequence: (names: readonly (string | Readonly<RegExp>)[]) => Check<Trace>;
@@ -304,6 +303,9 @@ export interface DeclaredHook {
 export function defineEval(def: AnyEvalDefinitionInput): {
     [K in EvalKind]: EvalDefinition<K>;
 }[EvalKind];
+
+// @public
+export function defineEval<C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
 
 // @public
 export type DeliveryChannel =
@@ -441,7 +443,9 @@ export interface EvalLockOptions {
 // @public
 export interface EvalMeasurements {
     readonly measureSelectionMatrix?: SelectionMatrixSpec;
+    // @deprecated
     readonly measureTriggerRate?: TriggerRateSpec;
+    // @deprecated
     readonly runEval?: EvalSpec;
 }
 
@@ -808,6 +812,20 @@ export type JudgeFn = (opts: {
     reason?: string;
 };
 
+// Warning: (ae-forgotten-export) The symbol "EvalDef" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type KitEvalDefinition<C, V, R> = EvalDef<C, V, R> & {
+    readonly [EVAL_DEFINITION]: true;
+};
+
+// @public
+export type KitEvalInput<C, V, R> = EvalDef<C, V, R> & {
+    readonly [P in EvalKind]?: never;
+} & {
+    readonly evalDriver?: never;
+};
+
 // @public
 export interface LoadedExtension {
     readonly digest: string;
@@ -987,6 +1005,16 @@ export interface RegressionCaseSpec {
 }
 
 // @public
+export type Reported<T> = {
+    readonly state: "reported";
+    readonly value: T;
+} | {
+    readonly state: "unreported";
+    readonly harness: string;
+    readonly why: string;
+};
+
+// @public
 export interface RepoWorkspace {
     readonly deps: {
         readonly kind: "node-modules";
@@ -1060,6 +1088,20 @@ export interface RunScriptOptions {
     readonly timeoutMs?: number;
     readonly trusted?: boolean;
     readonly writable?: readonly string[];
+}
+
+// @public
+export interface RunUsage {
+    readonly cacheTokens: Reported<{
+        readonly creation: number;
+        readonly read: number;
+    }>;
+    readonly costUsd: Reported<number>;
+    readonly durationMs: number;
+    readonly tokens: Reported<{
+        readonly input: number;
+        readonly output: number;
+    }>;
 }
 
 // @public
@@ -1465,7 +1507,7 @@ export interface WritesOptions {
 //
 // src/core/harness-test-spec.ts:158:3 - (ae-forgotten-export) The symbol "ExtensionsField" needs to be exported by the entry point index.d.ts
 // src/core/harness-test-spec.ts:160:3 - (ae-forgotten-export) The symbol "ScriptedTurn" needs to be exported by the entry point index.d.ts
-// src/eval.ts:391:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
+// src/eval.ts:418:3 - (ae-forgotten-export) The symbol "EvalAdapter" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:105:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
 // src/run-hook.ts:114:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 

@@ -1,0 +1,135 @@
+/**
+ * The eval lock for a six-concept eval: the engine's `KitLock` port, over the
+ * same `withEvalLock` the other measurements go through. `--check` hands
+ * the engine the recorded run, whose statistics it judges the CURRENT
+ * `assert` over, or fails stale; it never starts the harness. `--update` runs
+ * the plan and records its report and bill.
+ *
+ * The plan and the definition's own values are hashed by
+ * `KIT_LOCK_SPEC` and the run recorded by `./core/eval-kit/record.ts`,
+ * both through the lock's one value encoder; the definition's `lock.env` is
+ * read as a measurement's is.
+ * Its spec has no required `name`, so the lock is keyed by the eval's `name`
+ * or else by the eval FILE that declares it (`evalLockName`).
+ */
+import type {
+  KitLock,
+  KitLocked,
+  KitOutcome,
+  KitRan,
+  LockedPlan,
+} from "./core/eval-kit/engine.js";
+import type { EvalDef } from "./core/eval-kit/def.js";
+import { recordOfEntry, type LockEntry } from "./core/eval-kit/record.js";
+import { resolveLock, withEvalLock } from "./eval.js";
+import {
+  COVERED,
+  DISK_SPEC_IO,
+  KIT_PLAN_LOCK_SPEC,
+  KNOB,
+  LOCAL_ENV,
+  LOCK_CONFIG,
+  kitLockValue,
+} from "./eval-spec-lock.js";
+import { vocab as v, type FieldsOf } from "./core/spec-encode.js";
+
+/** What keys a six-concept eval's lock, and what it runs on. */
+export interface KitLockKey {
+  /** The definition: its values that steer a run are hashed, and its `lock` read. */
+  readonly def: EvalDef<unknown, unknown, unknown>;
+  /** The eval's `name`, else its file's path; none outside `testbud eval`. */
+  readonly name: string | undefined;
+  /** The harness the runs drive: a lock recorded on one never replays on another. */
+  readonly harness: string;
+  readonly model: string;
+  readonly effort?: string | number;
+}
+
+/**
+ * A six-concept eval's definition-level values: each one that steers a run
+ * (where it runs, what it may spend, its sandbox, whether `run.sh` may run on
+ * the host) is hashed; the rest is in the plan, is code, or is a knob.
+ */
+const KIT_DEF_LOCK_SPEC = v.struct({
+  name: LOCK_CONFIG,
+  lock: LOCK_CONFIG,
+  // In the plan: the cases, one request each, the trial count and `missing`.
+  cases: COVERED,
+  task: COVERED,
+  trials: COVERED,
+  missing: COVERED,
+  // Code, which the lock tracks as the eval file's; a piece's options are in the plan.
+  score: v.code(),
+  report: v.code(),
+  // Judged over the recorded statistics as it reads NOW: a changed bar is a valid replay.
+  assert: v.omit("verdict"),
+  skipIf: v.optional(v.code()),
+  model: v.optional(v.text()),
+  effort: v.optional(v.data()),
+  maxCostUsd: v.optional(v.number()),
+  env: LOCAL_ENV,
+  sandbox: v.optional(v.data()),
+  // Whether a check's `run.sh` may run on the host: its presence moves scores, its reason is prose.
+  unconfinedSh: v.optional(v.struct({ reason: v.omit("note") })),
+  concurrency: KNOB,
+} satisfies FieldsOf<EvalDef<unknown, unknown, unknown>>);
+
+/** What a six-concept eval's lock hashes: its plan and its definition's own values. */
+const KIT_LOCK_SPEC = v.struct({
+  plan: KIT_PLAN_LOCK_SPEC,
+  def: KIT_DEF_LOCK_SPEC,
+});
+
+const UNNAMED =
+  "testbud eval --check: a cases/task/score/report eval is locked by its " +
+  "`name` or by the eval file that declares it; run it as " +
+  "`testbud eval <file> --check`, or give it a `name`.";
+
+const isObject = (x: unknown): x is object =>
+  typeof x === "object" && x !== null;
+
+/** The `withEvalLock` arguments for `key` and `planned`. */
+const lockArgs = (key: KitLockKey, planned: LockedPlan) => ({
+  name: key.name,
+  unnamed: UNNAMED,
+  inputs: { measurement: "eval-kit", harness: key.harness },
+  spec: {
+    field: KIT_LOCK_SPEC,
+    // By its string keys: a runner's brand is a symbol.
+    value: {
+      plan: kitLockValue(planned),
+      def: Object.fromEntries(Object.entries(key.def)),
+    },
+    io: DISK_SPEC_IO,
+  },
+  model: key.model,
+  effort: key.effort,
+  lock: resolveLock(
+    key.def.lock?.env === undefined ? undefined : { env: key.def.lock.env },
+  ),
+  refuse: (e: LockEntry) => (e.kind === "unrecorded" ? e.why : undefined),
+});
+
+/** The lock over `key`, in the mode and directory the environment sets. */
+export function kitLock(key: KitLockKey): KitLock {
+  return async <R>(
+    planned: LockedPlan,
+    run: () => Promise<KitRan<R>>,
+  ): Promise<KitLocked<R>> => {
+    // The entry a fresh run hands the lock, mapped back to the run it came
+    // from; an entry the lock returns that is not here was read from disk.
+    const fresh = new WeakMap<object, KitOutcome<R>>();
+    const entry: unknown = await withEvalLock<LockEntry>(
+      lockArgs(key, planned),
+      async () => {
+        const ran = await run();
+        fresh.set(ran.entry, ran.outcome);
+        return ran.entry;
+      },
+    );
+    const live = isObject(entry) ? fresh.get(entry) : undefined;
+    return live === undefined
+      ? { kind: "replayed", record: recordOfEntry(entry) }
+      : { kind: "ran", outcome: live };
+  };
+}

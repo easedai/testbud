@@ -63,7 +63,18 @@
  * report of `paid_runEval` whichever way it was scored. They replaced eleven narrower helpers
  * (v50), and `assertTriggerRate` / `readBaseline` / `writeBaseline` folded into them (v52).
  *
- * The report TYPES are not here: they are declared in core and exported from
+ * ## The eval kit, and what it replaces
+ *
+ * An eval is also described as its parts — `defineEval({ cases, trials, task,
+ * score, report, assert })` — built from `scorer`, `aggregator` and `stat`, or
+ * spread from a battery: `abTest` (two arms, field by field) and `triggerRate`
+ * (does a skill fire). Every number in such a report is a `Stat`, which is
+ * unmeasured rather than 0 when no run was scored. The kit is free: it builds
+ * a description, and only `testbud eval` or `paid_runEval` runs it. It
+ * replaces the `runEval` and `measureTriggerRate` keys and the four readers;
+ * those keep working, are `@deprecated`, and are deleted at the next major.
+ *
+ * The old report TYPES are not here: they are declared in core and exported from
  * the root, because `defineEval` and `testbudMatchers` speak them too, and one
  * name has one door. Import `type { EvalReport } from "testbud"`.
  *
@@ -72,7 +83,11 @@
  * `testbud/harness/claude-code`, because those surfaces are chosen by harness.
  */
 import { withTestbudRunner } from "../core/eval-load-phase.js";
-import type { EvalDefinition, EvalKind } from "../eval-define.js";
+import type {
+  EvalDefinition,
+  EvalKind,
+  KitEvalDefinition,
+} from "../eval-define.js";
 import { trialsOverride } from "../eval-entry.js";
 import {
   publicExitCodeOf,
@@ -81,9 +96,25 @@ import {
 } from "../eval-run.js";
 import { evalHost } from "../host/workspace-host.io.js";
 import { diskView } from "../host/disk-view.io.js";
+import type { EvalReport, TriggerRateReport } from "../core/eval-report.js";
+import {
+  compare as compareReports,
+  assertNoRegression as noRegression,
+  type ArmComparison,
+  type RegressionGate,
+  type TriggerDiff,
+  type TriggerRateGate,
+} from "../eval-readers.js";
+import {
+  assertImproves as improves,
+  type ImprovesGate,
+} from "../eval-improves.js";
+import { assertRates as rates, type ArmRateGate } from "../eval-rate-gate.js";
+import { evalKitMachine } from "../host/eval-kit-machine.io.js";
 
 // --- the runner: the programmatic door to what `testbud eval` runs ---
 
+/* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
  * Run one eval DESCRIPTION — the value `defineEval({ … })` returns, which an
  * eval file default-exports — exactly as `testbud eval` runs that file: the
@@ -108,8 +139,27 @@ import { diskView } from "../host/disk-view.io.js";
  */
 export function paid_runEval(
   definition: { [K in EvalKind]: EvalDefinition<K> }[EvalKind],
+  options?: { readonly trials?: number },
+): Promise<EvalOutcome>;
+/**
+ * Run a six-concept eval DESCRIPTION (`defineEval({ cases, task, score,
+ * report, … })`) as `testbud eval` runs it, on the default harness. Spends
+ * money. Missing evidence and a claim that is not TRUE both end `failed`,
+ * with `process.exitCode` set as above.
+ *
+ * @public
+ */
+export function paid_runEval<C, V, R>(
+  definition: KitEvalDefinition<C, V, R>,
+  options?: { readonly trials?: number },
+): Promise<EvalOutcome<R>>;
+export function paid_runEval(
+  definition:
+    | { [K in EvalKind]: EvalDefinition<K> }[EvalKind]
+    | KitEvalDefinition<unknown, unknown, unknown>,
   options: { readonly trials?: number } = {},
-): Promise<EvalOutcome> {
+): Promise<EvalOutcome<unknown>> {
+  /* eslint-enable no-redeclare */
   return withTestbudRunner("eval-programmatic", async () => {
     const outcome = await runDefinition(definition, {
       label: "paid_runEval",
@@ -119,6 +169,10 @@ export function paid_runEval(
       host: evalHost,
       viewOf: diskView,
       notADescription: notADescription,
+      // A cases/task/score/report eval runs on the default harness, its
+      // trees laid out on this machine.
+      adapter: defaultAdapter,
+      machine: evalKitMachine,
     });
     if (outcome.kind === "failed" || outcome.kind === "refused")
       // The door's contract, at the composition root: the caller's script fails
@@ -139,6 +193,11 @@ function notADescription(why: string): string {
     `  See docs/api/migrating.md § Migrating to v57.`
   );
 }
+
+// The old names below are declared here, not re-exported, because a
+// `@deprecated` tag on a re-export reaches no editor and no linter: only a
+// declaration carries it. Each type is the old signature, checked against the
+// function it names, so the two cannot drift.
 
 /**
  * The model-graded judge (harness-agnostic — grades text against a rubric).
@@ -173,7 +232,40 @@ export type { EvalOutcome } from "../eval-run.js";
 export type { AnyReport } from "../eval-entry.js";
 
 // --- reading the report: free, so unprefixed ---
-export { compare, assertNoRegression } from "../eval-readers.js";
+
+/**
+ * How far apart two arms of one report are, per metric, and whether the gap is
+ * beyond the noise; or, given two trigger-rate reports, which prompts a change
+ * gained and lost.
+ *
+ * @deprecated Read the `Stat`s a `defineEval` report holds (`abTest` puts the
+ * per-metric verdict in `report.deltas`). Deleted at the next major.
+ * @public
+ */
+export const compare: {
+  (
+    report: EvalReport,
+    baseline: string,
+    arm: string,
+    opts?: {
+      readonly alpha?: number;
+      readonly lowerIsBetter?: readonly string[];
+    },
+  ): Readonly<Record<string, ArmComparison>>;
+  (before: TriggerRateReport, after: TriggerRateReport): TriggerDiff;
+} = compareReports;
+
+/**
+ * Gate a report against a committed baseline file; `update: true` records it.
+ *
+ * @deprecated Gate in the `assert` of a `defineEval`, on the report's `Stat`s.
+ * Deleted at the next major.
+ * @public
+ */
+export const assertNoRegression: (
+  current: EvalReport | readonly EvalReport[],
+  gate: RegressionGate,
+) => void = noRegression;
 export type {
   ArmComparison,
   TriggerDiff,
@@ -182,9 +274,29 @@ export type {
 } from "../eval-readers.js";
 export type { PowerGate } from "../eval-regression.js";
 export type { RateBound } from "../eval-rate-bound.js";
-export { assertImproves } from "../eval-improves.js";
+/**
+ * Gate one arm improving on another on a metric.
+ *
+ * @deprecated Gate in the `assert` of a `defineEval`: `abTest` puts the
+ * verdict per metric in `report.deltas`. Deleted at the next major.
+ * @public
+ */
+export const assertImproves: (report: EvalReport, opts: ImprovesGate) => void =
+  improves;
 export type { ImprovesGate } from "../eval-improves.js";
-export { assertRates } from "../eval-rate-gate.js";
+
+/**
+ * Gate an arm's checks, or a trigger-rate report's firing, on a rate.
+ *
+ * @deprecated Gate in the `assert` of a `defineEval`, on the rate `Stat`s its
+ * report holds (`triggerRate` puts the firing rate in `report.rate`). Deleted
+ * at the next major.
+ * @public
+ */
+export const assertRates: {
+  (report: EvalReport, opts: ArmRateGate): void;
+  (report: TriggerRateReport, opts: TriggerRateGate): void;
+} = rates;
 export type { RateGate, ArmRateGate } from "../eval-rate-gate.js";
 export type { BaselineFile, DiffOptions } from "../eval-baseline.js";
 // `compare`'s verdict and the interval a 0/1 metric is judged by.
@@ -220,3 +332,80 @@ export function experimental_outputStyleArms(
   return outputStyleArmsWith(path, defaultAdapter, worldHost);
 }
 export type { OutputStyleArms } from "../output-style-arms.js";
+
+// --- the eval kit: describe an eval as cases, a task, a scorer and a report ---
+// The shape that replaces the kind keys (`runEval`, `measureTriggerRate`) and
+// the report readers above. Free: each piece builds a value, and only
+// `testbud eval` (or `paid_runEval`) spends.
+
+/**
+ * The same `defineEval` as the root's, here beside the pieces it takes, so an
+ * eval file built from them imports from one door. It accepts both shapes.
+ */
+export { defineEval } from "../eval-define.js";
+export { scorer, aggregator } from "../core/eval-kit/def.js";
+export { stat } from "../core/eval-kit/stat-build.js";
+export type {
+  AgentText,
+  Run,
+  RunRequest,
+  ShResult,
+} from "../core/eval-kit/run.js";
+export type { Aggregator, ScoreContext, Scorer } from "../core/eval-kit/def.js";
+export type { Bill, UsageSummary } from "../core/eval-kit/bill.js";
+export type { CannotTell, Scored } from "../core/eval-kit/cannot-tell.js";
+export type { Coverage } from "../core/eval-kit/stat-store.js";
+export type { EvalParts } from "../core/eval-kit/pieces.js";
+export type {
+  KeyData,
+  KeySchema,
+  PieceLabel,
+  PieceMeta,
+} from "../core/eval-kit/piece.js";
+export type {
+  CaseSamples,
+  Dropped,
+  InputReader,
+  ReduceInput,
+  Sample,
+  Samples,
+} from "../core/eval-kit/samples.js";
+export type { Stat } from "../core/eval-kit/stat.js";
+export type { Joint } from "../core/eval-kit/stat.js";
+export type { Claim, ClaimOptions } from "../core/eval-kit/claim.js";
+export type { CoverageCounts } from "../core/eval-kit/stat-store.js";
+export type { DropReason } from "../core/eval-kit/samples.js";
+export type { StatFn } from "../core/eval-kit/stat-build.js";
+export type {
+  KeyIssue,
+  KeyResult,
+  ParsedMeta,
+  WithMeta,
+} from "../core/eval-kit/piece.js";
+export type { AbDeltaValue, Better } from "../core/eval-kit/ab-delta.js";
+export type {
+  MeanValue,
+  MetricValue,
+  RateValue,
+  UsageValue,
+} from "../core/eval-kit/statistics.js";
+export { abTest } from "../core/eval-kit/ab-test.js";
+export type {
+  AbArm,
+  AbReport,
+  AbTestOptions,
+  ArmedCase,
+  Field,
+} from "../core/eval-kit/ab-test.js";
+export { triggerRate } from "../eval-trigger-rate.js";
+export type {
+  LiteralSkill,
+  Register,
+  SkillId,
+  SkillIdOf,
+  TriggerCase,
+  TriggerReport,
+  TriggerRequest,
+  TriggerRateOptions,
+  TriggerWithFprReport,
+} from "../eval-trigger-rate.js";

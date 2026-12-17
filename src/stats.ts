@@ -10,87 +10,18 @@
  * A 0/1 metric is not judged here by the t-test: `verdictOf` sends it to the
  * Wilson interval (`core/evidence.ts`), because with every trial agreeing both
  * arms have zero spread and the t-test has nothing to divide by (testbud#416).
- * Welch's test stays the verdict for every other metric. The numerics (log-gamma, incomplete beta) are specialized to the argument range
- * these tests produce (a, b ≥ 0.5; x ∈ (0,1)); they are not a general library.
+ * Welch's test stays the verdict for every other metric. The t-distribution
+ * numerics live in `core/t-distribution.ts`.
  */
 import type { EvalReport, MetricStat } from "./eval.js";
 import { proportionVerdict, type Verdict } from "./core/evidence.js";
 
-// Lanczos coefficients (g = 7) for log-gamma; sufficient for the beta args here.
-const LANCZOS = [
-  676.5203681218851, -1259.1392167224028, 771.32342877765313,
-  -176.61502916214059, 12.507343278686905, -0.13857109526572012,
-  9.9843695780195716e-6, 1.5056327351493116e-7,
-];
+import { tPValueTwoSided } from "./core/t-distribution.js";
 
-/** Log-gamma via Lanczos. Valid for x ≥ 0.5 (all args used below satisfy this). */
-function lgamma(x: number): number {
-  const g = 7;
-  const xm1 = x - 1;
-  const base = LANCZOS.reduce(
-    (acc, c, i) => acc + c / (xm1 + i + 1),
-    0.99999999999980993,
-  );
-  const tt = xm1 + g + 0.5;
-  return (
-    0.5 * Math.log(2 * Math.PI) +
-    (xm1 + 0.5) * Math.log(tt) -
-    tt +
-    Math.log(base)
-  );
-}
-
-/** Continued fraction for the incomplete beta (Numerical Recipes betacf). */
-function betacf(a: number, b: number, x: number): number {
-  const MAXIT = 200;
-  const EPS = 1e-12;
-  const qab = a + b;
-  const qap = a + 1;
-  const qam = a - 1;
-  let c = 1;
-  let d = 1 / (1 - (qab * x) / qap);
-  let h = d;
-  for (let m = 1; m <= MAXIT; m++) {
-    const m2 = 2 * m;
-    let aa = (m * (b - m) * x) / ((qam + m2) * (a + m2));
-    d = 1 / (1 + aa * d);
-    c = 1 + aa / c;
-    h *= d * c;
-    aa = (-(a + m) * (qab + m) * x) / ((a + m2) * (qap + m2));
-    d = 1 / (1 + aa * d);
-    c = 1 + aa / c;
-    const del = d * c;
-    h *= del;
-    if (Math.abs(del - 1) < EPS) break;
-  }
-  return h;
-}
-
-/** Regularized incomplete beta I_x(a, b) ∈ [0, 1]. */
-export function regularizedIncompleteBeta(
-  a: number,
-  b: number,
-  x: number,
-): number {
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
-  const front = Math.exp(
-    lgamma(a + b) -
-      lgamma(a) -
-      lgamma(b) +
-      a * Math.log(x) +
-      b * Math.log(1 - x),
-  );
-  return x < (a + 1) / (a + b + 2)
-    ? (front * betacf(a, b, x)) / a
-    : 1 - (front * betacf(b, a, 1 - x)) / b;
-}
-
-/** Two-sided p-value for Student's t with `df` degrees of freedom. */
-export function tPValueTwoSided(t: number, df: number): number {
-  if (df <= 0) return 1;
-  return regularizedIncompleteBeta(df / 2, 0.5, df / (df + t * t));
-}
+export {
+  regularizedIncompleteBeta,
+  tPValueTwoSided,
+} from "./core/t-distribution.js";
 
 /** The verdict on one arm-vs-baseline comparison for a single metric. */
 export interface Comparison {

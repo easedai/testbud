@@ -244,3 +244,45 @@ test("`node x.eval.mjs` fails LOUDLY instead of doing nothing", () => {
   // …and the free syntax check people SHOULD be using still works on it.
   assert.equal(spawnSync("node", ["--check", f]).status, 0);
 });
+
+// --- the six-concept form ------------------------------------------------------
+
+/** A six-concept definition whose every piece throws if anything calls it. */
+function throwingKitDef(): Record<string, unknown> {
+  const harness = (): never => {
+    throw new Error("a piece ran at definition time");
+  };
+  return {
+    cases: harness,
+    trials: 2,
+    task: harness,
+    score: harness,
+    report: harness,
+    assert: harness,
+    skipIf: harness,
+  };
+}
+
+test("declaring a six-concept eval executes nothing: every piece throws and none is called", () => {
+  // Guards: C4 — defineEval of the new form builds a value; it never calls cases, task, score, report, assert or skipIf.
+  const def: unknown = Reflect.apply(defineEval, undefined, [throwingKitDef()]);
+  assert.equal(isEvalDefinition(def), true);
+});
+
+test("defineEval parses the six-concept form when it is declared", () => {
+  const bad = (patch: Record<string, unknown>) => () => {
+    Reflect.apply(defineEval, undefined, [{ ...throwingKitDef(), ...patch }]);
+  };
+  // Guards: a NaN share, zero trials and a misspelt key fail at the declaration, before any run.
+  assert.throws(bad({ missing: Number.NaN }), TypeError);
+  assert.throws(bad({ trials: 0 }), TypeError);
+  assert.throws(bad({ asert: () => [] }), TypeError);
+});
+
+test("the old form is untouched by the six-concept parse", () => {
+  // Guards: a runEval description with no cases/task/score/report key is branded as before.
+  assert.equal(
+    Result.isSuccess(declaredEval(defineEval({ runEval: SPEC }))),
+    true,
+  );
+});

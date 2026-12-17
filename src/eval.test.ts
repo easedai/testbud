@@ -11,6 +11,7 @@ import { evalHost } from "./host/workspace-host.io.js";
 import { withTestbudRunner } from "./core/eval-load-phase.js";
 import { foreignRunnerRefusal } from "./core/foreign-runner.js";
 import assert from "node:assert/strict";
+import { readModelRun } from "./core/parsed-model-run.js";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createServer, type Server } from "node:net";
 // eslint-disable-next-line local/harness-scope -- the subject is the harness runEval drives, which is the default
@@ -35,7 +36,8 @@ import { tmpdir } from "node:os";
 import { ContainerRefusalError } from "./eval-container.js";
 import { claudeCodeLiveDriver } from "./eval.js";
 import { experimental_verdict } from "./stats.js";
-import type { Trace } from "./core/eval-driver.js";
+import type { RunUsage, Trace } from "./core/eval-driver.js";
+import { costFromEvalReport, formatCostSummary } from "./eval-cost.js";
 import { delimiter, join } from "node:path";
 
 import {
@@ -64,9 +66,12 @@ import {
   type RunOut,
   type ParsedModelRun,
   type ModelOutputParser,
+  legacyUsage,
   spawnAgent,
   closedRun,
   startFailure,
+  claudeRunError,
+  claudeEvalDriver,
   buildAgentArgs,
   parseClaudeRun,
 } from "./eval.js";
@@ -144,6 +149,8 @@ const zeroUsage = {
   totalOutputTokens: 0,
   totalCacheCreationTokens: 0,
   totalCacheReadTokens: 0,
+  costUnreportedRuns: 0,
+  tokensUnreportedRuns: 0,
 };
 
 test("aggregateStats reports mean, sample std, se, and n", () => {
@@ -438,7 +445,7 @@ test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trac
       }),
     );
     return {
-      turns: calls.length,
+      turns: { state: "reported", value: calls.length },
       output: out.stdout,
       replies: { observable: true, items: [] },
       toolCalls: calls,
@@ -464,6 +471,57 @@ test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trac
   assert.ok(Math.abs(report.rate - 2 / 3) < 1e-9); // 2 of 3 fired, via the custom parser
 });
 
+test("measureTriggerRateWith reads a parser in the earlier spelling as it meant", async () => {
+  // A parser written before `turns` and `usage` could say "not reported":
+  // plain numbers, and `costObserved: false` for a run whose cost was not
+  // written. Every "fire" run reports 4 turns and $0.1; every other run
+  // reports no cost.
+  const runner = (a: AgentRunArgs): Promise<RunOut> =>
+    Promise.resolve({ code: 0, stdout: a.task });
+  const earlier = (out: RunOut): ParsedModelRun => {
+    const fire = out.stdout.includes("fire");
+    return {
+      turns: fire ? 4 : 1,
+      output: out.stdout,
+      replies: { observable: true, items: [] },
+      toolCalls: [],
+      hooks: { observable: true, declared: [], fired: [] },
+      subagents: [],
+      usage: {
+        costUsd: fire ? 0.1 : 0,
+        durationMs: 0,
+        inputTokens: 5,
+        outputTokens: 7,
+        cacheCreationTokens: 0,
+        cacheReadTokens: 0,
+      },
+      ...(fire ? {} : { costObserved: false }),
+    };
+  };
+  const report = await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["fire one", "ignore this", "fire two"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: (t) => t.turns === 4,
+      trials: 1,
+      spacingSec: 0,
+    },
+    runner,
+    earlier,
+  );
+  // Guards: a plain-number turn count is a reported one, read by the check.
+  assert.ok(Math.abs(report.rate - 2 / 3) < 1e-9);
+  // Guards (P0): `costObserved: false` is an unreported cost, never a $0 run;
+  // an absent `costObserved` is a reported cost, as it always was.
+  assert.ok(Math.abs(report.usage.totalCostUsd - 0.2) < 1e-9);
+  assert.equal(report.usage.costUnreportedRuns, 1);
+  assert.equal(report.usage.totalInputTokens, 15);
+  assert.equal(report.usage.tokensUnreportedRuns, 0);
+});
+
 test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", async () => {
   // A "boom" prompt errors; runError flags it. It must be dropped from n, not
   // scored as a recall-0 miss — the Codex usage-limit class of bug.
@@ -473,7 +531,7 @@ test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", a
       stdout: a.task.includes("boom") ? "RUN_ERROR" : "FIRED",
     });
   const parse: ModelOutputParser = (out) => ({
-    turns: 1,
+    turns: { state: "reported", value: 1 },
     output: out.stdout,
     replies: { observable: true, items: [] },
     toolCalls: out.stdout.includes("FIRED")
@@ -481,14 +539,7 @@ test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", a
       : [],
     hooks: { observable: true, declared: [], fired: [] },
     subagents: [],
-    usage: {
-      costUsd: 0,
-      durationMs: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
-    },
+    usage: NO_USAGE_RUN,
   });
   const report = await fakeTrigger(
     {
@@ -519,7 +570,7 @@ test("measureTriggerRateWith: irrelevant prompts that all errored measure no fal
       stdout: a.task.includes("boom") ? "RUN_ERROR" : "FIRED",
     });
   const parse: ModelOutputParser = (out) => ({
-    turns: 1,
+    turns: { state: "reported", value: 1 },
     output: out.stdout,
     replies: { observable: true, items: [] },
     toolCalls: out.stdout.includes("FIRED")
@@ -568,7 +619,7 @@ test("measureTriggerRate dispatches a custom { evalDriver } (the codex seam)", a
       evalDriver: {
         runner: () => Promise.resolve({ code: 0, stdout: "OK" }),
         parse: (out) => ({
-          turns: 1,
+          turns: { state: "reported", value: 1 },
           output: out.stdout,
           replies: { observable: true, items: [] },
           toolCalls: [
@@ -576,14 +627,7 @@ test("measureTriggerRate dispatches a custom { evalDriver } (the codex seam)", a
           ],
           hooks: { observable: true, declared: [], fired: [] },
           subagents: [],
-          usage: {
-            costUsd: 0,
-            durationMs: 0,
-            inputTokens: 0,
-            outputTokens: 0,
-            cacheCreationTokens: 0,
-            cacheReadTokens: 0,
-          },
+          usage: NO_USAGE_RUN,
         }),
       },
     },
@@ -840,7 +884,7 @@ test("a checks-scored run aggregates usage like any other (the cost source)", as
     num_turns: 1,
   }).replace(
     /}$/,
-    ',"total_cost_usd":0.02,"duration_ms":1000,"usage":{"input_tokens":100,"output_tokens":50,"cache_read_input_tokens":10}}',
+    ',"total_cost_usd":0.02,"duration_ms":1000,"usage":{"input_tokens":100,"output_tokens":50,"cache_creation_input_tokens":0,"cache_read_input_tokens":10}}',
   );
   const runner = (): Promise<{ code: number; stdout: string }> =>
     Promise.resolve({ code: 0, stdout: stream });
@@ -861,7 +905,44 @@ test("a checks-scored run aggregates usage like any other (the cost source)", as
   assert.equal(usage?.totalInputTokens, 200);
   assert.equal(usage?.totalOutputTokens, 100);
   assert.equal(usage?.totalCacheReadTokens, 20);
-  assert.equal(usage?.meanDurationMs, 1000);
+  // The duration is the engine's own wall clock, never the harness's claim.
+  assert.equal(typeof usage?.meanDurationMs, "number");
+  assert.equal(usage?.costUnreportedRuns, 0);
+});
+
+test("claudeEvalDriver.parse returns the plain numbers a wrapping adapter reads", () => {
+  const stream = JSON.stringify({
+    type: "result",
+    result: "ok",
+    num_turns: 1,
+    total_cost_usd: 0.02,
+    duration_ms: 1000,
+    usage: {
+      input_tokens: 100,
+      output_tokens: 50,
+      cache_read_input_tokens: 10,
+    },
+  });
+  const out = { code: 0, stdout: stream };
+  const plain = claudeEvalDriver.parse(out);
+  // Guards: the public read keeps the shape it had before `Reported`, so an
+  // adapter doing arithmetic on it gets numbers, never NaN.
+  assert.equal(plain.turns, 1);
+  assert.deepEqual(plain.usage, {
+    costUsd: 0.02,
+    durationMs: 1000,
+    inputTokens: 100,
+    outputTokens: 50,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 10,
+  });
+  assert.equal(plain.costObserved, true);
+  // Guards: the engine still reads the run through the parser that says what
+  // was not reported.
+  assert.deepEqual(
+    readModelRun(claudeEvalDriver.parse, out, "h"),
+    parseClaudeRun(out),
+  );
 });
 
 test("a checks-scored A/B carries each arm's usage", async () => {
@@ -869,7 +950,10 @@ test("a checks-scored A/B carries each arm's usage", async () => {
     type: "result",
     result: "ok",
     num_turns: 1,
-  }).replace(/}$/, ',"total_cost_usd":0.01,"usage":{"output_tokens":5}}');
+  }).replace(
+    /}$/,
+    ',"total_cost_usd":0.01,"usage":{"input_tokens":1,"output_tokens":5}}',
+  );
   const runner = (): Promise<{ code: number; stdout: string }> =>
     Promise.resolve({ code: 0, stdout: stream });
 
@@ -2631,133 +2715,117 @@ test("measureTriggerRateWith: precision is undefined when nothing fires at all",
   assert.ok(formatTriggerRateReport(report).includes("precision: n/a"));
 });
 
-test("parseUsage pulls cost/latency/tokens from the result event", () => {
-  const stdout = JSON.stringify({
-    type: "result",
-    total_cost_usd: 0.02,
-    duration_ms: 900,
-    usage: { input_tokens: 120, output_tokens: 30 },
+const RESULT_EVENT = {
+  type: "result",
+  num_turns: 3,
+  result: "ok",
+  total_cost_usd: 0.02,
+  duration_ms: 900,
+  usage: {
+    input_tokens: 120,
+    output_tokens: 30,
+    cache_creation_input_tokens: 250,
+    cache_read_input_tokens: 400,
+  },
+};
+
+test("parseUsage reads cost and both token classes from the result event", () => {
+  const u = parseUsage(JSON.stringify(RESULT_EVENT));
+  assert.deepEqual(u.costUsd, { state: "reported", value: 0.02 });
+  assert.deepEqual(u.tokens, {
+    state: "reported",
+    value: { input: 120, output: 30 },
   });
-  const u = parseUsage(stdout);
-  assert.equal(u.costUsd, 0.02);
-  assert.equal(u.durationMs, 900);
-  assert.equal(u.inputTokens, 120);
-  assert.equal(u.outputTokens, 30);
+  assert.deepEqual(u.cacheTokens, {
+    state: "reported",
+    value: { creation: 250, read: 400 },
+  });
 });
 
-test("parseUsage is all-zero when no result/usage is present", () => {
+test("parseUsage reports nothing as unreported, never 0, when there is no result event", () => {
+  // Guards (P0): a run the timeout killed wrote no `result`; its cost is not $0.
   const u = parseUsage("");
-  assert.equal(u.costUsd, 0);
-  assert.equal(u.durationMs, 0);
-  assert.equal(u.inputTokens, 0);
-  assert.equal(u.outputTokens, 0);
-  assert.equal(u.cacheCreationTokens, 0);
-  assert.equal(u.cacheReadTokens, 0);
+  for (const field of [u.costUsd, u.tokens, u.cacheTokens]) {
+    assert.equal(field.state, "unreported");
+    assert.ok(field.state === "unreported" && field.why.length > 0);
+  }
 });
 
-test("parseUsage parses cache_creation_input_tokens and cache_read_input_tokens", () => {
-  const resultEvent = JSON.stringify({
-    type: "result",
-    num_turns: 1,
-    result: "ok",
-    total_cost_usd: 0.02,
-    duration_ms: 800,
-    usage: {
-      input_tokens: 100,
-      output_tokens: 50,
-      cache_creation_input_tokens: 250,
-      cache_read_input_tokens: 400,
-    },
+test("parseUsage leaves a field the result event lacks unreported", () => {
+  // Guards (P0): absent cache fields are not "no cache use".
+  const u = parseUsage(
+    JSON.stringify({
+      ...RESULT_EVENT,
+      total_cost_usd: undefined,
+      usage: { input_tokens: 80, output_tokens: 30 },
+    }),
+  );
+  assert.equal(u.costUsd.state, "unreported");
+  assert.equal(u.cacheTokens.state, "unreported");
+  assert.deepEqual(u.tokens, {
+    state: "reported",
+    value: { input: 80, output: 30 },
   });
-  const u = parseUsage(resultEvent);
-  assert.equal(u.cacheCreationTokens, 250);
-  assert.equal(u.cacheReadTokens, 400);
-  assert.equal(u.inputTokens, 100);
-  assert.equal(u.outputTokens, 50);
 });
 
-test("parseUsage yields 0 for cache fields when absent from usage", () => {
-  const resultEvent = JSON.stringify({
-    type: "result",
-    num_turns: 1,
-    result: "ok",
-    total_cost_usd: 0.01,
-    duration_ms: 500,
-    usage: { input_tokens: 80, output_tokens: 30 },
+test("parseClaudeRun reports turns only when the result event names them", () => {
+  const out = (stdout: string): { code: number; stdout: string } => ({
+    code: 0,
+    stdout,
   });
-  const u = parseUsage(resultEvent);
-  assert.equal(u.cacheCreationTokens, 0);
-  assert.equal(u.cacheReadTokens, 0);
+  assert.deepEqual(parseClaudeRun(out(JSON.stringify(RESULT_EVENT))).turns, {
+    state: "reported",
+    value: 3,
+  });
+  // Guards (P0): a killed run's turn count is unknown, not 0.
+  assert.equal(parseClaudeRun(out("")).turns.state, "unreported");
 });
 
-test("aggregateUsage totals and averages cost/latency/tokens", () => {
+const usageOf = (
+  cost: number | undefined,
+  durationMs: number,
+  tokens?: { input: number; output: number },
+): RunUsage => ({
+  costUsd:
+    cost === undefined
+      ? { state: "unreported", harness: "h", why: "none" }
+      : { state: "reported", value: cost },
+  durationMs,
+  tokens:
+    tokens === undefined
+      ? { state: "unreported", harness: "h", why: "none" }
+      : { state: "reported", value: tokens },
+  cacheTokens: { state: "reported", value: { creation: 1, read: 2 } },
+});
+
+test("aggregateUsage totals what was reported and counts what was not", () => {
   const u = aggregateUsage([
-    {
-      costUsd: 0.01,
-      durationMs: 1000,
-      inputTokens: 100,
-      outputTokens: 50,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
-    },
-    {
-      costUsd: 0.03,
-      durationMs: 2000,
-      inputTokens: 200,
-      outputTokens: 150,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
-    },
+    usageOf(0.01, 1000, { input: 100, output: 50 }),
+    usageOf(0.03, 2000, { input: 200, output: 150 }),
+    usageOf(undefined, 3000),
   ]);
   assert.ok(Math.abs(u.totalCostUsd - 0.04) < 1e-9);
+  // Guards (P0): the mean is over the runs that reported a cost, not over 3.
   assert.ok(Math.abs(u.meanCostUsd - 0.02) < 1e-9);
-  assert.equal(u.meanDurationMs, 1500);
+  assert.equal(u.costUnreportedRuns, 1);
+  assert.equal(u.meanDurationMs, 2000);
   assert.equal(u.totalInputTokens, 300);
   assert.equal(u.totalOutputTokens, 200);
+  assert.equal(u.tokensUnreportedRuns, 1);
+  assert.equal(u.totalCacheCreationTokens, 3);
+  assert.equal(u.totalCacheReadTokens, 6);
 });
 
-test("aggregateUsage sums totalCacheCreationTokens and totalCacheReadTokens", () => {
-  const u = aggregateUsage([
-    {
-      costUsd: 0,
-      durationMs: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheCreationTokens: 300,
-      cacheReadTokens: 100,
-    },
-    {
-      costUsd: 0,
-      durationMs: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheCreationTokens: 200,
-      cacheReadTokens: 400,
-    },
-    {
-      costUsd: 0,
-      durationMs: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheCreationTokens: 0,
-      cacheReadTokens: 0,
-    },
-  ]);
-  assert.equal(u.totalCacheCreationTokens, 500);
-  assert.equal(u.totalCacheReadTokens, 500);
-});
-
-test("aggregateUsage cache totals are zero for no runs", () => {
-  const u = aggregateUsage([]);
-  assert.equal(u.totalCacheCreationTokens, 0);
-  assert.equal(u.totalCacheReadTokens, 0);
-});
-
-test("aggregateUsage is all-zero for no runs", () => {
-  const u = aggregateUsage([]);
-  assert.equal(u.totalCostUsd, 0);
-  assert.equal(u.meanCostUsd, 0);
-  assert.equal(u.meanDurationMs, 0);
+test("aggregateUsage keeps the arm report's shape where no run reported", () => {
+  // Guards (P0-2): meanCostUsd and meanDurationMs are numbers, as they always
+  // were; the unreported count says the 0 is no measurement.
+  const none = aggregateUsage([usageOf(undefined, 500)]);
+  assert.equal(none.meanCostUsd, 0);
+  assert.equal(none.costUnreportedRuns, 1);
+  const empty = aggregateUsage([]);
+  assert.equal(empty.meanCostUsd, 0);
+  assert.equal(empty.meanDurationMs, 0);
+  assert.equal(empty.totalCostUsd, 0);
 });
 
 test("runEvalWith record/replay cache: replays without re-calling the model", async () => {
@@ -3176,9 +3244,116 @@ test("a run killed by the timeout is charged, stops new trials and is not a clea
   assert.equal(report.chargedUsd, 0.5);
   assert.equal(report.unknownCostRuns, 1);
   assert.deepEqual(ended, [[-1, true]]);
-  // The stream's tokens are the run's floor: input and cache are exact.
-  assert.equal(report.arms.stuck?.usage.totalInputTokens, 100);
-  assert.equal(report.arms.stuck?.usage.totalCacheReadTokens, 50);
+  // The killed run reported no usage: its tokens are counted as unreported,
+  // never added in as 0 (the stream's per-response counts are a placeholder).
+  assert.equal(report.arms.stuck?.usage.totalInputTokens, 0);
+  assert.equal(report.arms.stuck?.usage.tokensUnreportedRuns, 1);
+  assert.equal(report.arms.stuck?.usage.costUnreportedRuns, 1);
+});
+
+// The review of the eval core: `ctx.usage` of a legacy `runEval` measure is
+// the shape it had, so `examples/harness/skill-cost.eval.mjs` reads numbers.
+test("a legacy measure reads ctx.usage.costUsd and outputTokens as numbers", async () => {
+  const result = {
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: "done",
+    total_cost_usd: 0.01,
+    duration_ms: 1200,
+    num_turns: 1,
+    usage: { input_tokens: 17, output_tokens: 7 },
+  };
+  const stdout = [{ type: "system", subtype: "init" }, result]
+    .map((e) => JSON.stringify(e))
+    .join("\n");
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      arms: { baseline: {} },
+      task: "t",
+      trials: 1,
+      spacingSec: 0,
+      // examples/harness/skill-cost.eval.mjs, word for word
+      measure: (ctx) => ({
+        cost: ctx.usage.costUsd, // the bill
+        outputTokens: ctx.usage.outputTokens, // the target
+      }),
+    },
+    () => Promise.resolve({ code: 0, stdout }),
+  );
+  // Guards: the metric is the reported cost, not an object or NaN.
+  assert.equal(report.arms.baseline?.metrics.cost, 0.01);
+  assert.equal(report.arms.baseline?.metrics.outputTokens, 7);
+  assert.equal(report.arms.baseline?.usage.meanCostUsd, 0.01);
+});
+
+test("a legacy ctx.usage passes a plain-number parser's own durationMs through", () => {
+  const facts: Omit<ParsedModelRun, "turns" | "usage"> = {
+    output: "",
+    toolCalls: [],
+    hooks: { observable: true, declared: [], fired: [] },
+    subagents: [],
+    replies: { observable: true, items: [] },
+  };
+  const own: ModelOutputParser = () => ({
+    ...facts,
+    turns: 1,
+    usage: {
+      costUsd: 0.5,
+      durationMs: 4321,
+      inputTokens: 1,
+      outputTokens: 2,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+    },
+  });
+  const engine: RunUsage = {
+    costUsd: { state: "reported", value: 0.5 },
+    durationMs: 99,
+    tokens: { state: "reported", value: { input: 1, output: 2 } },
+    cacheTokens: { state: "reported", value: { creation: 0, read: 0 } },
+  };
+  const out = { code: 0, stdout: "" };
+  // Guards: a parser in the plain spelling keeps the duration it reported,
+  // as `ctx.usage` always carried it.
+  assert.equal(legacyUsage(out, engine, own).durationMs, 4321);
+  const reportedOnly: ModelOutputParser = () => ({
+    ...facts,
+    turns: { state: "reported", value: 1 },
+    usage: {
+      costUsd: engine.costUsd,
+      tokens: engine.tokens,
+      cacheTokens: engine.cacheTokens,
+    },
+  });
+  // Guards: a parser that reports no duration is timed by the engine.
+  assert.equal(legacyUsage(out, engine, reportedOnly).durationMs, 99);
+});
+
+test("legacyUsage: a parser that reports no usage reads as the engine's numbers", () => {
+  const engine: RunUsage = {
+    costUsd: { state: "reported", value: 0.5 },
+    durationMs: 99,
+    tokens: { state: "reported", value: { input: 1, output: 2 } },
+    cacheTokens: { state: "reported", value: { creation: 0, read: 0 } },
+  };
+  const out = { code: 0, stdout: "" };
+  // A JavaScript parser can leave `usage` out, which the type forbids.
+  const noUsage: ModelOutputParser = (o) => {
+    const run = { ...parseClaudeRun(o) };
+    Reflect.deleteProperty(run, "usage");
+    return run;
+  };
+  // Guards: no usage at all reads as the engine's numbers, not as zeros.
+  assert.deepEqual(legacyUsage(out, engine, noUsage), {
+    costUsd: 0.5,
+    durationMs: 99,
+    inputTokens: 1,
+    outputTokens: 2,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 0,
+  });
 });
 
 test("closedRun: a signal is not a clean exit, and the timeout is named", () => {
@@ -3263,36 +3438,21 @@ test("buildAgentArgs loads each extension dir and the settings file beside the c
   assert.equal(bare.includes("--settings"), false);
 });
 
-test("parseClaudeRun: with no result event, usage is the stream's floor, one count per response", () => {
-  const event = (id: string, input: number) =>
-    JSON.stringify({
-      type: "assistant",
-      message: {
-        id,
-        content: [],
-        usage: { input_tokens: input, cache_creation_input_tokens: 5 },
-      },
-    });
-  // Two events of one response share its id: counted once; an event with no
-  // id cannot be told apart from another response, so it is not counted.
-  const noId = JSON.stringify({
+test("parseClaudeRun: with no result event, cost and tokens are unreported, never 0", () => {
+  // Guards (P0): a run the timeout killed is not a free run.
+  const stdout = JSON.stringify({
     type: "assistant",
-    message: { content: [], usage: { input_tokens: 99 } },
+    message: { id: "a", content: [], usage: { input_tokens: 10 } },
   });
-  const stdout = [event("a", 10), event("a", 10), event("b", 20), noId].join(
-    "\n",
-  );
   const run = parseClaudeRun({ code: -1, stdout });
-  assert.equal(run.costObserved, false);
-  assert.equal(run.usage.costUsd, 0);
-  assert.equal(run.usage.inputTokens, 30);
-  assert.equal(run.usage.cacheCreationTokens, 10);
+  assert.equal(run.usage.costUsd.state, "unreported");
+  assert.equal(run.usage.tokens.state, "unreported");
+  assert.equal(run.turns.state, "unreported");
   const done = parseClaudeRun({
     code: 0,
     stdout: JSON.stringify({ type: "result", total_cost_usd: 0.2 }),
   });
-  assert.equal(done.costObserved, true);
-  assert.equal(done.usage.costUsd, 0.2);
+  assert.deepEqual(done.usage.costUsd, { state: "reported", value: 0.2 });
 });
 
 test("each run's cap is the budget not yet charged", async () => {
@@ -3387,6 +3547,29 @@ const LOGGED_OUT = {
   total_cost_usd: 0,
   usage: { input_tokens: 0, output_tokens: 0 },
 };
+
+test("claudeRunError: an errored Claude Code run is lost, a clean one is evidence", () => {
+  const init = JSON.stringify({ type: "system", subtype: "init" });
+  const limited = `${init}\n${resultLine({
+    is_error: true,
+    api_error_status: 429,
+    result: "API Error: 429 rate_limit_error",
+  })}`;
+  // Guards (P0): the driver every Claude Code measurement reads carries the rule.
+  assert.equal(claudeEvalDriver.runError, claudeRunError);
+  // Guards (P0): a 429, a 5xx and a timeout kill each read "did not fire, $0" if scored.
+  assert.match(claudeRunError({ code: 1, stdout: limited }) ?? "", /429/);
+  const overloaded = resultLine({ is_error: true, api_error_status: 529 });
+  assert.match(claudeRunError({ code: 0, stdout: overloaded }) ?? "", /529/);
+  const killed = { code: -1, stdout: init, timedOut: true };
+  assert.match(claudeRunError(killed) ?? "", /timeout/);
+  // Guards (P0): a non-zero exit with no result is lost, whatever it printed before.
+  assert.match(claudeRunError({ code: 2, stdout: init }) ?? "", /exited 2/);
+  // Guards: a clean turn, and one that printed nothing and exited 0, stay evidence.
+  const clean = resultLine({ is_error: false, result: "hi" });
+  assert.equal(claudeRunError({ code: 0, stdout: clean }), null);
+  assert.equal(claudeRunError({ code: 0, stdout: "" }), null);
+});
 
 test("startFailure stops a run whose result is an error made before any model call", () => {
   const failure = startFailure({ code: 0, stdout: resultLine(LOGGED_OUT) });
@@ -3542,6 +3725,8 @@ const NO_USAGE = {
   totalOutputTokens: 0,
   totalCacheCreationTokens: 0,
   totalCacheReadTokens: 0,
+  costUnreportedRuns: 0,
+  tokensUnreportedRuns: 0,
 } as const;
 
 test("formatEvalReport renders one line per arm", () => {
@@ -3570,6 +3755,44 @@ test("formatEvalReport renders one line per arm", () => {
   assert.match(out, /demo · 6 trials per arm/);
   assert.match(out, /vanilla\s+caught 0\.00/);
   assert.match(out, /gated\s+caught 0\.50/);
+});
+
+test("formatEvalReport reads a report recorded before the unreported counts", () => {
+  // A lock written by an older testbud: its arm usage has no
+  // costUnreportedRuns / tokensUnreportedRuns.
+  const OLD_USAGE = {
+    totalCostUsd: 0.03,
+    meanCostUsd: 0.01,
+    meanDurationMs: 900,
+    totalInputTokens: 51,
+    totalOutputTokens: 21,
+    totalCacheCreationTokens: 0,
+    totalCacheReadTokens: 0,
+  };
+  const report = {
+    name: "old",
+    trials: 3,
+    totalCostUsd: 0.03,
+    aborted: false,
+    arms: {
+      only: {
+        unansweredStubCalls: [],
+        runs: 3,
+        metrics: { pass: 1 },
+        stats: {},
+        usage: OLD_USAGE,
+      },
+    },
+  };
+  const out = formatEvalReport(report);
+  // Guards: a missing count reads as 0, never NaN, in the line or the bill.
+  assert.doesNotMatch(out, /NaN/);
+  const cost = costFromEvalReport(report);
+  assert.equal(cost.unreportedRuns, 0);
+  const bill = formatCostSummary(cost, {
+    billing: { metered: false, keyVar: null },
+  });
+  assert.doesNotMatch(bill, /NaN/);
 });
 
 test("formatEvalReport prints a verdict per arm and metric against a named baseline", () => {
@@ -3641,6 +3864,8 @@ test("formatEvalReport surfaces cost/latency/tokens when usage is present", () =
           totalOutputTokens: 1400,
           totalCacheCreationTokens: 0,
           totalCacheReadTokens: 0,
+          costUnreportedRuns: 0,
+          tokensUnreportedRuns: 0,
         },
       },
     },
@@ -4184,20 +4409,22 @@ test("resolveSpawnEnv: a REAL subprocess honours the scrub (secret gone, HOME re
 // matrix (added in adeec45). It calls whichSkillsFired internally, so these two
 // fake-runner trials cover both: the success path with a deliberate tool-call mix
 // (dedup + exclude errored/no-id/non-Skill) and the errored-run exclusion.
+const NOT_REPORTED = {
+  state: "unreported",
+  harness: "fake",
+  why: "a fake parser reports no usage",
+} as const;
 const NO_USAGE_RUN = {
-  costUsd: 0,
-  durationMs: 0,
-  inputTokens: 0,
-  outputTokens: 0,
-  cacheCreationTokens: 0,
-  cacheReadTokens: 0,
+  costUsd: NOT_REPORTED,
+  tokens: NOT_REPORTED,
+  cacheTokens: NOT_REPORTED,
 } as const;
 
 test("runSkillSelectionTrial reports which skills fired — deduped, excluding errored/no-id/non-Skill", async () => {
   const runner = (a: AgentRunArgs): Promise<{ code: number; stdout: string }> =>
     Promise.resolve({ code: 0, stdout: a.task });
   const parse: ModelOutputParser = (): ParsedModelRun => ({
-    turns: 1,
+    turns: { state: "reported", value: 1 },
     output: "",
     replies: { observable: true, items: [] },
     toolCalls: [
@@ -4239,7 +4466,7 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
     pluginDir: "/p",
     runner: () => Promise.resolve({ code: 0, stdout: "BOOM" }),
     parse: (): ParsedModelRun => ({
-      turns: 0,
+      turns: { state: "reported", value: 0 },
       output: "",
       replies: { observable: true, items: [] },
       toolCalls: [],
@@ -4248,7 +4475,9 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
       usage: NO_USAGE_RUN,
     }),
     model: "sonnet",
-    runError: (o) => (o.stdout.includes("BOOM") ? "rate limited" : null),
+    loss: {
+      runError: (o) => (o.stdout.includes("BOOM") ? "rate limited" : null),
+    },
   });
   assert.deepEqual(r, { fired: [], errored: true });
 });

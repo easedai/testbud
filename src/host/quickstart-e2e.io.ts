@@ -17,7 +17,7 @@ import {
 import { createServer, type Server } from "node:http";
 import { delimiter, join } from "node:path";
 import { text } from "node:stream/consumers";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { uniqueBy } from "remeda";
 
 /** Where every package but the served one comes from. */

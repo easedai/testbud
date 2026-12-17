@@ -83,9 +83,10 @@ runner.
  measureTriggerRate, the selection     confined, "isolated",        REFUSED
    matrix, the audit's firing and      only the model hosts, as a
    gate checks                         local eval
- measureTriggerRate with the Codex     REFUSED: it would run with Codex's own sandbox off and
-   driver (Codex evals)                outside srt (bypass: TESTBUD_UNCONFINED_CODEX_EVAL and
-                                       the spec's sandbox: { dangerouslyUnsandboxed }, #1078)
+ a Codex eval (measureTriggerRate     REFUSED: it would run with Codex's own sandbox off and
+   with the Codex driver, or a         outside srt, so it is refused or opted out by name, never
+   cases/task/score/report eval        confined (bypass: TESTBUD_UNCONFINED_CODEX_EVAL and
+   with --harness=codex)               the spec's sandbox: { dangerouslyUnsandboxed }, #1078)
  eval with a runner you pass in        REFUSED: testbud does not start that agent, so it cannot
                                        confine it (opt-out: sandbox: { dangerouslyUnsandboxed } or inherit "all")
 
@@ -139,7 +140,7 @@ The last column says what happens on a machine with no sandbox.
 | `runEval` with a cloud model backend                                           | refused: testbud cannot name its model hosts, so no allowlist fits                                                                                                                       | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                    |
 | `runEval`, `env: { kind: "docker" }`                                           | blocked: only the trial's own folders are mounted                                                                                                                                        | blocked: not mounted                        | blocked: not mounted                     | open: the model API needs it                                                    | blocked: the container is removed   | open, unless `resourcesQuota` | Docker, not srt: the same                                                                                                                                  |
 | `ctx.sh` in an eval's checks                                                   | as its trial, when the trial is confined                                                                                                                                                 | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | open                          | refused (throws); `unconfinedSh: { reason }` runs it on your machine with every column open                                                                |
-| Codex evals (`measureTriggerRate`, Codex driver)                               | refused                                                                                                                                                                                  | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | refused; `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and the spec's `sandbox: { dangerouslyUnsandboxed: "<why>" }` run it with every column open (#1078)       |
+| Codex evals (`measureTriggerRate`, Codex driver, six-concept on Codex)         | refused                                                                                                                                                                                  | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | refused; `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and the spec's `sandbox: { dangerouslyUnsandboxed: "<why>" }` run it with every column open (#1078)       |
 | `measureTriggerRate`, the selection matrix, the audit's firing and gate checks | blocked: the run's throwaway folder and HOME, as a local `runEval`                                                                                                                       | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused; in a spec, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open; the audit never opts out            |
 | `testbud audit` after you say yes, its draft + verify step                     | blocked: the run's throwaway folder and HOME, as a local `runEval`; your repo is not writable                                                                                            | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused, with the reason in the audit's output. It never opts out. On Codex: refused until testbud#1172                                                    |
 | `testbud audit` after you say yes, its live MCP check                          | open: it starts the MCP servers your repo declares, on your machine                                                                                                                      | open                                        | open                                     | open                                                                            | open                                | open                          | the same                                                                                                                                                   |
@@ -703,9 +704,11 @@ sandbox: srt (isolated), egress allowed: api.anthropic.com
 sandbox: none (bedrock on a VM)
 ```
 
-`runEval` always drives Claude Code. Codex runs at the eval tier only through
-`measureTriggerRate` with the Codex driver, and that path never uses the
-sandbox (#1078): `codex exec` starts in a throwaway working folder with your
+`runEval` always drives Claude Code. Codex runs at the eval tier through
+`measureTriggerRate` with the Codex driver and through a six-concept eval
+(`cases`, `task`, `score`, `report`) run with `testbud eval --harness=codex`.
+Neither path uses the sandbox (#1078), so a Codex eval is refused or opted out
+by name, never confined: `codex exec` starts in a throwaway working folder with your
 real HOME and your whole environment as it is, and with
 `--dangerously-bypass-approvals-and-sandbox`, so Codex's own sandbox and
 approval prompts are off too. So testbud refuses it by default:

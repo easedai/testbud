@@ -1,0 +1,136 @@
+/**
+ * Tests for the combinators (./pieces.ts): each builds one piece
+ * from others, passes "cannot tell" through rather than into a value, and
+ * folds its members' data (ids, keys, capabilities) into its own meta.
+ */
+import { test } from "vitest";
+import assert from "node:assert/strict";
+
+import { isCannotTell } from "./cannot-tell.js";
+import { scorer } from "./def.js";
+import { context as ctx, field, untyped } from "./recorded.test-support.js";
+import { cross, groupBy, onCase, passes, summary, where } from "./pieces.js";
+import { runReport } from "./run-report.js";
+import { rate } from "./statistics.js";
+import type { RunUsage } from "../eval-driver.js";
+import { reported, unreported } from "../reported.js";
+import type { PassCheck } from "./pieces.js";
+import type { Sample } from "./samples.js";
+import type { Stat } from "./stat.js";
+
+const U: RunUsage = {
+  costUsd: reported(0),
+  durationMs: 1,
+  tokens: unreported("h", "x"),
+  cacheTokens: unreported("h", "x"),
+};
+const sample = <C, V>(c: C, index: number, value: V): Sample<C, V> => ({
+  case: c,
+  index,
+  trial: 0,
+  value,
+  usage: U,
+});
+const state = (s: Stat<unknown>): unknown => s.toJSON()["state"];
+const io = {
+  skillNames: () => [],
+  pluginName: () => "",
+  read: () => "",
+  skillIds: () => [],
+};
+
+const check = (verdict: "pass" | "fail" | "unknown"): PassCheck<unknown> => ({
+  kind: "t",
+  requires: ["skillFiring"],
+  eval: () =>
+    verdict === "unknown" ? { verdict, why: "cannot observe" } : { verdict },
+  toJSON: () => ({ kind: "t", verdict }),
+});
+
+test("passes: pass → true, fail → false, unknown → cannot tell; the check's capabilities ride on the scorer", () => {
+  assert.equal(passes(check("pass"))({}, ctx({})), true);
+  assert.equal(passes(check("fail"))({}, ctx({})), false);
+  // Guards: an unobservable check is never a fail.
+  assert.ok(isCannotTell(passes(check("unknown"))({}, ctx({}))));
+  assert.deepEqual(passes(check("pass")).meta?.requires, ["skillFiring"]);
+});
+
+test("summary: one report record under the user's names, each member over the same samples", () => {
+  const r = runReport(
+    summary({ a: rate(), b: rate() }),
+    [sample({}, 0, true)],
+    [],
+  );
+  assert.equal(r.a.need().rate, 1);
+  assert.equal(r.b.need().n, 1);
+});
+
+test("summary folds its members' ids and capabilities into its meta", () => {
+  const need = scorer({ id: "me:x", requires: ["workspace"] }, () => true);
+  const s = summary({ r: rate(), x: untyped(need) });
+  assert.equal(s.meta?.id, "testbud:summary");
+  assert.deepEqual(s.meta?.requires, ["workspace"]);
+  assert.deepEqual(field(s.meta?.key, "of"), {
+    r: { id: "testbud:rate", key: null },
+    x: { id: "me:x", key: null },
+  });
+});
+
+test("onCase: the inner scorer sees the narrow case, and keeps cannotTell", () => {
+  const inner = scorer<string, { readonly p: string }, unknown>(
+    { id: "me:p" },
+    (_r, c) => c.case.p,
+  );
+  const wide = onCase(
+    inner,
+    (d: { readonly case: { readonly p: string } }) => d.case,
+  );
+  assert.equal(wide({}, ctx({ case: { p: "hi" } })), "hi");
+  const ct = onCase(
+    scorer<string, number, unknown>({ id: "me:ct" }, (_r, c) =>
+      c.cannotTell("no"),
+    ),
+    (d: number) => d,
+  );
+  assert.ok(isCannotTell(ct({}, ctx(1))));
+});
+
+test("cross: every case once per variant", () => {
+  const cases = cross(() => ["a", "b"], ["x", "y"] as const);
+  assert.deepEqual(cases(io), [
+    { case: "a", arm: "x" },
+    { case: "a", arm: "y" },
+    { case: "b", arm: "x" },
+    { case: "b", arm: "y" },
+  ]);
+});
+
+test("where: a subset's dropped runs go with it", () => {
+  const only0 = where((c: { readonly i: number }) => c.i === 0, rate());
+  const r = runReport(
+    only0,
+    [sample({ i: 0 }, 0, true), sample({ i: 1 }, 1, false)],
+    [{ case: { i: 0 }, index: 2, trial: 0, reason: "errored", why: "x" }],
+  );
+  assert.deepEqual(r.coverage, {
+    planned: 2,
+    scored: 1,
+    errored: 1,
+    cannotTell: 0,
+    excluded: 0,
+  });
+});
+
+test("groupBy: one aggregate per group; a group no case carries is unmeasured, never left out (B14)", () => {
+  const g = groupBy(
+    (c: { readonly arm: "before" | "after" }) => c.arm,
+    ["before", "after"],
+    rate(),
+  );
+  const r = runReport(g, [sample({ arm: "before" as const }, 0, true)], []);
+  assert.equal(r.before?.need().rate, 1);
+  const after = r.after;
+  assert.ok(after !== undefined);
+  assert.equal(state(after), "unmeasured");
+  assert.deepEqual(field(g.meta?.key, "extra"), ["before", "after"]);
+});

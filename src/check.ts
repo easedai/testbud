@@ -30,7 +30,8 @@ import { shellNeverLaunched } from "./run-script.js";
 import { judge as runJudge } from "./judge.js";
 import { recordCheck } from "./check-count.js";
 import { delivered, egress, type EgressOptions } from "./effect-checks.js";
-import type { EvalUsage } from "./core/eval-driver.js";
+import type { EvalUsage, RunUsage } from "./core/eval-driver.js";
+import { reported, type Reported } from "./core/reported.js";
 import {
   parseAgentResult,
   type ParsedAgentResult,
@@ -542,13 +543,16 @@ export function onlyTools(allowed: readonly string[]): Check<Trace> {
   };
 }
 
+/** The part of a trace `check.skill` reads, so an eval kit `Run` fits it too. */
+type SkillTrace = Pick<Trace, "toolCalls" | "skills">;
+
 /**
  * The skills a trace says fired. A trace from a runner carries the ADAPTER's
  * answer in `skills`; one built by hand, or by a runner older than that field,
  * is read the way this check always read it — `Skill` tool calls — so no
  * existing test changes meaning.
  */
-function skillFactsOf(t: Trace): SkillFacts {
+function skillFactsOf(t: SkillTrace): SkillFacts {
   if (t.skills !== undefined) return t.skills;
   return {
     observable: true,
@@ -577,7 +581,7 @@ function skillFactsOf(t: Trace): SkillFacts {
  * harness and why — never "did not fire", which would be a claim about the skill
  * the run has no evidence for.
  */
-export function skill(id: string): Check<Trace> {
+export function skill(id: string): Check<SkillTrace> {
   return {
     kind: "skill",
     eval: (t) => {
@@ -1496,26 +1500,43 @@ export function judged(
 // usable in `measure` but not over a plain harness `Trace` (which has none).
 // ---------------------------------------------------------------------------
 
+/**
+ * What `cost`, `latency` and `tokens` read: a `runEval` context's usage (plain
+ * numbers, its shape since it shipped) or a six-concept eval `Run`'s, where a
+ * value the harness did not report says so.
+ */
 interface UsageTrace {
-  readonly usage: {
-    readonly costUsd: number;
-    readonly durationMs: number;
-    /** Fresh (uncached) input tokens, billed at full input price. */
-    readonly inputTokens: number;
-    readonly outputTokens: number;
-    /** Tokens written to the prompt cache this run (~1.25× input price). */
-    readonly cacheCreationTokens: number;
-    /** Tokens served from the prompt cache this run (~0.1× input price). */
-    readonly cacheReadTokens: number;
+  readonly usage: EvalUsage | RunUsage;
+}
+
+/** Usage in the reported shape; `runEval`'s numbers are what it reported. */
+function reportedUsage(u: EvalUsage | RunUsage): RunUsage {
+  if (!("inputTokens" in u)) return u;
+  return {
+    costUsd: reported(u.costUsd),
+    durationMs: u.durationMs,
+    tokens: reported({ input: u.inputTokens, output: u.outputTokens }),
+    cacheTokens: reported({
+      creation: u.cacheCreationTokens,
+      read: u.cacheReadTokens,
+    }),
   };
 }
+
+/** A usage fact the harness did not report: the check cannot tell. */
+const unreportedUsage = (
+  what: string,
+  r: { readonly harness: string; readonly why: string },
+): CheckResult => cannot(`cannot tell the run's ${what}: ${r.why}`, r);
 
 /** The run cost at most `maxUsd`. */
 export function cost(opts: { maxUsd: number }): Check<UsageTrace> {
   return {
     kind: "cost",
     eval: (t) => {
-      const v = t.usage.costUsd;
+      const c = reportedUsage(t.usage).costUsd;
+      if (c.state === "unreported") return unreportedUsage("cost", c);
+      const v = c.value;
       return v <= opts.maxUsd
         ? ok(`cost $${v.toFixed(4)} ≤ $${String(opts.maxUsd)}`)
         : no(`expected cost ≤ $${String(opts.maxUsd)}, got $${v.toFixed(4)}`);
@@ -1581,17 +1602,29 @@ export type TokenBudget =
 interface TokenBound {
   readonly key: "max" | "maxInput" | "maxOutput" | "maxCache";
   readonly what: string;
-  readonly read: (u: UsageTrace["usage"]) => number;
+  readonly read: (u: RunUsage) => Reported<number>;
 }
 
+const fromTokens =
+  (f: (t: { readonly input: number; readonly output: number }) => number) =>
+  (u: RunUsage): Reported<number> =>
+    u.tokens.state === "reported" ? reported(f(u.tokens.value)) : u.tokens;
+
 const TOKEN_BOUNDS: readonly TokenBound[] = [
-  { key: "max", what: "tokens", read: (u) => u.inputTokens + u.outputTokens },
-  { key: "maxInput", what: "input tokens", read: (u) => u.inputTokens },
-  { key: "maxOutput", what: "output tokens", read: (u) => u.outputTokens },
+  { key: "max", what: "tokens", read: fromTokens((t) => t.input + t.output) },
+  { key: "maxInput", what: "input tokens", read: fromTokens((t) => t.input) },
+  {
+    key: "maxOutput",
+    what: "output tokens",
+    read: fromTokens((t) => t.output),
+  },
   {
     key: "maxCache",
     what: "cache tokens",
-    read: (u) => u.cacheCreationTokens + u.cacheReadTokens,
+    read: (u) =>
+      u.cacheTokens.state === "reported"
+        ? reported(u.cacheTokens.value.creation + u.cacheTokens.value.read)
+        : u.cacheTokens,
   },
 ];
 
@@ -1604,15 +1637,25 @@ export function tokens(budget: TokenBudget): Check<UsageTrace> {
   return {
     kind: "tokens",
     eval: (t) => {
-      const over = given.find((b) => b.read(t.usage) > b.cap);
+      const usage = reportedUsage(t.usage);
+      const read = given.map((b) => ({ ...b, got: b.read(usage) }));
+      const seen = read.flatMap((b) =>
+        b.got.state === "reported" ? [{ ...b, value: b.got.value }] : [],
+      );
+      // A broken bound fails the check whatever the others say; a bound over
+      // an unreported count cannot hold or break, so it is never a pass.
+      const over = seen.find((b) => b.value > b.cap);
       if (over !== undefined) {
         return no(
-          `expected ≤ ${String(over.cap)} ${over.what}, got ${String(over.read(t.usage))}`,
+          `expected ≤ ${String(over.cap)} ${over.what}, got ${String(over.value)}`,
         );
       }
+      const blind = read.find((b) => b.got.state === "unreported");
+      if (blind?.got.state === "unreported")
+        return unreportedUsage(blind.what, blind.got);
       return ok(
-        given
-          .map((b) => `${String(b.read(t.usage))} ${b.what} ≤ ${String(b.cap)}`)
+        seen
+          .map((b) => `${String(b.value)} ${b.what} ≤ ${String(b.cap)}`)
           .join(", "),
       );
     },
@@ -1772,15 +1815,15 @@ export interface CheckVocabulary {
   /** Assert a run stayed under a dollar budget. */
   readonly cost: (opts: {
     readonly maxUsd: number;
-  }) => Check<{ readonly usage: EvalUsage }>;
+  }) => Check<{ readonly usage: EvalUsage | RunUsage }>;
   /** Assert a run finished within a wall-clock budget. */
   readonly latency: (opts: {
     readonly maxMs: number;
-  }) => Check<{ readonly usage: EvalUsage }>;
+  }) => Check<{ readonly usage: EvalUsage | RunUsage }>;
   /** Assert a run stayed inside a token budget. */
   readonly tokens: (
     budget: TokenBudget,
-  ) => Check<{ readonly usage: EvalUsage }>;
+  ) => Check<{ readonly usage: EvalUsage | RunUsage }>;
   /** Assert a hook's text reached the model, the check a nudge hook's test needs. */
   readonly delivered: () => Check<
     Pick<HookRunResult, "delivery" | "exitCode" | "ran" | "conditionReason">
