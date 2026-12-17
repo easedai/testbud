@@ -113,6 +113,19 @@ clear all of them:
 The per-entry reports in `api-surface/` are the review point: `npm run api:check`
 fails when the public surface changes without its report.
 
+**The stable API only grows.** A pull request that removes or changes a stable
+declaration (`@public`, not `@deprecated`, not `experimental_`) in those reports
+fails CI unless its title is a breaking Conventional Commit: `feat!:` or
+`fix(scope)!:`, which cuts a major. Breaking means what
+[semver-ts](https://www.semver-ts.org/) says: an export removed or moved to another
+entry, a member removed or changed, an optional field made required, a required
+field added, a parameter list changed other than by appending optional
+parameters, or a return type changed. Any other change to a stable declaration,
+such as a union widened, counts as breaking too, because the report cannot show
+whether a type is read or written. Adding exports, optional fields and optional
+parameters passes, and so does changing or removing a `@beta`, `@deprecated` or
+`experimental_` declaration.
+
 ### The entries
 
 The list of entries lives in one place: the table in
