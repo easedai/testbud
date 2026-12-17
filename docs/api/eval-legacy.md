@@ -21,8 +21,8 @@ measurement; `testbud eval` runs it.
 <!-- testbud:check -->
 
 ```ts
-import { defineEval, check, type TriggerRateReport } from "testbud";
-import { assertRates } from "testbud/eval";
+import { check, type TriggerRateReport } from "testbud";
+import { defineEval, assertRates } from "testbud/eval";
 
 export default defineEval({
   measureTriggerRate: {
@@ -55,8 +55,7 @@ An A/B on the same task, then `assertImproves` with `significant: true`. A
 `assert` gates.
 
 ```ts
-import { defineEval } from "testbud";
-import { assertImproves } from "testbud/eval";
+import { defineEval, assertImproves } from "testbud/eval";
 
 export default defineEval({
   runEval: {
@@ -88,7 +87,7 @@ export default defineEval({
 Record once with `update: true`, commit the file, then gate.
 
 ```ts
-import { assertNoRegression } from "testbud/eval";
+import { defineEval, assertNoRegression } from "testbud/eval";
 
 const baseline = ".testbud/eval-baseline.json";
 assertNoRegression(report, { baseline, update: true }); // record
@@ -102,7 +101,7 @@ is the synchronous call for inside a `measure(ctx)` callback. Both run only
 inside a runner (`testbud eval`); a standalone call refuses.
 
 ```ts
-import { check, defineEval } from "testbud";
+import { check } from "testbud";
 import { paid_judged, assertRates } from "testbud/eval";
 
 export default defineEval({
@@ -308,7 +307,7 @@ copies your working tree. To measure your harness on a commit of your own
 repository instead, give a `runEval` a `RepoWorkspace`:
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 
 export default defineEval({
   runEval: {
@@ -365,7 +364,7 @@ benchmark someone else picked. Each entry is a `RegressionCaseEntry`: a
 `RegressionCaseSpec` plus the `id` that names it in the report and in refusals.
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 
 export default defineEval({
   runEval: {

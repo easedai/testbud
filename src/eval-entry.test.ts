@@ -137,7 +137,7 @@ test("the no-spend window is CLOSED while the file is imported, and open after",
   const f = standin(
     "probe.eval.mjs",
     `import { inEvalLoad } from "${DIST}/core/eval-load-phase.js";\n` +
-      `import { defineEval } from "${DIST}/entries/index.js";\n` +
+      `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `const during = inEvalLoad();\n` +
       `export default defineEval({\n` +
       `  runEval: { task: "never runs", checks: [] },\n` +
@@ -157,7 +157,7 @@ test("a HALF-migrated file — a description plus a leftover top-level runner ca
   const f = standin(
     "half.eval.mjs",
     `import { refuseOutsideRunner } from "${DIST}/core/eval-load-phase.js";\n` +
-      `import { defineEval } from "${DIST}/entries/index.js";\n` +
+      `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `import { writeFileSync } from "node:fs";\n` +
       `refuseOutsideRunner("measureTriggerRate");\n` +
       `writeFileSync(new URL("./SPENT", import.meta.url), "spent");\n` +
@@ -189,10 +189,15 @@ test("a TypeScript eval file is loaded through the same entry", () => {
   // because the proof is whether node can actually import the file.
   const f = standin(
     "typed.eval.ts",
-    `import { defineEval } from "${DIST}/entries/index.js";\n` +
+    `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `const why: string = "typed stand-in: no model";\n` +
       `export default defineEval({ runEval: { task: "t", checks: [] }, skipIf: (): string => why });\n`,
   );
+  // The stand-in imports dist by absolute path, outside any node_modules, so
+  // without a `"type": "module"` beside it tsx would compile that dist file as
+  // CommonJS, where `import.meta.dirname` is undefined. An installed package is
+  // resolved through its own package.json and never takes that path.
+  writeFileSync(join(dirname(f), "package.json"), '{ "type": "module" }\n');
   const r = spawnSync("node", ["--import", "tsx", ENTRY, f], {
     encoding: "utf8",
     env: { ...process.env, NODE_PATH: resolve("node_modules") },
@@ -207,18 +212,18 @@ test("a file that declares nothing is REPORTED, not passed green", () => {
     ["none.eval.mjs", `export default 42;\n`, /no `export default defineEval/],
     [
       "empty.eval.mjs",
-      `import { defineEval } from "${DIST}/entries/index.js";\nexport default defineEval({});\n`,
+      `import { defineEval } from "${DIST}/entries/eval.js";\nexport default defineEval({});\n`,
       /declares no measurement/,
     ],
     [
       "two.eval.mjs",
-      `import { defineEval } from "${DIST}/entries/index.js";\n` +
+      `import { defineEval } from "${DIST}/entries/eval.js";\n` +
         `export default defineEval({ runEval: { task: "t", checks: [] }, measureTriggerRate: { prompts: [] } });\n`,
       /declares 2 measurements/,
     ],
     [
       "folded.eval.mjs",
-      `import { defineEval } from "${DIST}/entries/index.js";\n` +
+      `import { defineEval } from "${DIST}/entries/eval.js";\n` +
         `export default defineEval({ measure: { task: "t", checks: [] } });\n`,
       /was folded into `runEval` in v55/,
     ],
@@ -235,7 +240,7 @@ test("a malformed declaration is reported even when the file would SKIP", () => 
   // machine where the capability exists.
   const f = standin(
     "misplaced.eval.mjs",
-    `import { defineEval } from "${DIST}/entries/index.js";\n` +
+    `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `export default defineEval({\n` +
       `  runEval: { task: "t", checks: [] },\n` +
       `  evalDriver: { runner: () => Promise.resolve({ code: 0, stdout: "" }), parse: () => ({}) },\n` +
@@ -332,7 +337,7 @@ function fakeClaudeBin(): string {
 }
 
 const STUBBED_EVAL =
-  `import { defineEval } from "${DIST}/entries/index.js";\n` +
+  `import { defineEval } from "${DIST}/entries/eval.js";\n` +
   `import { experimental_stub } from "${DIST}/entries/fixtures.js";\n` +
   `const { rest } = experimental_stub;\n` +
   `export default defineEval({\n` +

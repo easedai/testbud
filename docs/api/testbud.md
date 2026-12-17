@@ -109,7 +109,7 @@ Import [`testbud/vitest` or `testbud/jest`](matchers.md) once and `expect(r).toP
 `defineEval` describes what a `*.eval.mjs` file measures; `npx testbud eval` runs it. The file imports nothing that bills.
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 import { rate, summary } from "testbud/eval/score";
 
 export default defineEval({
@@ -285,9 +285,9 @@ Names in `code` are the exact export names. Every name below is exported from `t
 
 ### Declare an eval
 
-| Name         | What it is                                                                                                                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `defineEval` | Declare what an eval file measures: `cases`, `trials`, `task`, `score`, `report` and `assert` ([`testbud/eval`](eval.md)). The older measurement keys are on [their page](eval-legacy.md). |
+| Name         | What it is                                                                                                                                                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defineEval` | **Deprecated here:** import it from [`testbud/eval`](eval.md), its one home. Declares what an eval file measures: `cases`, `trials`, `task`, `score`, `report` and `assert`. The older measurement keys are on [their page](eval-legacy.md). |
 
 ### Typed results, emit channel (experimental)
 

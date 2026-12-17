@@ -15,8 +15,8 @@ battery spread in: [`testbud/eval`](eval.md).
 Before:
 
 ```ts
-import { check, defineEval, type TriggerRateReport } from "testbud";
-import { assertRates } from "testbud/eval";
+import { check, type TriggerRateReport } from "testbud";
+import { defineEval, assertRates } from "testbud/eval";
 
 export default defineEval({
   measureTriggerRate: {
@@ -267,8 +267,7 @@ no `assert` was declared, so nothing could fail the run), and sets
 | `node <file>.eval.mjs`                                                   | `npx testbud eval <file>`                                                                                                                                                  |
 
 ```ts
-import { defineEval } from "testbud";
-import { paid_runEval } from "testbud/eval";
+import { defineEval, paid_runEval } from "testbud/eval";
 
 const outcome = await paid_runEval(defineEval({ runEval: spec, assert }), {
   trials: 3,

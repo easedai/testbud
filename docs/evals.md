@@ -223,7 +223,7 @@ An agent can start a process that outlives its trial: a dev server, a watcher, a
 `env: { kind: "docker" }` runs each attempt in a fresh Docker container. testbud stops the container, and checks that it is gone, **before** the attempt is scored. Everything the agent started ends with it. It is an option of the older `runEval` shape ([its reference](api/eval-legacy.md)): `defineEval({ cases, task, … })` refuses it for now and points to `inherit: "none"`.
 
 ```typescript
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 
 export default defineEval({
   runEval: {
@@ -317,7 +317,7 @@ Before trial 1, the preflight check asks from inside a container whether it can 
 A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens. `stubs` is an option of the older `runEval` shape ([its reference](api/eval-legacy.md)) and moves to the new eval shape later:
 
 ```typescript
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 import { experimental_stub } from "testbud/fixtures";
 
 const { rest } = experimental_stub;

@@ -168,8 +168,8 @@ function skillScaffold(input: ScaffoldInput): string {
     `Starter trigger-rate eval for the \`${id}\` skill (recall + precision).`,
     `npx testbud eval ${suggestedPath(input)}   # real model, on your subscription`,
   )}
-import { defineEval, check } from "testbud";
-import { assertRates } from "testbud/eval";
+import { check } from "testbud";
+import { defineEval, assertRates } from "testbud/eval";
 import { fileURLToPath } from "node:url";
 ${note}
 // TODO: point at the plugin root (the dir holding .claude-plugin/ or skills/).

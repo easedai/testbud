@@ -8,8 +8,7 @@
  * Compiled with `tsc --noEmit` (npm run test:types); never executed.
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
-import { defineEval } from "../../dist/entries/index.js";
-import { paid_runEval } from "../../dist/entries/eval.js";
+import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
 import { stat } from "../../dist/core/eval-kit/stat-build.js";
 
 const rate = stat<number, number, { readonly want: string }>(

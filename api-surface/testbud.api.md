@@ -299,13 +299,13 @@ export interface DeclaredHook {
     readonly source: string;
 }
 
-// @public
-export function defineEval(def: AnyEvalDefinitionInput): {
-    [K in EvalKind]: EvalDefinition<K>;
-}[EvalKind];
-
-// @public
-export function defineEval<C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
+// @public @deprecated
+export const defineEval: {
+    (def: AnyEvalDefinitionInput): {
+        [K in EvalKind]: EvalDefinition<K>;
+    }[EvalKind];
+    <C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
+};
 
 // @public
 export type DeliveryChannel =

@@ -1,4 +1,5 @@
-import { check, defineEval } from "testbud";
+import { check } from "testbud";
+import { defineEval } from "testbud/eval";
 
 // Abridged from the file the result
 // below was measured with:

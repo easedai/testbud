@@ -22,7 +22,7 @@ fails the eval. `stubs` is an option of the older `runEval` shape
 ([its reference](eval-legacy.md)) and moves to the new eval shape later.
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 import { experimental_stub } from "testbud/fixtures";
 
 const { rest } = experimental_stub;

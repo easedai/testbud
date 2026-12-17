@@ -598,7 +598,7 @@ const RUNNERS: Readonly<Record<ScenarioId, Runner>> = {
 };
 
 /** A local/none eval: its preflight must refuse before any trial when no host is reachable. */
-const PREFLIGHT_EVAL = `import { defineEval } from "testbud";
+const PREFLIGHT_EVAL = `import { defineEval } from "testbud/eval";
 export default defineEval({
   runEval: {
     env: { kind: "local", inherit: "none" },

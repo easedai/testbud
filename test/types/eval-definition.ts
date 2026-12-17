@@ -8,9 +8,10 @@
  * the thing that spends money. `// @ts-expect-error` marks must-NOT-compile
  * cases; a line that starts compiling turns the gate red.
  */
-import { defineEval, check } from "../../dist/entries/index.js";
+import { check } from "../../dist/entries/index.js";
 import { experimental_stub } from "../../dist/entries/fixtures.js";
 import {
+  defineEval,
   assertImproves,
   assertNoRegression,
   assertRates,

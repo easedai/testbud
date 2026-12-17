@@ -1,4 +1,4 @@
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 
 // Is my CLAUDE.md rule followed? The
 // rule is invented, so no model could

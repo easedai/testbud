@@ -28,8 +28,7 @@
  * External users import from the package: `defineEval` + the free checks from
  * `"testbud"`. An eval file declares its measurement; `testbud eval` runs it.
  */
-import { defineEval } from "../../dist/entries/index.js";
-import { assertRates } from "../../dist/entries/eval.js";
+import { defineEval, assertRates } from "../../dist/entries/eval.js";
 import { check } from "../../dist/check.js";
 import { execSync } from "node:child_process";
 

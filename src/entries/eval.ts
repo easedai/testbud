@@ -188,7 +188,7 @@ function notADescription(why: string): string {
   return (
     `✗ paid_runEval: ${why}\n` +
     `  paid_runEval takes the description an eval file exports, not a spec (testbud#586):\n` +
-    `      import { defineEval } from "testbud";\n` +
+    `      import { defineEval } from "testbud/eval";\n` +
     `      await paid_runEval(defineEval({ runEval: { …the spec you passed… } }));\n` +
     `  See docs/api/migrating.md § Migrating to v57.`
   );

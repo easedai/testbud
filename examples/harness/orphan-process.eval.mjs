@@ -17,7 +17,7 @@
  * CLI + model auth, and a built dist/. External users import `defineEval` from
  * `"testbud"`.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval } from "../../dist/entries/eval.js";
 import { measureOrphan, ORPHAN_TASK } from "./orphan-process-task.mjs";
 
 export default defineEval({

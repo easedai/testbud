@@ -193,7 +193,7 @@ new one later.
 <!-- testbud:check -->
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 import {
   assertNoCollision,
   type SelectionReport,

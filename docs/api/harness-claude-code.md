@@ -85,7 +85,7 @@ selection matrix is still on the older eval shape and moves to the new one later
 <!-- testbud:check -->
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 import {
   assertNoCollision,
   type SelectionReport,

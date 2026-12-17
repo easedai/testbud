@@ -11,7 +11,7 @@ import { withoutHooks } from "./eval-hook-cut.js";
 
 describe("withoutHooks", () => {
   const file = (assertBody: string, fired = "true"): string =>
-    `import { defineEval } from "testbud";\n` +
+    `import { defineEval } from "testbud/eval";\n` +
     `export default defineEval({\n` +
     `  measureTriggerRate: { fired: () => ${fired} },\n` +
     `  assert: (r) => { ${assertBody} },\n` +

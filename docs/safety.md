@@ -844,7 +844,8 @@ the older `runEval` eval shape ([its reference](api/eval-legacy.md)) and moves t
 the new shape later:
 
 ```ts
-import { defineEval, check } from "testbud";
+import { check } from "testbud";
+import { defineEval } from "testbud/eval";
 
 export default defineEval({
   runEval: {

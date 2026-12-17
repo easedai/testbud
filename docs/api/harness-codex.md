@@ -51,8 +51,8 @@ can throw away, it takes two opt-ins: `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` in
 <!-- testbud:check -->
 
 ```ts
-import { defineEval, check, type TriggerRateReport } from "testbud";
-import { assertRates } from "testbud/eval";
+import { check, type TriggerRateReport } from "testbud";
+import { defineEval, assertRates } from "testbud/eval";
 import { paid_codexEvalDriver } from "testbud/harness/codex";
 
 export default defineEval({

@@ -26,8 +26,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 // A real model is spawned only inside a testbud runner (testbud#586): the run
 // goes through the programmatic door, which prints the report itself.
-import { defineEval } from "../../dist/entries/index.js";
-import { paid_runEval } from "../../dist/entries/eval.js";
+import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
 import { welchTTest } from "../../dist/stats.js";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));

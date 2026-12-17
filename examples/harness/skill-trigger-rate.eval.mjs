@@ -21,7 +21,7 @@
  * External users import from the package: `defineEval` + the free checks from
  * `"testbud"`. An eval file declares its measurement; `testbud eval` runs it.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval } from "../../dist/entries/eval.js";
 import { check } from "../../dist/check.js";
 import { fileURLToPath } from "node:url";
 

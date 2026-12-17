@@ -238,7 +238,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Describing an eval (free)
 
-- `defineEval`: declare the eval a file default-exports. Also on the root, `testbud`.
+- `defineEval`: declare the eval a file default-exports. The copy on the root, `testbud`, is deprecated: import it from here.
 - `triggerRate`: the trigger-rate battery.
 - `abTest`: the A/B battery.
 - `scorer`: attach an id, options and a schema to a scorer.

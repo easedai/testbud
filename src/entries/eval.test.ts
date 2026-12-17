@@ -34,9 +34,7 @@ function runScript(body: string): {
   return spawnSync("node", [f], { encoding: "utf8", env, cwd: dir });
 }
 
-const IMPORTS =
-  `import { paid_runEval } from "${DIST}/entries/eval.js";\n` +
-  `import { defineEval } from "${DIST}/entries/index.js";\n`;
+const IMPORTS = `import { defineEval, paid_runEval } from "${DIST}/entries/eval.js";\n`;
 
 /** A trigger-rate spec whose injected driver reports the skill firing every time. */
 const TRIGGER =

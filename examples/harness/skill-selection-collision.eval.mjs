@@ -18,7 +18,7 @@
  * auto-derived from each skill's description here (zero setup); pass your own for
  * a curated benchmark. Real model → real cost; needs `claude` + auth + a built dist/.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval } from "../../dist/entries/eval.js";
 import { assertNoCollision } from "../../dist/entries/harness/claude-code.js";
 import { fileURLToPath } from "node:url";
 

@@ -190,7 +190,7 @@ export function notADescriptionMessage(file: string, why: string): string {
   return (
     `${head}\n` +
     `  An eval file must default-export a description:\n` +
-    `      import { defineEval } from "testbud";\n` +
+    `      import { defineEval } from "testbud/eval";\n` +
     `      export default defineEval({ measureTriggerRate: { …spec… }, assert: (r) => … });\n` +
     `  It must NOT run the eval in the module body — importing such a file spends real\n` +
     `  money, which is why that shape was removed. See docs/harness-testing.md § Eval files.`

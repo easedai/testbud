@@ -31,7 +31,7 @@ export interface KitCliFake {
 
 /** An eval file: one case, two trials, scored by `score`. */
 const kitEval = (score: string): string =>
-  `import { defineEval } from "${DIST}/entries/index.js";\n` +
+  `import { defineEval } from "${DIST}/entries/eval.js";\n` +
   `import { stat } from "${DIST}/core/eval-kit/stat-build.js";\n` +
   `const rate = stat({ id: "t:rate" }, (xs) => xs.filter((x) => x.value === 1).length / xs.length);\n` +
   `export default defineEval({\n` +

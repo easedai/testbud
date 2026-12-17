@@ -367,8 +367,8 @@ export function ranAsEntryRefusal(argv1: string): string {
  * nothing, spends nothing, and touches no filesystem.
  *
  * ```js
- * import { defineEval, check } from "testbud";
- * import { assertRates } from "testbud/eval";
+ * import { check } from "testbud";
+ * import { defineEval, assertRates } from "testbud/eval";
  *
  * export default defineEval({
  *   runEval: {

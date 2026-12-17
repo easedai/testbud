@@ -113,8 +113,8 @@ for the older `runEval` shape, so this eval stays on that shape until the arms
 move to the new one.
 
 ```ts
-import { check, defineEval } from "testbud";
-import { experimental_outputStyleArms } from "testbud/eval";
+import { check } from "testbud";
+import { defineEval, experimental_outputStyleArms } from "testbud/eval";
 
 // Free: one run with the scripted model proves the style reaches the model,
 // then the arms are built from the FILE — no name typed by hand.
