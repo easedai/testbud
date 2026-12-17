@@ -11,11 +11,9 @@ import type { EvalHost } from "./core/eval-host.js";
 import type { UsageSummary } from "./core/eval-kit/bill.js";
 import { isKitDef, type EvalDef } from "./core/eval-kit/def.js";
 import { runKitEval, type KitOutcome } from "./core/eval-kit/engine.js";
-import {
-  KIT_DEFAULT_MODEL,
-  kitRun,
-  type KitRunMachine,
-} from "./eval-kit-live.js";
+import { evalModel } from "./core/eval-kit/resolve.js";
+import type { RunDefaults } from "./core/live-driver.js";
+import { kitRun, type KitRunMachine } from "./eval-kit-live.js";
 import { kitLock } from "./eval-kit-lock.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import { recordCheck } from "./check-count.js";
@@ -74,7 +72,7 @@ export async function runKitForm(
     def,
     name: def.name ?? w.lockName,
     harness: w.adapter.name,
-    model: def.model ?? KIT_DEFAULT_MODEL,
+    model: lockModel(def, port.defaults),
     effort: def.effort,
   });
   const outcome = await runKitEval(
@@ -86,6 +84,16 @@ export async function runKitForm(
   recordCheck(verdict.checks);
   return { ...verdict, warnings: budgetWarning(def.maxCostUsd, outcome) };
 }
+
+/**
+ * The model the eval itself names, as resolved on this harness: none where
+ * the harness picks its own, so the lock never claims one. Pure.
+ */
+const lockModel = (
+  def: EvalDef<unknown, unknown, unknown>,
+  defaults: RunDefaults | undefined,
+): string | undefined =>
+  defaults === undefined ? def.model : evalModel(def, defaults);
 
 /**
  * The line that says `maxCostUsd` did not count a run whose harness reported

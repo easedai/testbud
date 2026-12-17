@@ -13,6 +13,7 @@
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
+import type { RunDefaults } from "../live-driver.js";
 import { unreported } from "../reported.js";
 import { cannotTell, isCannotTell } from "./cannot-tell.js";
 import { CannotTellError, cannotTellWhy } from "../cannot-tell-error.js";
@@ -30,6 +31,12 @@ export interface RunLimits {
 export interface RunPort {
   /** The harness name, for what it did not report. */
   readonly harness: string;
+  /**
+   * What a request gets when neither it nor the eval names it; the plan
+   * resolves every request with them (`./resolve.ts`). Absent: requests run as
+   * the task wrote them (a port in a test).
+   */
+  readonly defaults?: RunDefaults;
   /**
    * Ready the place every run goes (its sandbox, its login) once, before the
    * first run, given how many the plan holds. A rejection refuses the eval

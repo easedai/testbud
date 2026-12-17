@@ -26,7 +26,7 @@ import {
 } from "./core/eval-kit/execute.js";
 import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
-import type { HarnessLiveDriver } from "./core/live-driver.js";
+import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
 import { readModelRun } from "./core/parsed-model-run.js";
 import { lostBecause } from "./core/run-loss.js";
 import {
@@ -51,25 +51,32 @@ import {
 
 export type { KitRunMachine } from "./eval-kit-tree.js";
 
-/** The model a request runs on when neither it nor the eval names one (runEval's). */
-export const KIT_DEFAULT_MODEL = "haiku";
-/** The tools a request gets when it names none (a trigger run's). */
-const DEFAULT_TOOLS = ["Read", "Edit", "Write", "Bash", "Skill"] as const;
-/** How long a request may run when it says nothing (runEval's). */
-const DEFAULT_TIMEOUT_MS = 240_000;
+/**
+ * What a run gets on an adapter that declares no `runDefaults`: the values
+ * the six-concept eval passed before adapters declared their own, kept so an
+ * adapter written then runs as it did. Every built-in adapter declares its own.
+ */
+export const UNDECLARED_RUN_DEFAULTS: RunDefaults = {
+  model: { kind: "passed", model: "haiku" },
+  tools: ["Read", "Edit", "Write", "Bash", "Skill"],
+  timeoutMs: 240_000,
+};
+
+/** What `live` fills a request with. */
+export const runDefaultsOf = (
+  live: Pick<HarnessLiveDriver, "runDefaults">,
+): RunDefaults => live.runDefaults ?? UNDECLARED_RUN_DEFAULTS;
 
 /** What {@link liveRunPort} needs: the harness, its driver, and where its runs go. */
 export interface LivePortOptions {
   /** The harness name, for what it did not report. */
   readonly harness: string;
-  readonly live: Pick<HarnessLiveDriver, "evalDriver" | "installsStubs">;
+  readonly live: Pick<
+    HarnessLiveDriver,
+    "evalDriver" | "installsStubs" | "runDefaults"
+  >;
   /** The eval's own `env` and `sandbox`, parsed as a measurement's are. */
   readonly place: { readonly env?: unknown; readonly sandbox?: unknown };
-  /** The eval's `model` and `effort`, for a request that names neither. */
-  readonly defaults: {
-    readonly model?: string;
-    readonly effort?: string | number;
-  };
   /** The eval's `unconfinedSh`: `run.sh` may run on the host where there is no sandbox. */
   readonly unconfinedSh?: { readonly reason: string };
   /** The machine's sandbox port. */
@@ -104,23 +111,27 @@ interface Slot {
   readonly limits: RunLimits;
 }
 
-/** Start the agent on `request` in `at`, through the driver's runner, placed. */
+/**
+ * Start the agent on `request` in `at`, through the driver's runner, placed.
+ * The plan resolved the request (`./core/eval-kit/resolve.ts`); a model it
+ * left unset is one the harness picks, and its runner gets "" and ignores it.
+ */
 function started(
   o: LivePortOptions,
   request: RunRequest,
   at: Slot,
 ): Promise<TimedOut> {
-  const effort = request.effort ?? o.defaults.effort;
+  const d = runDefaultsOf(o.live);
   const cap = at.limits.maxBudgetUsd;
   return timedRun(placedRunner(at.place, o.live.evalDriver.runner), {
     task: request.prompt,
     cwd: at.cwd,
-    model: request.model ?? o.defaults.model ?? KIT_DEFAULT_MODEL,
-    ...(effort === undefined ? {} : { effort }),
-    tools: request.tools ?? DEFAULT_TOOLS,
+    model: request.model ?? "",
+    ...(request.effort === undefined ? {} : { effort: request.effort }),
+    tools: request.tools ?? d.tools,
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
     ...(at.pluginDir === undefined ? {} : { pluginDirs: [at.pluginDir] }),
-    timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    timeoutMs: request.timeoutMs ?? d.timeoutMs,
     ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
   });
 }
@@ -171,7 +182,7 @@ async function runIn(
       ...readModelRun(o.live.evalDriver.parse, timed.out, o.harness).usage,
       durationMs: timed.wallMs,
     });
-  const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timeoutMs = request.timeoutMs ?? runDefaultsOf(o.live).timeoutMs;
   return runOf(o, timed, { ...at, timeoutMs });
 }
 
@@ -227,10 +238,11 @@ export function liveRunPort(o: LivePortOptions): RunPort {
   const ready = (runs: number): Promise<ProbePlace> =>
     readyProbe(probePlan(o.place, KIT_CALLER), o.live.evalDriver.runner, {
       host: o.host,
-      budgetMs: Math.max(1, runs) * DEFAULT_TIMEOUT_MS,
+      budgetMs: Math.max(1, runs) * runDefaultsOf(o.live).timeoutMs,
     });
   const port: RunPort = {
     harness: o.harness,
+    defaults: runDefaultsOf(o.live),
     async begin(runs) {
       const place = ready(runs);
       PLACES.set(port, place);
@@ -268,10 +280,6 @@ export async function kitRun<C, V, R>(
     harness: adapter.name,
     live,
     place: { env: def.env, sandbox: def.sandbox },
-    defaults: {
-      ...(def.model === undefined ? {} : { model: def.model }),
-      ...(def.effort === undefined ? {} : { effort: def.effort }),
-    },
     ...(def.unconfinedSh === undefined
       ? {}
       : { unconfinedSh: def.unconfinedSh }),

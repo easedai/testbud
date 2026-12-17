@@ -68,7 +68,15 @@ export interface EvalDef<C, V, R> {
   readonly cases: (io: InputReader) => readonly C[];
   /** Repetitions per case: required, a whole number >= 1. */
   readonly trials: number;
+  /** The model every run uses unless its request names one; wins over `defaultModel`. */
   readonly model?: string;
+  /**
+   * The model a battery prefers (`triggerRate` sets one): used where neither a
+   * request nor `model` names one, and never on a harness that picks its own.
+   * A separate key from `model`, so an author's `model` wins wherever it is
+   * written, before or after the spread.
+   */
+  readonly defaultModel?: string;
   readonly effort?: string | number;
   readonly task: (c: C, io: InputReader) => RunRequest;
   readonly score: Scorer<V, C>;
@@ -122,6 +130,7 @@ const DefSchema = Schema.Struct({
   missing: Schema.optional(Share),
   assert: Schema.optional(fn("assert")),
   model: Schema.optional(Schema.String),
+  defaultModel: Schema.optional(Schema.String),
   effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
   skipIf: Schema.optional(fn("skipIf")),
   concurrency: Schema.optional(

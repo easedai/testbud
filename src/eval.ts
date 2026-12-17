@@ -2969,6 +2969,29 @@ const staleText = (
 ): string =>
   existing === null && missing !== undefined ? `${reason} ${missing}` : reason;
 
+/** Warn about an undated model alias; a harness that picks its own model has none. */
+const warnIfFloating = (model: string | undefined): void => {
+  if (model !== undefined && !isDatedModel(model)) warnFloatingModel(model);
+};
+
+/**
+ * The stale line's model sentence, when the model the lock was recorded on is
+ * not the one the eval now runs on: both models, and the two ways out. Empty
+ * when they match or either side names none (a harness that picks its own).
+ */
+function modelMoved(
+  recorded: string | undefined,
+  now: string | undefined,
+): string {
+  if (recorded === undefined || now === undefined || recorded === now)
+    return "";
+  return (
+    ` The lock was recorded on model "${recorded}" and the eval now runs on "${now}": ` +
+    `re-record it with \`testbud eval --update\`, or set \`model: "${recorded}"\` ` +
+    `to keep measuring on the recorded model.`
+  );
+}
+
 export async function withEvalLock<R>(
   args: {
     readonly name: string | undefined;
@@ -2981,7 +3004,8 @@ export async function withEvalLock<R>(
      * cannot hash is refused before the first run.
      */
     readonly spec: LockedSpec;
-    readonly model: string;
+    /** The model the runs use, or undefined where the harness picks its own. */
+    readonly model: string | undefined;
     readonly effort?: string | number;
     readonly lock: ResolvedLock;
     /**
@@ -3012,7 +3036,7 @@ export async function withEvalLock<R>(
     );
     return produce();
   }
-  if (!isDatedModel(args.model)) warnFloatingModel(args.model);
+  warnIfFloating(args.model);
   // OVERLAP, DELIBERATE — do not delete this as dead. Effort reaches the hash
   // twice: here (the CHOKEPOINT every seam passes through, so a future seam that
   // forgets to fold effort into its own `inputs` is still covered) and inside
@@ -3043,7 +3067,10 @@ export async function withEvalLock<R>(
     () => trackedDrift(existing, tracking, lock.env),
   );
   if (decision.kind === "stale")
-    throw new Error(staleText(decision.reason, existing, args.missing));
+    throw new Error(
+      staleText(decision.reason, existing, args.missing) +
+        modelMoved(existing?.model, args.model),
+    );
   if (decision.kind === "replay")
     return replayLock(args.name, existing, decision.report) as R;
   const recording = recordingOf(lock.mode, tracking, existing);
@@ -4364,6 +4391,13 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   // The probe may rebuild the plugin to skills-only stubs: this is the harness
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,
+  // `claude` takes `--model`; haiku is the cheapest model that runs a task,
+  // and a battery that measures selection sets its own (`defaultModel`).
+  runDefaults: {
+    model: { kind: "passed", model: "haiku" },
+    tools: ["Read", "Edit", "Write", "Bash", "Skill"],
+    timeoutMs: 240_000,
+  },
 };
 
 /**

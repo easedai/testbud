@@ -8,6 +8,8 @@
  * a recording lock with no model. Run on both spellings a harness uses: the
  * plugin-namespaced id (`<plugin>:<skill>`) and the bare skill name.
  */
+import { evalModel } from "./core/eval-kit/resolve.js";
+import type { RunDefaults } from "./core/live-driver.js";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -364,11 +366,22 @@ test("the request installs the plugin with stubbed bodies, and tools only when g
   expect(tooled.task(c, NAMESPACED.io).tools).toEqual(["Skill"]);
 });
 
-test("the battery runs on Sonnet, and a model written after the spread replaces it", () => {
+test("the battery runs on Sonnet, and the eval's own model wins in either spread order", () => {
   const parts = selectionMatrix(valid(NAMESPACED));
-  // Guards: the matrix silently measured on the kit's weaker default model.
-  expect(parts.model).toBe("sonnet");
-  expect(defineEval({ ...parts, trials: 1, model: "opus" }).model).toBe("opus");
+  const passed: RunDefaults = {
+    model: { kind: "passed", model: "harness-default" },
+    tools: [],
+    timeoutMs: 1,
+  };
+  // Guards: the matrix silently measured on the harness's weaker default model.
+  expect(evalModel(defineEval({ ...parts, trials: 1 }), passed)).toBe("sonnet");
+  // Guards: an author's model loses to the battery's when written before the spread.
+  const before = defineEval({ model: "opus", ...parts, trials: 1 });
+  const after = defineEval({ ...parts, trials: 1, model: "opus" });
+  expect([evalModel(before, passed), evalModel(after, passed)]).toEqual([
+    "opus",
+    "opus",
+  ]);
 });
 
 test("the score declares that it needs skill firing", () => {

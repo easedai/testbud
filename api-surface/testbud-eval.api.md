@@ -254,6 +254,7 @@ export type EvalOutcome<R = AnyReport> = {
 // @public
 export interface EvalParts<C, V, R> {
     readonly cases: (io: InputReader) => readonly C[];
+    readonly defaultModel?: string;
     // (undocumented)
     readonly report: Aggregator<V, R, C>;
     // (undocumented)
@@ -265,9 +266,7 @@ export interface EvalParts<C, V, R> {
 export function experimental_outputStyleArms(path: string): Promise<OutputStyleArms>;
 
 // @beta
-export function experimental_selectionMatrix<const S extends string>(o: SelectionMatrixInput<S>): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport<S>> & {
-    readonly model: string;
-};
+export function experimental_selectionMatrix<const S extends string>(o: SelectionMatrixInput<S>): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport<S>>;
 
 // @public
 export type Field<V> = keyof V & string;

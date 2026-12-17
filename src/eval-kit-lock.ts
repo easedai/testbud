@@ -41,7 +41,8 @@ export interface KitLockKey {
   readonly name: string | undefined;
   /** The harness the runs drive: a lock recorded on one never replays on another. */
   readonly harness: string;
-  readonly model: string;
+  /** The model the eval runs on, or undefined where the harness picks its own. */
+  readonly model: string | undefined;
   readonly effort?: string | number;
 }
 
@@ -64,8 +65,12 @@ const KIT_DEF_LOCK_SPEC = v.struct({
   // Judged over the recorded statistics as it reads NOW: a changed bar is a valid replay.
   assert: v.omit("verdict"),
   skipIf: v.optional(v.code()),
-  model: v.optional(v.text()),
-  effort: v.optional(v.data()),
+  // In the plan: each request is hashed AS RESOLVED (`./core/eval-kit/resolve.ts`),
+  // with the model, effort, tools and timeout it runs on, so a run's lock
+  // records the model it used and none where the harness picks its own.
+  model: COVERED,
+  defaultModel: COVERED,
+  effort: COVERED,
   maxCostUsd: v.optional(v.number()),
   env: LOCAL_ENV,
   sandbox: v.optional(v.data()),

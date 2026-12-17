@@ -38,7 +38,10 @@ their exit codes. Most of the churn is in the library API underneath it.
     `stat`, the batteries `triggerRate` and `abTest`, the runners
     `paid_runEval` (which takes the description and, with `{ adapter }`, the
     harness it runs on), `paid_judge` and `paid_judged`, and the types they
-    speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …).
+    speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …). Each battery may
+    set a default model (`defaultModel`): `triggerRate` and
+    `experimental_selectionMatrix` measure on Sonnet, everything else on the
+    harness's default; the eval's own `model`, and a task's request, win.
     **Deprecated, removed in the major that removes the older eval shape:** the
     `runEval` / `measureTriggerRate` / `measureSelectionMatrix` keys and the
     `defineEval` / `paid_runEval` overloads that take them, the report readers

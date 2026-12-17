@@ -323,7 +323,8 @@ const casesOf =
  * when `cases(io)` runs and again when the report runs.
  *
  * With `irrelevant` prompts the report also has `falsePositiveRate` and
- * `precision`.
+ * `precision`. The parts carry `defaultModel: "sonnet"`; the eval's own
+ * `model` wins, and a harness that picks its own model ignores it.
  *
  * @param o - the plugin, the skill as it fires, the prompts it should and
  *   should not fire on, and the tools the agent may use
@@ -357,6 +358,10 @@ export function triggerRate(
       stubSkillBodies: true,
     }),
     score: experimental_skillFired<TriggerCase>(o.skill),
+    // Firing is a selection decision, measured on the model a user's session
+    // most often runs; the eval's own `model` wins, and a harness that picks
+    // its own model ignores it.
+    defaultModel: "sonnet",
     report: aggregator<boolean, TriggerWithFprReport, TriggerCase>(
       { id: "testbud:triggerRate", key: raw, schema: OptionsStandard },
       reportOf(o),

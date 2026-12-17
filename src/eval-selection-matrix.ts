@@ -31,7 +31,6 @@
  * Pure.
  */
 import * as Schema from "effect/Schema";
-import { skill as skillCheck } from "./check.js";
 import { aggregator, scorer, type Scorer } from "./core/eval-kit/def.js";
 import type { EvalParts } from "./core/eval-kit/pieces.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
@@ -41,6 +40,8 @@ import type {
   Samples,
 } from "./core/eval-kit/samples.js";
 import type { Stat } from "./core/eval-kit/stat.js";
+import { isCannotTell } from "./core/eval-kit/cannot-tell.js";
+import { experimental_skillFired } from "./core/eval-kit/scorers.js";
 import {
   rate,
   usage,
@@ -200,22 +201,24 @@ function poolOf(o: Parsed, io: InputReader): readonly string[] {
 
 /** Which skills of the pool resolved on the run; cannot tell when one cannot be told. */
 const firedIn = (o: Parsed): Scorer<readonly string[], SelectionCase> =>
-  scorer<readonly string[], SelectionCase, Pick<Run, "skills" | "toolCalls">>(
+  scorer<readonly string[], SelectionCase, Pick<Run, "skills">>(
     {
       id: "testbud:selectionFired",
       key: { rows: rowsOf(o).map((id) => ({ kind: "skill", id })) },
       schema: RowsStandard,
       requires: ["skillFiring"],
     },
-    (run, ctx) => {
-      const seen = ctx.case.pool.map((id) => ({
-        id,
-        r: skillCheck(id).eval(run),
-      }));
-      const blind = seen.find((x) => x.r.verdict === "unknown");
-      return blind === undefined
-        ? seen.filter((x) => x.r.verdict === "pass").map((x) => x.id)
-        : ctx.cannotTell(blind.r.message);
+    async (run, ctx) => {
+      const seen = await Promise.all(
+        ctx.case.pool.map(async (id) => ({
+          id,
+          r: await experimental_skillFired<SelectionCase>(id)(run, ctx),
+        })),
+      );
+      const blind = seen.find((x) => isCannotTell(x.r));
+      if (blind !== undefined && isCannotTell(blind.r))
+        return ctx.cannotTell(blind.r.why);
+      return seen.filter((x) => x.r === true).map((x) => x.id);
     },
   );
 
@@ -324,8 +327,9 @@ const taskOf =
  * against the eval's harness when `cases(io)` runs and again when the report
  * runs. Skill bodies are stubbed, so a run stops at selection.
  *
- * The parts carry `model: "sonnet"`; a `model` written after the spread
- * replaces it.
+ * The parts carry `defaultModel: "sonnet"`: the eval's own `model`, written
+ * before or after the spread, wins, and a harness that picks its own model
+ * ignores it.
  *
  * @param o - the plugin, the prompts written for each skill (keyed by the
  *   skill as it fires), and the tools the agent may use
@@ -340,14 +344,10 @@ const taskOf =
    the report by the skills the prompts name */
 export function experimental_selectionMatrix<const S extends string>(
   o: SelectionMatrixInput<S>,
-): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport<S>> & {
-  readonly model: string;
-};
+): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport<S>>;
 export function experimental_selectionMatrix(
   raw: SelectionMatrixInput,
-): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport> & {
-  readonly model: string;
-} {
+): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport> {
   const copy = plainCopy(raw);
   const o = parseOptions(copy);
   return {
@@ -358,7 +358,7 @@ export function experimental_selectionMatrix(
       { id: "testbud:selectionMatrix", key: copy, schema: OptionsStandard },
       reportOf(o),
     ),
-    model: DEFAULT_MODEL,
+    defaultModel: DEFAULT_MODEL,
   };
 }
 /* eslint-enable no-redeclare */

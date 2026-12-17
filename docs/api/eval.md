@@ -116,9 +116,9 @@ export default defineEval({
 });
 ```
 
-It runs on Sonnet unless the definition names a `model` after the spread: a
-weaker model picks fewer skills, which reads as less collision than the plugin
-has.
+It runs on Sonnet (the parts' `defaultModel`) unless the definition names a
+`model`, before or after the spread: a weaker model picks fewer skills, which
+reads as less collision than the plugin has.
 
 ### Write your own scorer or statistic
 
@@ -156,7 +156,8 @@ file. See [checking output styles](../checking/output-styles.md).
 | `assert`          |          | `(report) => Claim \| [Claim, ...Claim[]]`: what must hold                                                                                                                                                                                                                                                              |
 | `name`            |          | names the lock; an unnamed eval is locked by the eval file that declares it                                                                                                                                                                                                                                             |
 | `missing`         |          | the share of each case's runs that may leave no evidence, 0 <= `missing` < 1 (default 0)                                                                                                                                                                                                                                |
-| `model`, `effort` |          | the model and reasoning effort every run uses                                                                                                                                                                                                                                                                           |
+| `model`, `effort` |          | the model and reasoning effort every run uses; a request's own wins, and on a harness that picks its own model a `model` is refused                                                                                                                                                                                     |
+| `defaultModel`    |          | the model a battery prefers (`triggerRate` and `experimental_selectionMatrix` set `"sonnet"`): used only where neither a request nor `model` names one, and ignored on a harness that picks its own model                                                                                                               |
 | `concurrency`     |          | how many runs go at once                                                                                                                                                                                                                                                                                                |
 | `maxCostUsd`      |          | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none (a harness that never reports cost) is not counted, and stderr says so |
 | `skipIf`          |          | `() => string \| undefined`: a reason to skip, printed as `⊘ SKIPPED`                                                                                                                                                                                                                                                   |

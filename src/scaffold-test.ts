@@ -175,7 +175,8 @@ ${note}
 const plugin = fileURLToPath(new URL("../../", import.meta.url));
 
 // This file DESCRIBES the eval; \`testbud eval\` runs it (a real model, so it costs).
-// Skill bodies are stubbed, since firing is a frontmatter property.
+// triggerRate measures on sonnet unless you set \`model\`; skill bodies are stubbed,
+// since firing is a frontmatter property.
 export default defineEval({
   ...triggerRate({
     plugin,

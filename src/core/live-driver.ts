@@ -127,6 +127,48 @@ export interface HarnessLiveDriver {
    * name in the probe, which is where it used to live.
    */
   readonly installsStubs: boolean;
+  /**
+   * What a run of this harness gets when neither its request nor its eval
+   * names it: the model, the tools and the timeout. Absent: the values the
+   * six-concept eval passed before adapters declared their own (see
+   * {@link RunDefaults}).
+   */
+  readonly runDefaults?: RunDefaults;
+}
+
+/**
+ * The model a run starts on when neither its request nor its eval names one.
+ *
+ * `passed` — the harness is told this model id.
+ *
+ * `harness-picks` — the harness takes no model from testbud and picks its own
+ * (from its own configuration). Its runner gets an empty `model` and must
+ * ignore it, a battery's `defaultModel` is not applied, and an eval or request
+ * that names a model is refused before any run, since the name would change
+ * nothing; `why` is the sentence that refusal prints.
+ *
+ * New kinds may be added in a minor release; a `switch` over `kind` keeps a
+ * `default`.
+ *
+ * @public
+ */
+export type RunModelDefault =
+  | { readonly kind: "passed"; readonly model: string }
+  | { readonly kind: "harness-picks"; readonly why: string };
+
+/**
+ * What a run gets when neither its request nor its eval names it. The adapter
+ * owns these: a run's model, tools and timeout are facts of the harness it
+ * runs on, not of the eval engine.
+ *
+ * @public
+ */
+export interface RunDefaults {
+  readonly model: RunModelDefault;
+  /** The tools a run may use when its request names none. */
+  readonly tools: readonly string[];
+  /** How long a run may go before it is killed and lost, in milliseconds. */
+  readonly timeoutMs: number;
 }
 
 /**

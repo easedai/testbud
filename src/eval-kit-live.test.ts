@@ -40,7 +40,6 @@ async function portOf(
     harness: adapter.name,
     live: { ...live, evalDriver: { ...live.evalDriver, runner } },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
-    defaults: {},
     host: undefined,
     machine: evalKitMachine,
     ...patch,
@@ -72,19 +71,15 @@ const reportCases = (adapter: HarnessAdapter): void => {
     expect(Number.isFinite(run.usage.durationMs)).toBe(true);
   });
 
-  it("hands the harness's runner the request, with the eval's defaults", async () => {
+  it("hands the harness's runner the request as the plan resolved it", async () => {
     const calls: AgentRunArgs[] = [];
-    const port = await portOf(
-      adapter,
-      (a) => {
-        calls.push(a);
-        return silent();
-      },
-      { defaults: { model: "def-model" } },
-    );
+    const port = await portOf(adapter, (a) => {
+      calls.push(a);
+      return silent();
+    });
     await seen(
       port,
-      { prompt: "do it", tools: ["Read"], timeoutMs: 1234 },
+      { prompt: "do it", model: "def-model", tools: ["Read"], timeoutMs: 1234 },
       () => undefined,
     );
     // Guards: the request reaches the driver the adapter declares, not a second runner.

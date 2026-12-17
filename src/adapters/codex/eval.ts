@@ -48,6 +48,7 @@ import type { SkillFacts, ToolCall } from "../../core/harness-driver.js";
 import { codexShell, codexSkillFires } from "./command-facts.js";
 import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
+import { codexRunDefaults } from "./run-defaults.js";
 
 /** A line of `codex exec --json` output. */
 interface CodexEvent {
@@ -387,6 +388,7 @@ export const codexLiveDriver: HarnessLiveDriver = {
   // for Codex is unvalidated, so the real skills are installed and firing is
   // detected regardless of body.
   installsStubs: false,
+  runDefaults: codexRunDefaults,
 };
 
 /**

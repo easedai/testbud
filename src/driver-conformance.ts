@@ -189,7 +189,6 @@ async function kitPortProblems(
     place: {
       sandbox: { dangerouslyUnsandboxed: "conformance: no agent runs" },
     },
-    defaults: {},
     host: undefined,
     machine,
   });
@@ -225,7 +224,6 @@ function portReturning(
     place: {
       sandbox: { dangerouslyUnsandboxed: "conformance: no agent runs" },
     },
-    defaults: {},
     host: undefined,
     machine: memoryMachine(),
   });

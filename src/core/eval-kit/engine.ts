@@ -215,13 +215,13 @@ function parsed(def: unknown): string | undefined {
 /** Everything before the runs: the parse, the skip, the plan. */
 function prepare<C, V, R>(
   def: EvalDef<C, V, R>,
-  io: InputReader,
+  env: Pick<KitEnv, "io" | "port">,
 ): { readonly plan: Plan<C> } | KitOutcome<R> {
   const refusal = parsed(def);
   if (refusal !== undefined) return { kind: "refused", why: refusal };
   const skip = def.skipIf?.();
   if (skip !== undefined) return { kind: "skipped", why: skip };
-  const planned = plan(def, io);
+  const planned = plan(def, env.io, env.port);
   return "why" in planned
     ? { kind: "refused", why: `plan: ${planned.why}` }
     : planned;
@@ -245,7 +245,7 @@ export async function runKitEval<C, V, R>(
   def: EvalDef<C, V, R>,
   env: KitEnv,
 ): Promise<KitOutcome<R>> {
-  const ready = prepare(def, env.io);
+  const ready = prepare(def, env);
   if ("kind" in ready) return ready;
   if (env.lock === undefined)
     return runPlanned(def, env, { p: ready.plan, root: {} });
