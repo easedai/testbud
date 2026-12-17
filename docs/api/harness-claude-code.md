@@ -117,8 +117,15 @@ This calls a real model, so it runs only inside `npx testbud eval <file>`.
 
 ### Get a compile-time error for a bad tool and purity pair
 
+Type the one builder from `testbud/spec` with this harness's tool vocabulary.
+The `experimental_agent` and `experimental_skill` this entry still exports are
+the same builder typed this way, and are `@deprecated`.
+
 ```ts
-import { experimental_agent } from "testbud/harness/claude-code";
+import { experimental_agent as untyped, type AgentBuilder } from "testbud/spec";
+import type { ClaudeCodeToolVocabulary } from "testbud/harness/claude-code";
+
+const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary> = untyped;
 
 experimental_agent({
   name: "reader",
@@ -168,8 +175,9 @@ experimental_agent({
 
 ### Typed spec builders
 
-- `experimental_agent`: the same builder as in [`testbud/spec`](spec.md), typed `AgentBuilder<ClaudeCodeToolVocabulary>`, so `tools` are checked against Claude Code's tool catalog at each purity level.
-- `experimental_skill`: the same skill builder, typed `SkillBuilder<ClaudeCodeToolVocabulary>`, with the same check.
+- `experimental_agent` (`@deprecated`): the builder from [`testbud/spec`](spec.md) typed `AgentBuilder<ClaudeCodeToolVocabulary>`; write that annotation yourself, as in the example above.
+- `experimental_skill` (`@deprecated`): the skill builder typed `SkillBuilder<ClaudeCodeToolVocabulary>`, the same way.
+- `ClaudeCodeToolVocabulary`: Claude Code's tools split by the purity floor that admits each; the type argument that checks a builder's `tools` against this harness.
 - `claudeCodeAdapter.experimental_skillTarget({ context: "fork", agent: { tools }, model? })`: the Claude Code entry for a skill's `harnesses`, which makes `purity: "pure"` compile to a forked skill plus an agent with only those tools; see [pure skills](../skills.md#pure-skills--purity--experimental).
 - `ClaudeCodeSkillOptions`: what `experimental_skillTarget` takes: `context: "fork"`, `agent.tools` (a non-empty list of read-only built-in tools) and an optional `model` for the fork.
 - `ClaudeCodeToolVocabulary`: the tool vocabulary behind that check.

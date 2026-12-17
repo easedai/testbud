@@ -5,8 +5,9 @@
  * `scripts/lib/api-breaking.ts`; this file only reads git and prints.
  *
  * The base is the merge-base of HEAD and `--base`, like `check-budget-shrink.mjs`:
- * the reports cannot vouch for themselves. On a push to `main` the merge-base is
- * HEAD, so nothing differs and the gate passes. Whether a title is breaking is
+ * the reports cannot vouch for themselves. CI runs it in the `PR Title` workflow
+ * (`.github/workflows/pr-title.yml`), which re-runs when the title is edited, so
+ * adding a `!` needs no push. Whether a title is breaking is
  * asked of the release's own parser (`judge` in `check-pr-title.ts`), so the gate
  * and semantic-release cannot disagree about a `!`.
  *
@@ -96,7 +97,7 @@ async function main(): Promise<number> {
   console.error(
     `api-breaking: ${String(findings.length)} stable declaration(s) removed or changed against ${at}. ` +
       "Make it additive (a new optional field or parameter, a new export, deprecate instead of remove), " +
-      'or mark the pull request breaking with a "!" title (feat!: …) and push again (a re-run reads the old title); see STABILITY.md.',
+      'or mark the pull request breaking with a "!" title (feat!: …): editing the title re-runs this check; see STABILITY.md.',
   );
   return 1;
 }

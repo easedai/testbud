@@ -300,13 +300,17 @@ The same floor is enforced at three points, weakest-author-effort first:
 | **Compile**          | `testbud compile`            | `purityViolations` re-checks the declared `tools` against the floor and fails the compile.                                |
 | **Runtime** (gate)   | every tool call, in the loop | the `PreToolUse` purity gate (`decidePurityGate`) denies a bad **live** call, once you wire `testbud hook-runtime agent`. |
 
-**The type layer is opt-in by import** and a strict ADDITION — it never replaces
-the compile check, which stays the universal backstop. Import `agent` /
-`skill` from **`testbud/harness/claude-code`** to get the compile-time type error against
-the Claude Code tool catalog:
+**The type layer is opt-in by a type argument** and a strict ADDITION — it never
+replaces the compile check, which stays the universal backstop. Type the builder
+from `testbud/spec` with a harness's tool vocabulary (Claude Code's is
+`ClaudeCodeToolVocabulary`, from `testbud/harness/claude-code`) to get the
+compile-time type error against that harness's tool catalog:
 
 ```ts
-import { experimental_agent } from "testbud/harness/claude-code";
+import { experimental_agent as untyped, type AgentBuilder } from "testbud/spec";
+import type { ClaudeCodeToolVocabulary } from "testbud/harness/claude-code";
+
+const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary> = untyped;
 
 experimental_agent({
   name: "r",

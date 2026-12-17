@@ -127,7 +127,7 @@ import {
   UNANSWERED_STUB_EXIT_CODE,
   UNANSWERED_STUB_VERB_EXIT,
 } from "./eval-entry.js";
-import { incompleteNote } from "./eval-outcome.js";
+import { failingEnd, incompleteNote } from "./eval-outcome.js";
 import { z } from "zod";
 import { applyConfigFlags } from "./cli-flags.js";
 import { parsePresetFlags } from "./core/config-schema.js";
@@ -10390,7 +10390,11 @@ async function handleRunScripts(
     );
     stopRun(EXIT.cannotRun);
   }
-  if (anyFailed(results)) stopRun(EXIT.problemFound);
+  // An eval file whose evidence was lost failed, but judged no claim: it ends
+  // the verb with exit 3 (below, after every louder reason), never 1.
+  const failing = kind === "eval" ? failingEnd(results) : "none";
+  if (kind !== "eval" && anyFailed(results)) stopRun(EXIT.problemFound);
+  if (failing === "claim") stopRun(EXIT.problemFound);
 
   // 🔴 A SKIP THE AUTHOR NEVER DECLARED IS NOT A SKIP — and the discriminator was
   // already sitting in the result. `skip()` exits 77 (`SKIP_EXIT_CODE`); a script
@@ -10438,6 +10442,7 @@ async function handleRunScripts(
     );
     stopRun(EXIT.problemFound);
   }
+  if (failing === "incomplete") stopRun(EXIT.incomplete);
 }
 
 /**

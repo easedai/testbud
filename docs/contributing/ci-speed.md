@@ -41,6 +41,8 @@ Added on 2026-12-13 for [#1215](https://github.com/zernie/testbud/issues/1215): 
 
 Added on 2026-12-17: the `api-breaking` gate (`scripts/check-api-breaking.ts`), one more command in the parallel stage of `npm run check` in the `check` job, plus the `PR_TITLE` variable on that step. Measured locally (Linux container, three runs against `origin/main`): 0.67 to 0.80 s wall-clock, all of it parsing 14 reports twice with markdown-it and the TypeScript parser. Its test, `scripts/lib/api-breaking.test.ts`, took 2.8 s in vitest (1.5 s of it the one CLI run over a temporary git repository) and lands in one `test-shard`. No new job, no checkout, no `npm ci`: the `check` job already fetches full history for `check-budget-shrink.mjs`.
 
+Moved on 2026-12-17: the `api-breaking` gate left `npm run check` (and the `check` job lost its `PR_TITLE` variable) for a step of its own in the `validate` job of `.github/workflows/pr-title.yml`, which re-runs when a pull request's title is edited, so adding a `!` re-runs it with no push. That job's checkout now fetches full history (`fetch-depth: 0`, the repository's pack is about 52 MiB locally) to find the merge-base; the step itself measured 0.62 to 0.66 s locally (three runs against `origin/main`). No new job: the `validate` job already runs `npm ci`. The full-history fetch is not yet measured on a runner; the job's `timeout-minutes: 5` bounds it.
+
 ## The per-file budget
 
 The `test` job prints every test file that ran longer than the budget in [`test/file-budget.json`](../../test/file-budget.json), as a warning annotation on that file. `scripts/test-file-budget.ts` reads vitest's JSON report. The workflow only passes it the report path.

@@ -134,7 +134,8 @@ fails when the public surface changes without its report.
 **The stable API only grows.** A pull request that removes or changes a stable
 declaration (`@public`, not `@deprecated`, not `experimental_`) in those reports
 fails CI unless its title is a breaking Conventional Commit: `feat!:` or
-`fix(scope)!:`, which cuts a major. Breaking means what
+`fix(scope)!:`, which cuts a major. The check runs with the title check, so
+editing the title re-runs it. Breaking means what
 [semver-ts](https://www.semver-ts.org/) says: an export removed or moved to another
 entry, a member removed or changed, an optional field made required, a required
 field added, a parameter list changed other than by appending optional

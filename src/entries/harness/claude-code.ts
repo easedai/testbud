@@ -74,7 +74,9 @@ export type {
 // The typed builders: the same `experimental_agent` / `experimental_skill` as
 // `testbud/spec`, plus a `purity` check against Claude Code's tool catalog.
 export {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept so an existing import keeps compiling; the docs teach the typed builder from testbud/spec
   experimental_agent,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept so an existing import keeps compiling; the docs teach the typed builder from testbud/spec
   experimental_skill,
   type ClaudeCodeToolVocabulary,
 } from "../../adapters/claude-code/typed-spec.js";

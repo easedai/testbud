@@ -78,12 +78,12 @@ export type ClaudeCodeUnboundedTool = ClaudeCodeAdapter["unboundedTools"][number
 
 // Warning: (ae-forgotten-export) The symbol "AgentBuilder" needs to be exported by the entry point claude-code.d.ts
 //
-// @beta
+// @beta @deprecated
 export const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary>;
 
 // Warning: (ae-forgotten-export) The symbol "SkillBuilder" needs to be exported by the entry point claude-code.d.ts
 //
-// @beta
+// @beta @deprecated
 export const experimental_skill: SkillBuilder<ClaudeCodeToolVocabulary>;
 
 // @public

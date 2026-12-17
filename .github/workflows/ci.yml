@@ -514,10 +514,6 @@ jobs:
       # this repo's own composite Action, which has no shell equivalent.
       - name: Check suite (identical to `npm run check` locally)
         run: npm run check
-        # Read by the `api-breaking` gate (a "!" title allows a breaking API
-        # change); empty on a push to main.
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
 
       # The published declarations on the compiler a user may have. The repo stays
       # on TypeScript 5.9 (typescript-eslint's peer range stops below 6.1, #1202), so

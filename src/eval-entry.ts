@@ -100,23 +100,35 @@ export function unansweredFailure(
 }
 
 /**
- * Why a finished run fails before its `assert` runs — with the exit code — or
- * undefined. Two reasons: it ran ZERO trials (exit 1; the check every file used
- * to hand-write), or a stub call went unanswered (exit 2). Pure.
+ * Why a finished run ends before its `assert` runs, as a tagged value.
+ * `incomplete`: its evidence is missing (a trial lost or left unscored), so no
+ * claim was judged, the same ending a six-concept eval gives a lost run.
+ * `failed`, with the exit code: it ran ZERO trials (exit 1; the check every
+ * file used to hand-write), or a stub call went unanswered (exit 2).
  */
+export type RunFailure =
+  | { readonly kind: "incomplete"; readonly message: string }
+  | {
+      readonly kind: "failed";
+      readonly code: number;
+      readonly message: string;
+    };
+
+/** Why a finished run ends before its `assert` runs, or undefined. Pure. */
 export function runFailure(
   file: string,
   kind: EvalKind,
   report: AnyReport,
   spec: unknown,
-): { readonly code: number; readonly message: string } | undefined {
+): RunFailure | undefined {
   // Checked before the zero-runs line: a run whose every trial missed its
   // instruction files has zero scored runs, and this is the reason why.
   const integrity = integrityFailure(report);
   if (integrity !== undefined)
-    return { code: 1, message: `✗ ${file}: ${integrity}` };
+    return { kind: "incomplete", message: `✗ ${file}: ${integrity}` };
   if (runsIn(report) === 0)
     return {
+      kind: "failed",
       code: 1,
       message: `✗ ${file}: no runs executed (0 trials completed).`,
     };
@@ -125,6 +137,7 @@ export function runFailure(
   return unansweredFailure(kind, report, spec) === undefined
     ? undefined
     : {
+        kind: "failed",
         code: UNANSWERED_STUB_EXIT_CODE,
         message: `✗ ${file}: stub call(s) went unanswered (listed above) — the report is not a measurement.`,
       };

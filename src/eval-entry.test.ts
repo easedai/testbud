@@ -309,15 +309,14 @@ test("unansweredFailure: only a runEval report with an unanswered call is a fail
     undefined,
   );
   // zero runs is checked first, and keeps its own exit code
-  assert.equal(
-    runFailure("f", "runEval", { ...report([miss]), arms: {} }, { stubs })
-      ?.code,
-    1,
+  assert.partialDeepStrictEqual(
+    runFailure("f", "runEval", { ...report([miss]), arms: {} }, { stubs }),
+    { kind: "failed", code: 1 },
   );
   // its own child code: not 2 (usage), 1 (a declaration / zero runs) or 77 (skip)
-  assert.equal(
-    runFailure("f", "runEval", report([miss]), { stubs })?.code,
-    UNANSWERED_STUB_EXIT_CODE,
+  assert.partialDeepStrictEqual(
+    runFailure("f", "runEval", report([miss]), { stubs }),
+    { kind: "failed", code: UNANSWERED_STUB_EXIT_CODE },
   );
   assert.equal(UNANSWERED_STUB_EXIT_CODE, 78);
   assert.equal(runFailure("f", "runEval", report([]), { stubs }), undefined);
@@ -492,8 +491,8 @@ test("runFailure fails a run that left a case trial unscored", () => {
       },
     ],
   };
-  // Guards: a trial that could not be scored is never read as a measurement.
-  assert.equal(runFailure("f", "runEval", report, {})?.code, 1);
+  // Guards: a trial that could not be scored is never read as a measurement, nor as a false claim.
+  assert.equal(runFailure("f", "runEval", report, {})?.kind, "incomplete");
 });
 
 test("runFailure fails a run that lost a trial to a judge with no verdict", () => {
@@ -513,6 +512,6 @@ test("runFailure fails a run that lost a trial to a judge with no verdict", () =
       },
     },
   };
-  // Guards: a run with a lost trial is not a measurement, so `testbud eval` exits 1 rather than reading the rest.
-  assert.equal(runFailure("f", "runEval", report, {})?.code, 1);
+  // Guards: a run with a lost trial is not a measurement: it ends incomplete (exit 3), not a false claim.
+  assert.equal(runFailure("f", "runEval", report, {})?.kind, "incomplete");
 });

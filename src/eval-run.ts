@@ -18,8 +18,9 @@
  *      `TESTBUD_TRIALS` — which is why no eval file parses env or argv;
  *   6. prints the report with the formatter that matches the measurement (and,
  *      for a `runEval` spec that names a `baseline` arm, one verdict per other arm);
- *   7. fails a run that executed ZERO trials, missed its context, left a case
- *      trial unscored, or left a stub call unanswered (`runFailure` in
+ *   7. fails a run that executed ZERO trials or left a stub call unanswered,
+ *      and ends `incomplete` (exit 3, no claim judged) one that missed its
+ *      context, left a case trial unscored or lost a trial (`runFailure` in
  *      `./eval-entry.ts`);
  *   8. calls `assert(report)`; a throw is a failed run. With no `assert` the
  *      run ends `measured`, never `passed` (testbud#422).
@@ -188,9 +189,9 @@ async function runReady(
   });
   say(reportText(report, spec, o.paint));
   const failure = runFailure(o.label, kind, report, spec);
-  if (failure !== undefined)
-    return failed(failure.code, failure.message, report);
-  return asserted(def, report, o.label);
+  if (failure === undefined) return asserted(def, report, o.label);
+  warn(failure.message);
+  return failure.kind === "incomplete" ? failure : { ...failure, report };
 }
 
 /** A description that passed every check made before a cent is spent. */

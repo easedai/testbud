@@ -94,3 +94,21 @@ export function incompleteNote(
           `(Each file exited ${String(INCOMPLETE_EXIT_CODE)}.)`,
       ];
 }
+
+/**
+ * How the failing files of a `testbud eval` run end the verb. `claim`: a file
+ * failed for a reason other than lost evidence (exit 1). `incomplete`: every
+ * failing file lost its evidence, so no claim was judged (exit 3), the code a
+ * six-concept eval's own outcome gives. `none`: nothing failed. A false claim
+ * outranks lost evidence, so 3 never hides a 1. Pure.
+ */
+export function failingEnd(
+  results: readonly {
+    readonly status: string;
+    readonly code: number | null;
+  }[],
+): "claim" | "incomplete" | "none" {
+  const failing = results.filter((r) => r.status === "fail");
+  if (failing.some((r) => r.code !== INCOMPLETE_EXIT_CODE)) return "claim";
+  return failing.length > 0 ? "incomplete" : "none";
+}

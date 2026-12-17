@@ -200,13 +200,6 @@ const PARALLEL = [
   // The budget file cannot vouch for itself: shrink-only is judged against the
   // base branch's copy (CI's `check` job fetches full history).
   { name: "budget-shrink", cmd: "node scripts/check-budget-shrink.mjs" },
-  // Add-only after launch: a stable declaration removed or changed in
-  // api-surface/ fails unless the PR title carries "!". CI hands the title in
-  // PR_TITLE; on a push to main the merge-base is HEAD, so nothing differs.
-  {
-    name: "api-breaking",
-    cmd: 'node scripts/check-api-breaking.ts --base "origin/${GITHUB_BASE_REF:-main}" --title "$PR_TITLE"',
-  },
   // Same for eslint-suppressions.json: ESLint fails on a stale suppression, but
   // only the base branch's copy can show one that `--suppress-all` added.
   {

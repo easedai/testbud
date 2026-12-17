@@ -278,11 +278,18 @@ tester.run("experimental-name: prefix ⇔ @experimental ⇔ @beta", rule as neve
       name: "the tags on one line count as tags",
       code: "/** @experimental @beta */\nexport function experimental_widget() {}",
     },
-    // Guards: prose that names a tag is not a tag (no false positive).
+    // Guards: prose that names a tag in a code span is not a tag (no false positive).
     {
-      name: "@beta mentioned in prose is not a tag",
+      name: "@beta named in a code span is not a tag",
       code:
-        doc("Was @beta until it was promoted.\n * @public") +
+        doc("Was `@beta` until it was promoted.\n * @public") +
+        "export function widget() {}",
+    },
+    // Guards: an escaped tag is prose, as TSDoc reads it.
+    {
+      name: "an escaped \\@beta is not a tag",
+      code:
+        doc("Was \\@beta until it was promoted.\n * @public") +
         "export function widget() {}",
     },
     // Guards: an overloaded body without its own doc is not reported as untagged.
@@ -345,6 +352,14 @@ tester.run("experimental-name: prefix ⇔ @experimental ⇔ @beta", rule as neve
       name: "@beta under a plain name",
       code: doc("@beta") + "export function widget() {}",
       errors: [{ message: /`widget` is tagged @beta but not @experimental/u }],
+    },
+    // Guards: a bare tag inside a sentence counts, as API Extractor reads it.
+    {
+      name: "a bare @beta inside a sentence is a tag, as TSDoc and API Extractor read it",
+      code:
+        doc("Was @beta until it was promoted.\n * @public") +
+        "export function widget() {}",
+      errors: [{ messageId: "betaNotExperimental" }],
     },
     // Guards: @beta ⇒ @experimental through the specifier path.
     {

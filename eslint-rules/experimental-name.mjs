@@ -105,16 +105,44 @@
  * would read as "explained".
  */
 
+import {
+  TSDocConfiguration,
+  TSDocParser,
+  TSDocTagDefinition,
+  TSDocTagSyntaxKind,
+} from "@microsoft/tsdoc";
+
 const PREFIX = "experimental_";
 const ALLOW = /testbud:experimental-name-ok[^\S\n]+\S/;
 
 /**
- * A tag at the start of a doc line, or after other tags on it
- * (`@public @deprecated`), with or without prose after it — real tags carry
- * prose. A tag in the middle of a sentence is prose, not a tag.
+ * The doc comment is read by TSDoc's own parser, the one API Extractor reads
+ * release tags with, so a tag counts here exactly when it counts there.
+ *
+ * That moves one case on purpose: a defined tag written bare inside a sentence
+ * (`Was @beta until …`) IS a tag to TSDoc, and so to API Extractor. A sentence
+ * that names a tag puts it in a code span or escapes it (`\@beta`).
+ *
+ * `@module` is TypeDoc's file-level tag, not a standard TSDoc one; it is
+ * declared so a file's `@module` block parses as one and is recognised below.
  */
-const tagRe = (tag) =>
-  new RegExp(`^\\s*\\*?\\s*(?:@[\\w-]+\\s+)*@${tag}\\b`, "m");
+const tsdoc = (() => {
+  const config = new TSDocConfiguration();
+  config.addTagDefinition(
+    new TSDocTagDefinition({
+      tagName: "@module",
+      syntaxKind: TSDocTagSyntaxKind.BlockTag,
+    }),
+  );
+  return new TSDocParser(config);
+})();
+
+/** A `/** … *\/` comment's value (ESLint strips the delimiters), parsed. */
+const parseDoc = (value) => tsdoc.parseString(`/*${value}*/`).docComment;
+
+/** Whether a parsed doc carries a block tag named `name` (custom or standard). */
+const hasBlock = (doc, name) =>
+  doc.customBlocks.some((b) => b.blockTag.tagNameWithUpperCase === name);
 
 /** What a declaration's own doc comment says, as the three facts judged here. */
 const NO_TAGS = Object.freeze({
@@ -196,12 +224,15 @@ function docOf(source, stmt) {
   const blocks = comments.filter(
     (c) => c.type === "Block" && c.value.startsWith("*"),
   );
-  const last = blocks.at(-1)?.value ?? "";
-  const own = tagRe("module").test(last) ? "" : last;
+  const allow = comments.some((c) => ALLOW.test(c.value));
+  const last = blocks.at(-1);
+  if (!last) return { ...NO_TAGS, allow };
+  const doc = parseDoc(last.value);
+  if (hasBlock(doc, "@MODULE")) return { ...NO_TAGS, allow };
   return {
-    experimental: tagRe("experimental").test(own),
-    beta: tagRe("beta").test(own),
-    allow: comments.some((c) => ALLOW.test(c.value)),
+    experimental: doc.modifierTagSet.isExperimental(),
+    beta: doc.modifierTagSet.isBeta(),
+    allow,
   };
 }
 
@@ -354,11 +385,14 @@ export default {
         const local = spec.local.name ?? spec.local.value;
         const name = spec.exported.name ?? spec.exported.value;
         if (typeof local !== "string" || typeof name !== "string") continue;
-        const near = source
-          .getCommentsBefore(spec)
-          .map((c) => c.value)
-          .join("\n");
-        if (tagRe("deprecated").test(near) || ALLOW.test(near)) continue;
+        const near = source.getCommentsBefore(spec);
+        const deprecated = near.some(
+          (c) =>
+            c.type === "Block" &&
+            c.value.startsWith("*") &&
+            parseDoc(c.value).deprecatedBlock !== undefined,
+        );
+        if (deprecated || near.some((c) => ALLOW.test(c.value))) continue;
         if (sameLineAllow(spec)) continue;
         if (local.startsWith(PREFIX) && !name.startsWith(PREFIX)) {
           context.report({

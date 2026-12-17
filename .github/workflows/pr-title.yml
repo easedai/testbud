@@ -20,10 +20,15 @@ jobs:
     # MEASURED duration on this repo's own runs, quoted per job so a later edit can
     # see where the number came from instead of guessing again.
     # measured 5s with the former third-party action; checkout + npm ci now dominate
-    # (re-measure on the first runs).
+    # (re-measure on the first runs). The add-only API step reads git and two
+    # sets of markdown reports, no build.
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The add-only API step reads api-surface/ at the merge-base with the
+          # base branch, so the base's history must be here.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -61,3 +66,16 @@ jobs:
           else
             node scripts/check-pr-title.ts --title "$TITLE"
           fi
+
+      # The stable API only grows (STABILITY.md): a PR that removes or changes a
+      # stable declaration in the committed api-surface/ reports fails unless its
+      # title carries "!". It lives here, not in ci.yml, because its verdict
+      # depends on the title, and this workflow re-runs on a title edit: adding
+      # the "!" turns it green with no push. That api-surface/ matches the code
+      # is `api:check`, in ci.yml. The classifier and the title parser live in
+      # scripts/check-api-breaking.ts; this step only maps the event to flags.
+      - name: Check the stable API only grows, or the title says "!"
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: node scripts/check-api-breaking.ts --base "origin/$BASE" --title "$TITLE"

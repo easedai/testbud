@@ -30,6 +30,8 @@ export const EXIT = {
   cannotRun: "cannot-run",
   /** A `hook-runtime` gate refused the tool call; exit 2 is the harness's block signal. */
   hookDeny: "hook-deny",
+  /** `eval` lost the evidence of a claim (a run lost, a trial unscored), so no claim was judged; none was judged false. */
+  incomplete: "incomplete",
 } as const;
 
 /** Why a run ended: clean, or one of the {@link ExitReason}s. */
@@ -39,7 +41,7 @@ export type RunEndReason = (typeof EXIT)[keyof typeof EXIT];
 export type ExitReason = Exclude<RunEndReason, "ok">;
 
 /** Every exit code the CLI can end with. */
-export type ExitCode = 0 | 1 | 2;
+export type ExitCode = 0 | 1 | 2 | 3;
 
 /** The exit code for a reason — the ONE place it is computed. */
 export function exitCodeFor(reason: RunEndReason): ExitCode {
@@ -52,5 +54,7 @@ export function exitCodeFor(reason: RunEndReason): ExitCode {
     case EXIT.cannotRun:
     case EXIT.hookDeny:
       return 2;
+    case EXIT.incomplete:
+      return 3;
   }
 }

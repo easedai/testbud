@@ -46,18 +46,6 @@ beforeAll(() => {
 
 describe("gate 2: one name, one entry", () => {
   /**
-   * Names that are deliberately reachable from two entries, each with its
-   * reason. This list may only SHRINK: a name that stops colliding must be
-   * deleted from it (the second test), and a new collision is never added here
-   * without a reviewer reading the reason.
-   */
-  const SHARED: Readonly<Record<string, string>> = {
-    experimental_agent:
-      "generic builder in testbud/spec; testbud/harness/claude-code re-exports it typed against Claude Code's tool catalog. Goes away with #517 (tools typed from the declared harnesses, not from the import path).",
-    experimental_skill: "same pair as experimental_agent; goes away with #517.",
-  };
-
-  /**
    * Each name's LIVE homes: the entries that export it, minus those whose copy
    * is `@deprecated` at its declaration. A deprecated copy left at an old door
    * (the root's `defineEval`) is how a name moves without breaking an import,
@@ -76,10 +64,10 @@ describe("gate 2: one name, one entry", () => {
 
   const collisions = (of: Entries): string[] =>
     [...homes(of)]
-      .filter(([name, keys]) => keys.length > 1 && !(name in SHARED))
+      .filter(([, keys]) => keys.length > 1)
       .map(([name, keys]) => `${name}: ${keys.join(", ")}`);
 
-  test("no runtime or type name is exported by two entries (bar a @deprecated copy and the reasoned list)", () => {
+  test("no runtime or type name is exported by two entries (bar a @deprecated copy)", () => {
     // Guards: one name, one entry, over every entry of package.json exports.
     assert.deepEqual(
       collisions(entries),
@@ -127,16 +115,6 @@ describe("gate 2: one name, one entry", () => {
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("every name on the shared list still collides (delete it when it stops)", () => {
-    const byName = homes(entries);
-    for (const name of Object.keys(SHARED)) {
-      assert.ok(
-        (byName.get(name) ?? []).length > 1,
-        `${name} is exported by one entry now: delete it from SHARED`,
-      );
     }
   });
 

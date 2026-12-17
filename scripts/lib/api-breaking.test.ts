@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { parse as parseYaml } from "yaml";
 import { breakingChanges, parseReport, type Finding } from "./api-breaking.ts";
 import { titleIsBreaking } from "../check-api-breaking.ts";
 
@@ -272,4 +273,30 @@ describe("check-api-breaking CLI", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+});
+
+describe("where CI runs the gate", () => {
+  interface Workflow {
+    on: { pull_request: { types: string[] } };
+    jobs: Record<string, { steps: { run?: string }[] }>;
+  }
+  const workflow = (name: string): Workflow =>
+    parseYaml(
+      readFileSync(join(ROOT, ".github", "workflows", name), "utf8"),
+    ) as Workflow;
+  const runsGate = (w: Workflow): boolean =>
+    Object.values(w.jobs).some((job) =>
+      job.steps.some((step) =>
+        (step.run ?? "").includes("scripts/check-api-breaking.ts"),
+      ),
+    );
+
+  it("runs in a workflow a title edit re-runs, and not in ci.yml", () => {
+    const title = workflow("pr-title.yml");
+    // Guards: adding the "!" to a title re-runs the gate with no push.
+    expect(title.on.pull_request.types).toContain("edited");
+    expect(runsGate(title)).toBe(true);
+    // Guards: no second copy of the verdict in a workflow a title edit does not re-run.
+    expect(runsGate(workflow("ci.yml"))).toBe(false);
+  });
 });

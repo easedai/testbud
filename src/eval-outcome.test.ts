@@ -5,7 +5,11 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { incompleteNote, INCOMPLETE_EXIT_CODE } from "./eval-outcome.js";
+import {
+  failingEnd,
+  incompleteNote,
+  INCOMPLETE_EXIT_CODE,
+} from "./eval-outcome.js";
 
 test("incompleteNote names only the files that exited incomplete", () => {
   const note = incompleteNote([
@@ -27,5 +31,38 @@ test("incompleteNote is silent when no file exited incomplete", () => {
       { file: "skip.eval.ts", code: 77 },
     ]),
     [],
+  );
+});
+
+test("failingEnd: lost evidence alone ends the verb incomplete", () => {
+  // Guards: `testbud eval` exits 3, not 1, when every failing file only lost its evidence.
+  assert.equal(
+    failingEnd([
+      { status: "fail", code: INCOMPLETE_EXIT_CODE },
+      { status: "pass", code: 0 },
+    ]),
+    "incomplete",
+  );
+});
+
+test("failingEnd: a false claim outranks lost evidence", () => {
+  // Guards: an exit 3 never hides a failed claim beside it.
+  assert.equal(
+    failingEnd([
+      { status: "fail", code: INCOMPLETE_EXIT_CODE },
+      { status: "fail", code: 1 },
+    ]),
+    "claim",
+  );
+});
+
+test("failingEnd: nothing failing is none, a skip included", () => {
+  // Guards: a passing or skipped run is not read as incomplete.
+  assert.equal(
+    failingEnd([
+      { status: "pass", code: 0 },
+      { status: "skip", code: 77 },
+    ]),
+    "none",
   );
 });
