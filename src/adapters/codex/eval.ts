@@ -379,6 +379,8 @@ export const codexLiveDriver: HarnessLiveDriver = {
   // detected regardless of body.
   installsStubs: false,
   runDefaults: codexRunDefaults,
+  // Tokens only: a `maxCostUsd` cap could count nothing here.
+  costUsd: { kind: "unreported", why: NO_USD },
 };
 
 /**

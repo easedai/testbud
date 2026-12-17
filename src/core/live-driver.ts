@@ -138,6 +138,17 @@ export interface HarnessLiveDriver {
    * {@link RunDefaults}).
    */
   readonly runDefaults?: RunDefaults;
+  /**
+   * Whether a run of this harness reports what it cost in USD: `reported`, or
+   * `unreported` with the reason. An eval's `maxCostUsd` on a harness that
+   * reports no cost is refused before any run, since the cap could count
+   * nothing. Absent: not known before a run, and the cap holds over what the
+   * runs report. New kinds may be added in a minor release, so a `switch`
+   * over `kind` keeps a `default`.
+   */
+  readonly costUsd?:
+    | { readonly kind: "reported" }
+    | { readonly kind: "unreported"; readonly why: string };
 }
 
 /**

@@ -171,6 +171,8 @@ async function fakeHarness(
     liveDriver: () =>
       Promise.resolve({
         ...live,
+        // A cap is planned on every adapter: its refusal where runs report no cost is plan.test.ts's.
+        costUsd: { kind: "reported" },
         evalDriver: { ...live.evalDriver, runner, parse },
       }),
   };

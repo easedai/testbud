@@ -144,8 +144,29 @@ const lostRunCases = (adapter: HarnessAdapter): void => {
 };
 
 const defStaleCases = (adapter: HarnessAdapter): void => {
+  it("--check fails stale when the spend cap changed since --update, where runs report a cost", async () => {
+    const clean = { code: 0, stdout: "" };
+    const live = await harnessReturning(adapter, clean, { driver: "own" });
+    const { costUsd } = await (live.harnessTesting
+      ? live.liveDriver()
+      : Promise.reject(new Error("not a live adapter")));
+    await inScratch("update", async () => {
+      assert.equal((await locked(shouldNot(), live)).kind, "passed");
+      process.env["TESTBUD_EVAL_LOCK"] = "check";
+      const outcome = await locked(shouldNot({ maxCostUsd: 2 }), live);
+      const message = "message" in outcome ? outcome.message : "";
+      // Guards (P0): a moved cap is stale, never a replay of the old result;
+      // on a harness whose runs report no cost the cap is refused before any run.
+      assert.match(
+        message,
+        costUsd?.kind === "unreported"
+          ? /maxCostUsd: .*reports no USD cost/
+          : /STALE/,
+      );
+    });
+  });
+
   it.each([
-    ["the spend cap", { maxCostUsd: 2 }],
     ["where the agent runs", { env: { kind: "local", inherit: "none" } }],
     ["the sandbox", { sandbox: { dangerouslyUnsandboxed: "another reason" } }],
     ["the host-run permission", { unconfinedSh: { reason: "a script" } }],

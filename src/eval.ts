@@ -4403,6 +4403,8 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
     tools: ["Read", "Edit", "Write", "Bash", "Skill"],
     timeoutMs: 240_000,
   },
+  // `claude -p --output-format stream-json` ends with `total_cost_usd`.
+  costUsd: { kind: "reported" },
 };
 
 /**

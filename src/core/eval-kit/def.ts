@@ -8,12 +8,16 @@
  * piece a function, and no key the definition does not know. A piece's own
  * options are not here: each piece parsed its own when it was built.
  */
+import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type { CannotTell, Scored } from "./cannot-tell.js";
 import type { Claims, GateView } from "./gate-types.js";
+import type { SandboxOption } from "../confinement.js";
+import { SandboxOptionSchema } from "../script-options.js";
 import { withMeta, type ParsedMeta, type PieceMeta } from "./piece.js";
 import type { RunRequest, Run } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
+import { ownFields } from "../own-fields.js";
 import { inertWhy, Share } from "./share.js";
 
 /**
@@ -91,10 +95,33 @@ export interface EvalDef<C, V, R> {
   readonly skipIf?: () => string | undefined;
   readonly concurrency?: number;
   readonly maxCostUsd?: number;
-  /** Where each run's agent runs: today's eval `env`, parsed by the runner. */
-  readonly env?: unknown;
-  /** The runs' sandbox: today's eval `sandbox`, parsed by the runner. */
-  readonly sandbox?: unknown;
+  /**
+   * Where each run's agent runs. Default `{ kind: "local", inherit: "none" }`:
+   * a throwaway HOME (seeded from `home`) and a scrubbed environment. `{ kind:
+   * "local", inherit: "all", reason }` runs on your real HOME and environment
+   * and prints the reason with the report. More kinds may be added in a minor
+   * release.
+   */
+  readonly env?:
+    | {
+        readonly kind: "local";
+        readonly inherit: "none";
+        readonly home?: {
+          readonly kind: "files";
+          readonly files: { readonly [path: string]: string };
+        };
+      }
+    | {
+        readonly kind: "local";
+        readonly inherit: "all";
+        readonly reason: string;
+      };
+  /**
+   * The runs' sandbox, as every runner spells it: `"auto"` (the default),
+   * `"strict"`, `{ external: "<what isolates it>" }` or
+   * `{ dangerouslyUnsandboxed: "<why>" }`.
+   */
+  readonly sandbox?: SandboxOption;
   /** Let `run.sh` run on the host where the trial has no sandbox. */
   readonly unconfinedSh?: { readonly reason: string };
 }
@@ -117,10 +144,107 @@ const Reason = Schema.String.check(
   ),
 );
 
+const flat = (s: string): string => s.replace(/\s+/g, " ");
+
+/** A failed decode's reason on one line: the schema's own words and where. */
+export const schemaWhy = (cause: Cause.Cause<unknown>): string => {
+  const e = Cause.squash(cause);
+  return flat(e instanceof Error ? e.message : String(e));
+};
+
+/**
+ * `schema`, refused in `words` (the field, its spellings, the fix) followed
+ * by the schema's own reason, so a refusal says how to write the value
+ * rather than which union member it missed.
+ */
+const told = (schema: Schema.Decoder<unknown>, words: string) => {
+  const decode = Schema.decodeUnknownExit(schema, {
+    onExcessProperty: "error",
+  });
+  return Schema.Unknown.check(
+    Schema.makeFilter((u) => {
+      const r = decode(ownFields(u));
+      return r._tag === "Success"
+        ? undefined
+        : `${words} (${schemaWhy(r.cause)})`;
+    }),
+  );
+};
+
+const NonBlank = (what: string) =>
+  Schema.String.check(
+    Schema.makeFilter((x) =>
+      x.trim().length > 0 ? undefined : `${what} must not be blank`,
+    ),
+  );
+
+/** The kit's `env`: local only, its two spellings. */
+export const KitEnvSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("local"),
+    inherit: Schema.Literal("none"),
+    home: Schema.optional(
+      Schema.Struct({
+        kind: Schema.Literal("files"),
+        files: Schema.Record(Schema.String, Schema.String),
+      }),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("local"),
+    inherit: Schema.Literal("all"),
+    reason: NonBlank("env.reason"),
+  }),
+]);
+
+const ENV_WORDS =
+  'env must be { kind: "local", inherit: "none", home?: { kind: "files", files } } (a throwaway HOME, the default) ' +
+  'or { kind: "local", inherit: "all", reason: "<why>" } (your real HOME and environment): an eval runs its agent locally; leave env out for the default';
+
+const SANDBOX_WORDS =
+  'sandbox must be "auto" (the default), "strict", { external: "<what isolates it>" } or { dangerouslyUnsandboxed: "<why>" }, each statement not blank';
+
+/**
+ * The words of an environment variable's name that say it holds a secret.
+ * A name is split on `_` and `-`, so `MONKEY_MODE` is not a `KEY`.
+ */
+const SECRET_WORDS: ReadonlySet<string> = new Set([
+  "KEY",
+  "KEYS",
+  "APIKEY",
+  "TOKEN",
+  "TOKENS",
+  "SECRET",
+  "SECRETS",
+  "PASSWORD",
+  "PASSWD",
+  "PASSPHRASE",
+  "CREDENTIAL",
+  "CREDENTIALS",
+  "COOKIE",
+  "PAT",
+]);
+
+/** Whether `name` reads as a secret's variable (`ANTHROPIC_API_KEY`, `GH_TOKEN`). */
+export const looksSecret = (name: string): boolean =>
+  name
+    .toUpperCase()
+    .split(/[_-]+/)
+    .some((w) => SECRET_WORDS.has(w));
+
+/** `lock.env`'s names: none that reads as a secret, whose short value a hash would give away. */
+const LockEnvName = Schema.String.check(
+  Schema.makeFilter((name) =>
+    looksSecret(name)
+      ? `lock.env names ${JSON.stringify(name)}, which reads as a secret: the lock stores a hash of its value, and a short value can be guessed from one. Name the variable the result depends on that is not a secret, or leave it out`
+      : undefined,
+  ),
+);
+
 const DefSchema = Schema.Struct({
   name: Schema.optional(Schema.String),
   lock: Schema.optional(
-    Schema.Struct({ env: Schema.optional(Schema.Array(Schema.String)) }),
+    Schema.Struct({ env: Schema.optional(Schema.Array(LockEnvName)) }),
   ),
   cases: fn("cases"),
   task: fn("task"),
@@ -137,8 +261,8 @@ const DefSchema = Schema.Struct({
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   ),
   maxCostUsd: Schema.optional(Schema.Finite.check(Schema.isGreaterThan(0))),
-  env: Schema.optional(Schema.Unknown),
-  sandbox: Schema.optional(Schema.Unknown),
+  env: Schema.optional(told(KitEnvSchema, ENV_WORDS)),
+  sandbox: Schema.optional(told(SandboxOptionSchema, SANDBOX_WORDS)),
   unconfinedSh: Schema.optional(Schema.Struct({ reason: Reason })),
 }).check(Schema.makeFilter((d) => inertWhy(d.missing ?? 0, d.trials)));
 
@@ -165,9 +289,7 @@ export function parseDef(def: unknown): void {
     Object.fromEntries(Object.entries(def)),
   );
   if (r._tag === "Failure")
-    throw new TypeError(
-      `definition: ${String(r.cause).replace(/\n\s*/g, " ")}`,
-    );
+    throw new TypeError(`definition: ${schemaWhy(r.cause)}`);
   PARSED.add(def);
 }
 

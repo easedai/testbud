@@ -13,7 +13,7 @@
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
-import type { RunDefaults } from "../live-driver.js";
+import type { HarnessLiveDriver, RunDefaults } from "../live-driver.js";
 import { unreported } from "../reported.js";
 import { cannotTell, isCannotTell } from "./cannot-tell.js";
 import { CannotTellError, cannotTellWhy } from "../cannot-tell-error.js";
@@ -44,6 +44,8 @@ export interface RunPort {
    * here. Absent: nothing is checked (a port in a test).
    */
   readonly capabilities?: readonly string[];
+  /** Whether a run reports its USD cost (`HarnessLiveDriver.costUsd`); absent: not known before a run. */
+  readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
   /**
    * Ready the place every run goes (its sandbox, its login) once, before the
    * first run, given how many the plan holds. A rejection refuses the eval

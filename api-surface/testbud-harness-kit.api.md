@@ -267,6 +267,12 @@ export interface HarnessImageRecipe {
 // @public
 export interface HarnessLiveDriver {
     access(env: Readonly<Record<string, string | undefined>>): ModelAccess;
+    readonly costUsd?: {
+        readonly kind: "reported";
+    } | {
+        readonly kind: "unreported";
+        readonly why: string;
+    };
     readonly evalDriver: EvalDriver;
     // Warning: (ae-forgotten-export) The symbol "Trace" needs to be exported by the entry point kit.d.ts
     firedFor(skill: string, plugin: {

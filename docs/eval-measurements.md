@@ -65,23 +65,24 @@ Four words recur below:
 
 What else the eval object takes:
 
-| Field                      | What it does                                                                                                                                                                                                                                                                                                            |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                     | names the lock file; an unnamed eval is locked by the eval file declaring it                                                                                                                                                                                                                                            |
-| `trials`                   | runs per case, a whole number of at least 1 (required)                                                                                                                                                                                                                                                                  |
-| `missing`                  | the share of each case's runs that may leave no evidence (default 0)                                                                                                                                                                                                                                                    |
-| `assert`                   | returns the claims the report must satisfy; without it the eval only reports                                                                                                                                                                                                                                            |
-| `model`, `effort`          | the model and effort every run uses, unless a task's request sets its own                                                                                                                                                                                                                                               |
-| `concurrency`              | how many runs go at once                                                                                                                                                                                                                                                                                                |
-| `maxCostUsd`               | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none (a harness that never reports cost) is not counted, and stderr says so |
-| `skipIf`                   | returns a reason to skip: a loud `⊘ SKIPPED`, never a silent green                                                                                                                                                                                                                                                      |
-| `env`, `sandbox`           | where each run's agent runs, and its sandbox                                                                                                                                                                                                                                                                            |
-| `unconfinedSh: { reason }` | lets `run.sh` run on the host where the trial has no sandbox, with a reason                                                                                                                                                                                                                                             |
+| Field                      | What it does                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                     | names the lock file; an unnamed eval is locked by the eval file declaring it                                                                                                                                                                                                                                                                                        |
+| `trials`                   | runs per case, a whole number of at least 1 (required)                                                                                                                                                                                                                                                                                                              |
+| `missing`                  | the share of each case's runs that may leave no evidence (default 0)                                                                                                                                                                                                                                                                                                |
+| `assert`                   | returns the claims the report must satisfy; without it the eval only reports                                                                                                                                                                                                                                                                                        |
+| `model`, `effort`          | the model and effort every run uses, unless a task's request sets its own                                                                                                                                                                                                                                                                                           |
+| `concurrency`              | how many runs go at once                                                                                                                                                                                                                                                                                                                                            |
+| `maxCostUsd`               | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none is not counted, and stderr says so; on a harness that never reports cost (Codex) the cap is refused before any run |
+| `skipIf`                   | returns a reason to skip: a loud `⊘ SKIPPED`, never a silent green                                                                                                                                                                                                                                                                                                  |
+| `env`, `sandbox`           | where each run's agent runs, and its sandbox                                                                                                                                                                                                                                                                                                                        |
+| `unconfinedSh: { reason }` | lets `run.sh` run on the host where the trial has no sandbox, with a reason                                                                                                                                                                                                                                                                                         |
 
 `defineEval` checks the object when you call it: `trials` that is not a whole
 number of at least 1, a `missing` outside its range, a part that is not a
-function and a key it does not know (`trails`) throw a `TypeError` there,
-before any run.
+function, a key it does not know (`trails`), an `env` that is not one of the
+two `local` spellings, a `sandbox` no runner takes, and a `lock.env` name that
+reads as a secret throw a `TypeError` there, before any run.
 
 ## The batteries
 
@@ -340,10 +341,13 @@ ran. A timeout, a kill and a command that never started are separate states
 (`timed-out`, `killed`, `not-started`), so "could not run" never reads as "ran
 and failed".
 
-The request a `task` returns takes `prompt` (required), `plugin`, `skillsDir`,
-`project` (a directory, or `{ files: { path: text } }`), `settings`, `model`,
-`effort`, `tools`, `stubSkillBodies` and `timeoutMs`. A key outside that list
-is refused when the eval is planned, before any run.
+The request a `task` returns takes `prompt` (required), `plugin` (one plugin
+dir, or a list), `skillsDir`, `project` (a directory, or
+`{ files: { path: text } }`), `settings`, `model`, `effort`, `tools`,
+`stubSkillBodies` and `timeoutMs`. A key outside that list is refused when the
+eval is planned, before any run, and so is a request that could not run as
+written: a blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside
+`skillsDir`, and `stubSkillBodies` with no skills to stub.
 
 ### Recipe: cost and duration
 
@@ -837,6 +841,9 @@ it. A value on the definition that steers a run (`model`, `effort`,
 `maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`) is
 stale too. If `task` or `score` reads an environment variable, name it in
 `lock: { env: ["MY_VAR"] }` so a changed value is stale rather than replayed.
+A name that reads as a secret (`…_KEY`, `…_TOKEN`, `…_SECRET`, `…_PASSWORD`)
+is refused: the lock stores a hash of the value, and a short value can be
+guessed from it.
 
 **Upgrading a selection matrix.** `measureSelectionMatrix` used to run live
 under `--check`. It is now replayed from a lock like every other eval. A matrix

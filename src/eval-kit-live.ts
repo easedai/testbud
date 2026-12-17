@@ -36,6 +36,8 @@ import { readModelRun } from "./core/parsed-model-run.js";
 import { lossOf } from "./core/run-loss.js";
 import {
   fileIn,
+  installedDirs,
+  installsOf,
   KIT_CALLER,
   layProject,
   shOf,
@@ -47,10 +49,8 @@ import {
   pluginSkills,
   probePlan,
   readyProbe,
-  resolveSkillInstall,
   timedRun,
   type ProbePlace,
-  type ResolvedInstall,
   type TimedOut,
 } from "./eval.js";
 
@@ -78,7 +78,7 @@ export interface LivePortOptions {
   readonly harness: string;
   readonly live: Pick<
     HarnessLiveDriver,
-    "evalDriver" | "installsStubs" | "runDefaults" | "firing"
+    "evalDriver" | "installsStubs" | "runDefaults" | "firing" | "costUsd"
   >;
   /** The eval's own `env` and `sandbox`, parsed as a measurement's are. */
   readonly place: { readonly env?: unknown; readonly sandbox?: unknown };
@@ -90,28 +90,13 @@ export interface LivePortOptions {
   readonly machine: KitRunMachine;
 }
 
-/** The request's skills, installed as the harness installs them. */
-function installOf(o: LivePortOptions, request: RunRequest): ResolvedInstall {
-  const stub = request.stubSkillBodies ?? false;
-  if (stub && !o.live.installsStubs)
-    throw new Error(
-      `${KIT_CALLER}: stubSkillBodies: the ${o.harness} harness installs the real skill bodies, so a run with stubs cannot be made there`,
-    );
-  const src = {
-    ...(request.plugin === undefined ? {} : { pluginDir: request.plugin }),
-    ...(request.skillsDir === undefined
-      ? {}
-      : { skillsDir: request.skillsDir }),
-  };
-  return resolveSkillInstall(src, { caller: KIT_CALLER, stub });
-}
-
 /** Where one run happens. */
 interface Slot {
   readonly place: ProbePlace;
   readonly cwd: string;
   readonly settingsFile: string | undefined;
-  readonly pluginDir: string | undefined;
+  /** Each plugin dir the run installs. */
+  readonly pluginDirs: readonly string[];
   /** What the run may spend. */
   readonly limits: RunLimits;
 }
@@ -135,7 +120,7 @@ function started(
     ...(request.effort === undefined ? {} : { effort: request.effort }),
     tools: request.tools ?? d.tools,
     ...(at.settingsFile === undefined ? {} : { settingsFile: at.settingsFile }),
-    ...(at.pluginDir === undefined ? {} : { pluginDirs: [at.pluginDir] }),
+    ...(at.pluginDirs.length === 0 ? {} : { pluginDirs: at.pluginDirs }),
     timeoutMs: request.timeoutMs ?? d.timeoutMs,
     ...(cap === undefined ? {} : { maxBudgetUsd: cap }),
   });
@@ -219,19 +204,19 @@ async function runOnce<T>(
   },
   use: (run: Run) => Promise<T>,
 ): Promise<T> {
-  const install = installOf(o, at.request);
+  const installs = installsOf(o.machine, at.request, o);
   const base = o.machine.tree();
   try {
     const tree = laidOut(o, at.request, base);
     const slot = {
       ...tree,
       place: at.place,
-      pluginDir: install.pluginDir,
+      pluginDirs: installedDirs(installs),
       limits: at.limits,
     };
     return await use(await runIn(o, at.request, slot));
   } finally {
-    o.machine.remove([base, install.packaged]);
+    o.machine.remove([base, ...installs.map((i) => i.packaged)]);
   }
 }
 
@@ -253,6 +238,7 @@ export function liveRunPort(o: LivePortOptions): RunPort {
     harness: o.harness,
     defaults: runDefaultsOf(o.live),
     capabilities: liveCapabilities(o.live),
+    ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
     async begin(runs) {
       const place = ready(runs);
       PLACES.set(port, place);

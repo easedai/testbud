@@ -109,6 +109,34 @@ const reportCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+/** A plugin dir with one skill, `greet`. */
+function greetPlugin(): string {
+  const dir = makeTmpDir("kit-plugin");
+  mkdirSync(join(dir, "skills", "greet"), { recursive: true });
+  writeFileSync(
+    join(dir, "skills", "greet", "SKILL.md"),
+    "---\nname: greet\ndescription: Greets.\n---\nbody\n",
+  );
+  return dir;
+}
+
+const pluginCases = (adapter: HarnessAdapter): void => {
+  it("installs every plugin dir a request names, one or several", async () => {
+    const calls: AgentRunArgs[] = [];
+    const port = await portOf(adapter, (a) => {
+      calls.push(a);
+      return silent();
+    });
+    const [a, b] = [greetPlugin(), greetPlugin()];
+    await seen(port, { prompt: "p", plugin: a }, () => undefined);
+    await seen(port, { prompt: "p", plugin: [a, b] }, () => undefined);
+    // Guards: a list of plugins reaches the runner whole, never only its first dir.
+    expect(calls.map((c) => c.pluginDirs)).toEqual([[a], [a, b]]);
+  });
+};
+
+sharedSuite("live run port: the plugins a request installs", pluginCases);
+
 /**
  * A parser in the port's earlier spelling: `turns` a number, `usage` the
  * plain-number `EvalUsage`, and `costObserved` saying whether the cost was

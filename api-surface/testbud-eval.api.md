@@ -557,23 +557,19 @@ export interface RunRequest {
     readonly effort?: string | number;
     // (undocumented)
     readonly model?: string;
-    readonly plugin?: string;
+    readonly plugin?: string | readonly string[];
     readonly project?: string | {
         readonly files: {
             readonly [path: string]: string;
         };
     };
-    // (undocumented)
     readonly prompt: string;
     // (undocumented)
     readonly settings?: {
         readonly [key: string]: unknown;
     };
-    // (undocumented)
     readonly skillsDir?: string;
-    // (undocumented)
     readonly stubSkillBodies?: boolean;
-    // (undocumented)
     readonly timeoutMs?: number;
     // (undocumented)
     readonly tools?: readonly string[];

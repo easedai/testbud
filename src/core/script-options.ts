@@ -11,6 +11,7 @@
  * is relative or under a credential store.
  */
 import { isAbsolute, join, normalize, relative } from "node:path";
+import * as Schema from "effect/Schema";
 import type { Opaque } from "ts-essentials";
 import { z } from "zod";
 
@@ -36,29 +37,30 @@ export interface ScriptSandboxPlan {
   readonly extraWritable: readonly string[];
 }
 
-/** A statement that says something: trimmed, never blank. */
-const STATEMENT = z.string().trim().min(1);
-
-/** The two opt-out members, each with its statement. */
-const OPT_OUT_SCHEMA = z.preprocess(
-  ownFields,
-  z.union([
-    z.strictObject({ external: STATEMENT }),
-    z.strictObject({ dangerouslyUnsandboxed: STATEMENT }),
-  ]),
+/** A statement that says something: not blank once trimmed. */
+const Statement = Schema.String.check(
+  Schema.makeFilter((s) =>
+    s.trim().length > 0 ? undefined : "the statement must not be blank",
+  ),
 );
 
 /**
  * The `sandbox` option's one schema: `"auto"`, `"strict"`, `{ external }` or
  * `{ dangerouslyUnsandboxed }`, each opt-out with a statement that says
- * something. Every surface that takes the option parses it through
- * {@link parseSandboxOption}, which wraps this.
+ * something, no other key. Decode it with `onExcessProperty: "error"` over the
+ * value's own fields ({@link sandboxOptionProblem} does): every surface that
+ * takes the option goes through that function or {@link parseSandboxOption}.
  */
-export const SANDBOX_OPTION_SCHEMA = z.union([
-  z.literal("auto"),
-  z.literal("strict"),
-  OPT_OUT_SCHEMA,
+export const SandboxOptionSchema = Schema.Union([
+  Schema.Literal("auto"),
+  Schema.Literal("strict"),
+  Schema.Struct({ external: Statement }),
+  Schema.Struct({ dangerouslyUnsandboxed: Statement }),
 ]);
+
+const decodeSandbox = Schema.decodeUnknownExit(SandboxOptionSchema, {
+  onExcessProperty: "error",
+});
 
 /**
  * The `sandbox` option once parsed at a public door: the only form the route
@@ -97,17 +99,30 @@ function retiredSpelling(raw: unknown): string | undefined {
   return undefined;
 }
 
+/** A `sandbox` value decoded, or the words every door refuses it with. */
+function sandboxOrProblem(
+  raw: unknown,
+):
+  | { readonly value: typeof SandboxOptionSchema.Type }
+  | { readonly problem: string } {
+  const retired = retiredSpelling(raw);
+  if (retired !== undefined) return { problem: retired };
+  const r = decodeSandbox(ownFields(raw));
+  return r._tag === "Success"
+    ? { value: r.value }
+    : {
+        problem: `sandbox must be ${SPELLINGS}, each statement not blank. Got ${JSON.stringify(raw)}`,
+      };
+}
+
 /**
  * What is wrong with a `sandbox` value, or undefined when it parses: the
  * words every door refuses with, for a schema that reports issues instead of
  * throwing.
  */
 export function sandboxOptionProblem(raw: unknown): string | undefined {
-  const retired = retiredSpelling(raw);
-  if (retired !== undefined) return retired;
-  return SANDBOX_OPTION_SCHEMA.safeParse(raw).success
-    ? undefined
-    : `sandbox must be ${SPELLINGS}, each statement not blank. Got ${JSON.stringify(raw)}`;
+  const r = sandboxOrProblem(raw);
+  return "problem" in r ? r.problem : undefined;
 }
 
 /**
@@ -121,13 +136,16 @@ export function parseSandboxOption(
   caller: string,
 ): ParsedSandbox {
   if (raw === undefined) return AUTO_SANDBOX;
-  const problem = sandboxOptionProblem(raw);
-  if (problem !== undefined) throw new TypeError(`${caller}: ${problem}.`);
-  const v = SANDBOX_OPTION_SCHEMA.parse(raw);
+  const r = sandboxOrProblem(raw);
+  if ("problem" in r) throw new TypeError(`${caller}: ${r.problem}.`);
+  const v = r.value;
   if (v === "auto" || v === "strict") return { kind: v };
   return "external" in v
-    ? { kind: "external", consent: mint(v.external) }
-    : { kind: "unsandboxed", consent: mint(v.dangerouslyUnsandboxed) };
+    ? { kind: "external", consent: mint(v.external.trim()) }
+    : {
+        kind: "unsandboxed",
+        consent: mint(v.dangerouslyUnsandboxed.trim()),
+      };
 }
 
 /** The one mint of {@link UnconfinedConsent}, from a statement already parsed. */

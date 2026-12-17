@@ -31,7 +31,8 @@ import type { EvalArm, EvalSpec, TriggerRateSpec } from "./eval.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
 import type { EvalLock, LockDecision } from "./eval-lock.js";
 import type { SkillPrompts } from "./scan-behavioral.js";
-import type { RunRequest } from "./core/eval-kit/run.js";
+import * as R from "remeda";
+import { pluginsOf, type RunRequest } from "./core/eval-kit/run.js";
 import type { LockedPlan } from "./core/eval-kit/engine.js";
 
 export const KNOB = v.omit("knob");
@@ -146,8 +147,8 @@ export const SELECTION_MATRIX_LOCK_SPEC = v.struct({
   concurrency: KNOB,
 } satisfies FieldsOf<SelectionMatrixSpec>);
 
-/** One planned request of a six-concept eval: every value that steers the run. */
-const KIT_REQUEST = v.struct({
+/** The request's own fields, as the lock reads each. */
+const KIT_REQUEST_FIELDS = {
   prompt: v.text(),
   plugin: v.optional(v.dir()),
   skillsDir: v.optional(v.dir()),
@@ -165,7 +166,40 @@ const KIT_REQUEST = v.struct({
   stubSkillBodies: v.optional(v.bool()),
   // How long a run may go before it is killed and lost: a tighter one loses runs a looser one scores.
   timeoutMs: v.optional(v.number()),
-} satisfies FieldsOf<RunRequest>);
+} satisfies FieldsOf<RunRequest>;
+
+/**
+ * One planned request of a six-concept eval: every value that steers the run.
+ * One plugin dir is `plugin`, whether the task wrote it as a string or a list
+ * of one, so a lock recorded before lists existed still matches; several are
+ * `plugins`, each by its content.
+ */
+const KIT_REQUEST = v.struct({
+  ...KIT_REQUEST_FIELDS,
+  plugins: v.optional(v.list(v.dir())),
+});
+
+/** A request's plugin dirs as {@link KIT_REQUEST} reads them: one is `plugin`, several `plugins`. */
+function lockedPlugins(r: RunRequest): object {
+  const dirs = pluginsOf(r);
+  if (dirs.length === 1) return { plugin: dirs[0] };
+  return dirs.length > 1 ? { plugins: dirs } : {};
+}
+
+/** A request's project as {@link KIT_REQUEST} reads it: a directory is named as one. */
+const lockedProject = ({ project }: RunRequest): object =>
+  project === undefined
+    ? {}
+    : { project: typeof project === "string" ? { dir: project } : project };
+
+/** A request as {@link KIT_REQUEST} reads it. */
+function lockedRequest(r: RunRequest): unknown {
+  return {
+    ...R.omit(r, ["project", "plugin"]),
+    ...lockedPlugins(r),
+    ...lockedProject(r),
+  };
+}
 
 /**
  * A six-concept eval's plan: its cases, one request each, the trial count and
@@ -186,14 +220,7 @@ export function kitLockValue(planned: LockedPlan): unknown {
   const { cases, requests, trials } = planned.plan;
   return {
     cases,
-    requests: requests.map(({ project, ...rest }) =>
-      project === undefined
-        ? rest
-        : {
-            ...rest,
-            project: typeof project === "string" ? { dir: project } : project,
-          },
-    ),
+    requests: requests.map(lockedRequest),
     trials,
     missing: planned.missing,
     pieces: planned.pieces,

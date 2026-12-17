@@ -140,3 +140,106 @@ describe("plan refuses a piece the harness cannot serve", () => {
     expect("plan" in p).toBe(true);
   });
 });
+
+describe("plan refuses a request that could not run as written", () => {
+  const why = (request: object): string => {
+    const p = callUntyped(plan, { ...def(), task: () => request }, fakeIo());
+    return typeof p === "object" && p !== null && "why" in p
+      ? String(p.why)
+      : "";
+  };
+
+  it.each([
+    ["a timeout of 0", { prompt: "p", timeoutMs: 0 }, "timeoutMs"],
+    ["a negative timeout", { prompt: "p", timeoutMs: -1 }, "timeoutMs"],
+    ["a blank prompt", { prompt: "  " }, "prompt"],
+    [
+      "a plugin beside a skills dir",
+      { prompt: "p", plugin: "./a", skillsDir: "./b" },
+      "plugin and skillsDir",
+    ],
+    [
+      "stubs with no skills to stub",
+      { prompt: "p", stubSkillBodies: true },
+      "stubSkillBodies",
+    ],
+    ["an empty plugin list", { prompt: "p", plugin: [] }, "plugin"],
+  ])("refuses %s, naming the field", (_what, request, field) => {
+    // Guards (P2): a request that cannot run as written is refused at plan, by the field to fix.
+    expect(why(request)).toContain(field);
+  });
+});
+
+describe("plan reads one plugin dir or several", () => {
+  it("plans one plugin dir or several", () => {
+    const one = plan(
+      def({ task: () => ({ prompt: "p", plugin: "./a" }) }),
+      fakeIo(),
+    );
+    const many = plan(
+      def({ task: () => ({ prompt: "p", plugin: ["./a", "./b"] }) }),
+      fakeIo(),
+    );
+    // Guards: a list of plugin dirs is a request, beside the one-dir spelling.
+    expect(["plan" in one, "plan" in many]).toEqual([true, true]);
+  });
+
+  it("finds a checked skill in any plugin of a list", () => {
+    const io = {
+      ...fakeIo(),
+      skillIds: (dir: string) => (dir === "./b" ? ["b:greet"] : ["a:other"]),
+    };
+    const check = scorer(
+      {
+        id: "t:fired",
+        key: { fired: { kind: "skill", id: "b:greet" } },
+        schema: keySchema,
+      },
+      () => 1,
+    );
+    const p = plan(
+      def({
+        score: check,
+        task: () => ({ prompt: "p", plugin: ["./a", "./b"] }),
+      }),
+      io,
+    );
+    // Guards: a skill loaded by the second plugin of a list is a skill the run loads.
+    expect("plan" in p).toBe(true);
+  });
+});
+
+describe("plan refuses a spend cap the harness cannot count", () => {
+  const capped = def({ maxCostUsd: 1 });
+
+  it("refuses maxCostUsd where runs report no USD cost", () => {
+    const p = plan(capped, fakeIo(), {
+      harness: "h",
+      costUsd: { kind: "unreported", why: "tokens only" },
+    });
+    // Guards (P2): a cap that could count nothing stops the eval before a run, naming the field and why.
+    expect("why" in p && p.why).toMatch(
+      /^maxCostUsd: .*tokens only.*drop maxCostUsd/,
+    );
+  });
+
+  it.each([
+    [
+      "reports its cost",
+      { harness: "h", costUsd: { kind: "reported" as const } },
+    ],
+    ["says nothing of cost", { harness: "h" }],
+  ])("plans the cap where the harness %s", (_what, target) => {
+    // Guards: a cap the runs can count, or may, is not a refusal.
+    expect("plan" in plan(capped, fakeIo(), target)).toBe(true);
+  });
+
+  it("plans an eval with no cap on a harness that reports no cost", () => {
+    const p = plan(def(), fakeIo(), {
+      harness: "h",
+      costUsd: { kind: "unreported", why: "tokens only" },
+    });
+    // Guards: only the cap is refused, never the harness.
+    expect("plan" in p).toBe(true);
+  });
+});
