@@ -452,7 +452,7 @@ See [`linter-support.md`](linter-support.md) for the full linter list and each t
 
 ### What still assumes JS
 
-The harness-**testing** API (`runHook` / `runHarnessTest` / `runEval` from `testbud` / `testbud/eval`) is authored in JS/TS: you `import` it. It tests the **harness** (hooks, skills, subagents), which is language-agnostic, so it applies to a Kotlin/Go repo's Claude Code harness too. You just write the test file in JS (or run the zero-setup `*.harness.mjs` CLI fallback via `npx testbud test`). The deterministic `audit`/`lint` layer above needs none of this.
+The harness-**testing** API (`runHook` / `runHarnessTest` from `testbud`, `defineEval` from `testbud/eval`) is authored in JS/TS: you `import` it. It tests the **harness** (hooks, skills, subagents), which is language-agnostic, so it applies to a Kotlin/Go repo's Claude Code harness too. You just write the test file in JS (or run the zero-setup `*.harness.mjs` CLI fallback via `npx testbud test`). The deterministic `audit`/`lint` layer above needs none of this.
 
 ## FAQ
 

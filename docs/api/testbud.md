@@ -109,19 +109,21 @@ Import [`testbud/vitest` or `testbud/jest`](matchers.md) once and `expect(r).toP
 `defineEval` describes what a `*.eval.mjs` file measures; `npx testbud eval` runs it. The file imports nothing that bills.
 
 ```ts
-import { defineEval, check } from "testbud";
+import { defineEval } from "testbud";
+import { rate, summary } from "testbud/eval/score";
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
-    task: "Write hello.txt containing 'hi'",
-    trials: 3,
-    checks: [check.writes({ include: ["hello.txt"] })],
-  },
+  name: "writes-hello",
+  cases: () => [{ prompt: "Write hello.txt containing 'hi'" }],
+  trials: 3,
+  task: (c) => ({ prompt: c.prompt }),
+  score: (run) => run.file("hello.txt") !== null,
+  report: summary({ wrote: rate() }),
+  assert: (r) => r.wrote.atLeast(0.6, (v) => v.rate),
 });
 ```
 
-The model-calling runners and report readers are on [`testbud/eval`](eval.md).
+The batteries, the model-calling runners and the scorers are on [`testbud/eval`](eval.md) and [`testbud/eval/score`](eval-score.md).
 
 ### Count what a script asserted
 
@@ -189,8 +191,8 @@ the guard battery on [`testbud/hook/testing`](hook-testing.md):
 ### Strict and scored
 
 A **check** is data, not a throwing assert: `check.tool("Bash")` is an object that knows
-how to `eval` itself against a `Trace` (or a hook decision) and `toJSON`. The same
-check is evaluated two ways — write the assertion once:
+how to `eval` itself against a `Trace` (or a hook decision) and `toJSON`. In the
+deterministic tiers it is strict:
 
 ```ts
 import { assertChecks, check, runHarnessTest } from "testbud";
@@ -208,27 +210,6 @@ assertChecks(
 assertChecks(runHook(cmd, event), [
   check.hook("PreToolUse", { blocked: true }),
 ]);
-
-// SCORED (eval): the SAME checks, as a rate ± se across trials. An eval file
-// describes the run; `npx testbud eval <file>` spends the money.
-// reading the report (assertRates) is free
-import { defineEval } from "testbud";
-import { assertRates } from "testbud/eval";
-export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" },
-    pluginDir: "./my-plugin", // or skillsDir: ".claude/skills" (loose, auto-packaged)
-    task: "…",
-    checks: [check.skill("testbud:test-harness")],
-    stubSkillBodies: true, // firing check: stub bodies → a fraction of the tokens
-    trials: 10,
-    model: "sonnet",
-  },
-  assert: (report) => {
-    assertRates(report, { min: 0.8 }); // gate the rate, not one noisy run
-    assertRates(report, { passK: 1 }); // or: every check passed on EVERY trial
-  },
-});
 ```
 
 A check's **failure message is the product** (`expected the agent to use tool
@@ -241,10 +222,9 @@ from `testbud` (type `check.` and the editor lists them; the table is under
 your own. The exception is `paid_judged`, which calls a model and so lives on
 [`testbud/eval`](eval.md).
 
-With `arms`, a `runEval` of `{ arms, checks }` scores the same checks per arm (a
-hook/skill/rule **on vs off**): each check is one metric keyed by its label, so
-`report.arms[name].metrics["tool(Bash)"]` lines up across arms and
-`compare(report, "off", "on")` reads each one. It takes `stubSkillBodies` too.
+A check also scores runs in the older `runEval` eval shape
+([its reference](eval-legacy.md)). The new eval shape scores a `Run` with your
+own `score` function ([what a run carries](../eval-measurements.md#what-a-run-carries)).
 
 ## Every export
 
@@ -305,9 +285,9 @@ Names in `code` are the exact export names. Every name below is exported from `t
 
 ### Declare an eval
 
-| Name         | What it is                                                                                                                                                                    |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defineEval` | Declare what an eval file measures: exactly one of `runEval`, `measureTriggerRate`, `measureSelectionMatrix` (the keys keep their names; the runners they call are `paid_*`). |
+| Name         | What it is                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `defineEval` | Declare what an eval file measures: `cases`, `trials`, `task`, `score`, `report` and `assert` ([`testbud/eval`](eval.md)). The older measurement keys are on [their page](eval-legacy.md). |
 
 ### Typed results, emit channel (experimental)
 

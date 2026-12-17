@@ -53,7 +53,7 @@ the first body paragraph) — the same trigger surface `scan` reports.
 ## Why
 
 Skill _triggering_ is normally the model-gated behavioral column (the `audit`
-model trigger tier / `measureTriggerRate`), which costs tokens. A near-identical
+model trigger tier / the `triggerRate` eval), which costs tokens. A near-identical
 description is the one precision failure you can catch **deterministically and
 for free** — a bridge between the deterministic and behavioral columns.
 

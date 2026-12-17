@@ -120,9 +120,9 @@ first question to ask of a skill, and there are five more:
 
 | Question                                                                | API                             | Runnable example                                                                                                                                       |
 | ----------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [Does it fire?](#does-it-fire)                                          | `measureTriggerRate`            | [`skill-trigger-rate.eval.mjs`](../../examples/harness/skill-trigger-rate.eval.mjs)                                                                    |
-| [Is its output right?](#is-its-output-right)                            | `runEval` + `measure`           | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                              |
-| [What does it cost?](#what-does-it-cost)                                | `runEval` + `ctx.usage`         | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs) |
+| [Does it fire?](#does-it-fire)                                          | `triggerRate`                   | [`oh-my-claudecode-eval.eval.mjs`](../../examples/harness/oh-my-claudecode-eval.eval.mjs)                                                              |
+| [Is its output right?](#is-its-output-right)                            | `abTest` + `score`              | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                              |
+| [What does it cost?](#what-does-it-cost)                                | `cost()` + `usage()`            | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs) |
 | [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `measureSelectionMatrix`        | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs)                                                      |
 | [What does it try to do?](#what-does-it-try-to-do)                      | `interceptTools` + `check.tool` | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs)                                                                          |
 | [Does a real side effect land?](#does-a-real-side-effect-land)          | experimental service container  | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                             |
@@ -162,23 +162,33 @@ better: { followed: "higher" },
 
 ### What does it cost?
 
-Every trial records its token usage. Measure the bill beside a correctness
-check, so a skill that saves tokens by breaking the code shows up as a loss.
+Every trial records what the harness reported it cost. Measure the bill beside
+a correctness check, so a skill that saves money by breaking the code shows up
+as a loss.
 
 ```ts
-measure: (ctx) => ({
-  cost: ctx.usage.costUsd, // the bill
-  outputTokens: ctx.usage.outputTokens, // the target
-  correct: check(ctx), // loads the file the agent wrote and tests it (1/0)
-}),
+score: (run, ctx) => {
+  const cost = run.usage.costUsd;
+  // a harness that reported no cost is "cannot tell", never a free run
+  if (cost.state !== "reported") return ctx.cannotTell(cost.why);
+  return {
+    cost: cost.value, // the bill
+    correct: check(run), // loads the file the agent wrote and tests it
+  };
+},
 ```
+
+For the bill alone, `score: cost()` and `report: usage()` from
+`testbud/eval/score` give the mean cost and duration
+([recipe](../eval-measurements.md#recipe-cost-and-duration)).
 
 ### Does it steal a sibling's prompts?
 
 Trigger rate asks each skill alone. The selection matrix installs the whole
 plugin, runs each skill's prompts against all of them, and records which skill
 fired. Claude Code only, because only Claude Code reports the selector's
-choice.
+choice. The selection matrix is still on the older eval shape and moves to the
+new one later.
 
 <!-- testbud:check -->
 
@@ -202,7 +212,8 @@ export default defineEval({
 
 `interceptTools` denies a matched tool call, so it never runs, while the call
 and its arguments still land in the trace. `check.tool` then asserts the
-attempt: "never pushes", "never calls the paid API".
+attempt: "never pushes", "never calls the paid API". `interceptTools` is an
+option of the older `runEval` shape and moves to the new one later.
 
 ```ts
 interceptTools: [{ tool: "Bash", when: { command: /git push/ } }],

@@ -43,12 +43,12 @@ Usable, but they may change in a minor release. Each page says so under its titl
 Four runners, keyed on the question you actually have. The first three are free
 and deterministic; only the last needs a model.
 
-| Your question                                                  | Runner                                                  | Result              | Cost                |
-| -------------------------------------------------------------- | ------------------------------------------------------- | ------------------- | ------------------- |
-| does my **helper script** do what it claims?                   | `runScript`                                             | `ScriptRunResult`   | free                |
-| does my **hook** block what it says it blocks?                 | `runHook`                                               | `HookRunResult`     | free                |
-| does the **assembled harness** behave (hooks+settings+skills)? | `runHarnessTest`                                        | `HarnessTestResult` | free, needs the CLI |
-| does the **real model** pick my skill / do the job?            | `measureTriggerRate` / `runEval` evals (`testbud eval`) | reports             | **paid**            |
+| Your question                                                  | Runner                                                      | Result              | Cost                |
+| -------------------------------------------------------------- | ----------------------------------------------------------- | ------------------- | ------------------- |
+| does my **helper script** do what it claims?                   | `runScript`                                                 | `ScriptRunResult`   | free                |
+| does my **hook** block what it says it blocks?                 | `runHook`                                                   | `HookRunResult`     | free                |
+| does the **assembled harness** behave (hooks+settings+skills)? | `runHarnessTest`                                            | `HarnessTestResult` | free, needs the CLI |
+| does the **real model** pick my skill / do the job?            | `defineEval` with `triggerRate` / `abTest` (`testbud eval`) | reports             | **paid**            |
 
 `runHarnessTest` is deterministic and **free** despite its `model:` field — those
 are _scripted_ turns (`ModelTurn[]`) served by a mock. Nothing reaches a real
@@ -72,8 +72,9 @@ the former instead of passing vacuously.
 ## The `Trace` model
 
 Every tier produces one **`Trace`**: the observable record of a run. A
-`runHarnessTest` result _is_ a `Trace`, and so is the `ctx` handed to a `runEval`
-`measure` or check. Its fields:
+`runHarnessTest` result _is_ a `Trace`, and so is the `ctx` a check reads in the
+older `runEval` eval shape (an eval's `score` gets a `Run` instead:
+[what a run carries](../eval-measurements.md#what-a-run-carries)). Its fields:
 
 | Field           | What it holds                                                                                   |
 | --------------- | ----------------------------------------------------------------------------------------------- |
@@ -141,15 +142,15 @@ Two consequences worth stating plainly:
 - **Free is not fast.** `runHarnessTest` spawns a real `claude` under the sandbox
   and can take ~40 seconds. It bills nothing, so it is on the free root, and the
   import no longer warns you about the wall clock.
-- **The report readers are free and unprefixed, on `testbud/eval`.** `compare`,
-  `assertRates`, `assertNoRegression` and friends read a report without running
-  anything; their only reader just ran an eval, so they sit beside the runners.
+- **The eval pieces are free and unprefixed, on `testbud/eval`.** `defineEval`,
+  `triggerRate`, `abTest` and the scorers describe an eval without running
+  anything, so they sit beside the runners.
   To forbid spending in CI, match the `paid_*` names, not the door. The report
   TYPES (`EvalReport`, `EvalSpec`, …) are on `testbud`, since `defineEval`
   speaks them too.
 
-**Selecting a harness.** The runners (`runHook`, `runHarnessTest`, `runEval`) are
-harness-agnostic; `runHarnessTest` takes the adapter as its first argument:
+**Selecting a harness.** The runners (`runHook`, `runHarnessTest`) are
+harness-agnostic, and `testbud eval` runs an eval on the repository's harness; `runHarnessTest` takes the adapter as its first argument:
 
 ```ts
 import { runHarnessTest } from "testbud";

@@ -1,6 +1,12 @@
 /**
  * Canonical example — a skill *trigger-rate* eval (`measureTriggerRate`).
  *
+ * This file stays on the older eval shape (a measurement key): its committed
+ * lock, and the result the landing page shows, were recorded from it. The same
+ * eval in the current shape is `defineEval({ ...triggerRate({ plugin, skill,
+ * prompts }), trials })`: see oh-my-claudecode-eval.eval.mjs and
+ * docs/api/migrating.md.
+ *
  * A skill's value is its description firing on the right task — the #1 documented
  * skill-authoring pain. Wiring (does the Skill tool resolve it) is the
  * deterministic tier's job; whether the *real model chooses* the skill across

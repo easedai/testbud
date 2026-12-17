@@ -19,7 +19,7 @@ adapter you pass first: `runHarnessTest(claudeCodeAdapter, spec)` drives it.
   - [Tier 0 — load the assembled machine](#tier-0--load-the-assembled-machine)
   - [Tier 1 — unit-test a hook (`runHook`)](#tier-1--unit-test-a-hook-runhook)
   - [Tier 2 — deterministic: fired _and_ landed (`runHarnessTest`)](#tier-2--deterministic-fired-and-landed-runharnesstest)
-  - [Tier 3 — eval: does the skill _trigger_? (`measureTriggerRate`)](#tier-3--eval-does-the-skill-trigger-measuretriggerrate)
+  - [Tier 3 — eval: does the skill _trigger_? (`triggerRate`)](#tier-3--eval-does-the-skill-trigger-triggerrate)
 - [Test the whole machine (`project` and `extensions`)](#test-the-whole-machine-project-and-extensions)
   - [Testing skills: the `Skill` tool](#testing-skills-the-skill-tool)
 - [The scripted Anthropic Messages mock (`scriptModel`)](#the-scripted-anthropic-messages-mock-scriptmodel)
@@ -123,26 +123,28 @@ one works, and without one, with one line, where none does. Loading the whole
 untrusted plugin as an extension instead would run it confined, or refuse. Full file:
 [`examples/harness/oh-my-claudecode-deterministic.harness.mjs`](../examples/harness/oh-my-claudecode-deterministic.harness.mjs).
 
-### Tier 3 — eval: does the skill _trigger_? (`measureTriggerRate`)
+### Tier 3 — eval: does the skill _trigger_? (`triggerRate`)
 
 Wiring (Tier 0) proves a skill _resolves_; whether the **real model chooses** it
 from its description across varied phrasings is a property only a model can
-answer. Install OMC natively (`pluginDir`) and measure how reliably its `verify`
+answer. Install OMC natively (`plugin`) and measure how reliably its `verify`
 skill fires on prompts about confirming a change works:
 
 ```ts
-import { defineEval, check } from "testbud";
+import { defineEval, triggerRate } from "testbud/eval";
 
 export default defineEval({
-  measureTriggerRate: {
-    pluginDir: "test/dogfood/oh-my-claudecode@deee3a4",
+  ...triggerRate({
+    plugin: "test/dogfood/oh-my-claudecode@deee3a4",
+    skill: "oh-my-claudecode:verify",
     prompts: [
       "I think the pagination fix is done — can you confirm it actually works?",
       "Before I mark this complete, prove the new endpoint really behaves.",
     ],
-    fired: check.skill("oh-my-claudecode:verify"),
-    trials: 3,
-  },
+  }),
+  trials: 3,
+  model: "sonnet", // a trigger rate on a weaker model under-measures selection
+  assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
 ```
 
@@ -150,13 +152,14 @@ This is the **one** tier that needs model auth, so — unlike Tiers 0–2 — it
 **not** run in CI. Full file:
 [`examples/harness/oh-my-claudecode-eval.eval.mjs`](../examples/harness/oh-my-claudecode-eval.eval.mjs).
 
-**Multi-skill plugin? Also gate _selection collision_.** `measureTriggerRate`
+**Multi-skill plugin? Also gate _selection collision_.** `triggerRate`
 tests one skill in isolation; for a plugin where several skills do similar things,
 `defineEval({ measureSelectionMatrix: { pluginDir, … }, assert })` with
 `assertNoCollision` catches one skill hijacking a
 sibling's prompt. It's **Claude-Code-only** (it reads which skill the selector
 chose) — `assertNoCollision` comes from `testbud/harness/claude-code`, and see the
 [`testbud/harness/claude-code` reference](api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts).
+The selection matrix is still on the older eval shape and moves to the new one later.
 
 ## Test the whole machine (`project` and `extensions`)
 

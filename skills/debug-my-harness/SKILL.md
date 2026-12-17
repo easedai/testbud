@@ -55,4 +55,4 @@ skill descriptions. Always cite the specific records you based the diagnosis on.
 
 If the fix is a spec change, hand off to `edit-spec`. If it's promoting guidance to a linter
 rule, hand off to `strengthen`. If a behavioral claim needs measuring (does the skill fire
-now?), hand off to `test-harness` (`measureTriggerRate`).
+now?), hand off to `test-harness` (the `triggerRate` eval).

@@ -15,10 +15,11 @@ surface sorts into one of three buckets:
   tool" check, structural facts (`testbud audit`), and **record-replay** of any tool
   a skill shells out to (record the real result once, replay it via a PATH stub).
 - **B — Model-gated, on your subscription** (real model, **no metered API**): does a
-  skill's description **fire** (`measureTriggerRate`, recall + precision) **and**
-  does its guidance actually **produce good output** (score it directly:
-  `runEval({ checks: [judged(rubric)] })` + `assertRates` — the absolute oracle;
-  use a `runEval` A/B on-vs-off only when you need the _relative_ lift). This is
+  skill's description **fire** (`triggerRate`, recall + precision) **and**
+  does its guidance actually **produce good output** (score it directly: a
+  `score` that calls `paid_judge(rubric)`, claimed with `r.rate.atLeast(…)` — the
+  absolute oracle; use an `abTest` on-vs-off only when you need the _relative_
+  lift). This is
   the half a **prose / guidance skill** lives in —
   its worth is behavioral, so only a model can judge it. That is **not** "uncovered"
   and **not** free: it's fully testable on the sub. State it that way.
@@ -37,10 +38,11 @@ testbud just does it on your subscription instead of metered API.
 
 ### After a real-model run: TELL THE USER WHAT IT SPENT
 
-Whenever you run a real-model eval (`runEval` / `measureTriggerRate`),
+Whenever you run a real-model eval (`npx testbud eval`),
 **surface the spend to the user in your reply** — don't let a paid run
-be silent. `runEval` prints a cost block to stderr and every report carries `usage`
-(`report.arms[*].usage`: `totalCostUsd` + token counts). Relay, in plain words:
+be silent. `testbud eval` prints what the runs spent (runs, reported cost,
+duration), and `usage()` from `testbud/eval/score` puts the mean cost and
+duration in the report (`r.usage.<arm>` in an `abTest`). Relay, in plain words:
 
 - **tokens spent** and the **API-equivalent `$`** (`total_cost_usd` — what it _would_
   cost at metered API rates);

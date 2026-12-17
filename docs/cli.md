@@ -102,8 +102,8 @@ discovery. (This
 changed: a bare `testbud test` or `testbud eval` that found nothing used to print
 "No … files found." and exit `0`.)
 
-**A stubbed tool that got a call no rule answered exits `2`.** When a `runEval`
-whose `stubs` ([`experimental_stub`](evals.md#stubbing-a-cli-the-agent-calls-experimental_stub))
+**A stubbed tool that got a call no rule answered exits `2`.** When an eval's
+`stubs` ([`experimental_stub`](evals.md#stubbing-a-cli-the-agent-calls-experimental_stub), an option of the older `runEval` shape)
 sees the agent run a stubbed tool with an argv no rule answers, `testbud eval`
 prints the call and the rules for that tool and exits `2`: no further trials
 start, no lock is written (`--update` included), and the file's `assert` does not
@@ -1241,7 +1241,7 @@ a human to consent (there's **no execution flag**, see below):
   one-line nudge; never hangs, never silently executes.
 - **No execution flag.** `audit` is a local report. It runs the executing checks
   only when a human can consent. For automation, test the harness through the
-  [testbud testing API](harness-testing.md) (`defineEval({ measureTriggerRate })` run by `testbud eval`, `guardrail-check` on `testbud`)
+  [testbud testing API](harness-testing.md) (`defineEval({ ...triggerRate(…) })` run by `testbud eval`, `guardrail-check` on `testbud`)
   - skills, the layered tiers that exist for exactly that. The deterministic read is
     identical on every OS. There's deliberately no `--measure`/`--fast`.
 
@@ -1380,7 +1380,7 @@ The map of testbud's commands: what each one is for, and how they fit together. 
 | **`audit`** | Read & grade your harness, zero-config. "Where am I?" A local report, like Lighthouse.          | No for the report; the [executing checks](audit.md#the-executing-checks-ask-first) (live MCP, skill firing, and more) run **only with your interactive OK** | Anytime, it's the front door |
 | **`lint`**  | The **CI gate**, overlaps `audit`, adds marks and linter rules. An `error` **fails the build**. | No                                                                                                                                                          | Every push (CI)              |
 | **`test`**  | Run your real hooks/skills against a **scripted stand-in** model, does the harness behave?      | No                                                                                                                                                          | Every commit                 |
-| **`eval`**  | Drive a **real model**, does a skill actually fire / help? `measureTriggerRate` lives here.     | Yes, on **your** subscription                                                                                                                               | On demand / release gate     |
+| **`eval`**  | Drive a **real model**, does a skill actually fire / help? `triggerRate` evals run here.        | Yes, on **your** subscription                                                                                                                               | On demand / release gate     |
 | **`init`**  | **Graduate**: scaffold specs, install the plugin (skills + hooks), wire CI.                     | No                                                                                                                                                          | Once, to set up              |
 
 `audit` and `lint` overlap: see [Audit vs lint](audit.md#audit-vs-lint-gate-vs-report). `test` and `eval` are the two testing tiers (cheap deterministic → real-model).
@@ -1397,7 +1397,7 @@ about **who's allowed to spend model quota**:
 - **An agent** (pasting a prompt into Claude Code), **CI, or `--json`:** `audit`
   deliberately **stays a read-only report**. It never spends quota without a human
   to consent, so it won't run the measurement. To measure it from an agent, you use
-  the explicit test tier, `measureTriggerRate`, which the **`test-harness` skill**
+  the explicit test tier, the `triggerRate` eval, which the **`test-harness` skill**
   wraps. That skill is installed by **`init`**.
 
 So a prompt that says _"run `npx testbud init`, then use the test-harness skill to

@@ -1,5 +1,5 @@
 /**
- * Worked example — verify a TOKEN-COMPRESSION claim with `runEval`.
+ * Worked example — verify a TOKEN-COMPRESSION claim with `abTest`.
  *
  * Tools like "Caveman Mode" make the agent answer in a telegraphic style to cut
  * output tokens (claims ~65–75%). That's a harness change with TWO questions, and
@@ -33,8 +33,8 @@
  *   npx testbud eval --trials=6 examples/harness/skill-compression.eval.mjs
  *
  * Real model → real cost. Needs the `claude` CLI + model auth and a built dist/.
- * External users import from the package: `defineEval` + the free checks from
- * `"testbud"`. An eval file declares its measurement; `testbud eval` runs it.
+ * External users import `abTest` and `defineEval` from `"testbud/eval"`. An eval
+ * file declares its measurement; `testbud eval` runs it.
  *
  * FINDING (2026-06-17, real haiku, 3 trials/arm, on the Pro/Max subscription —
  * apiKeySource:"none", $0.1057 total). The cost-metric capture works end-to-end:
@@ -48,7 +48,7 @@
  * +11% (762 → 842 tok/run) at +$0.002/run, correctness intact on both (Canberra) —
  * a headline "cuts tokens %" would have lied. Exactly the failure mode this catches.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { abTest, defineEval } from "../../dist/entries/eval.js";
 
 const CAVEMAN = `# answer-style
 
@@ -64,59 +64,39 @@ const TASK =
   "prefixed with 'ANSWER: '. Write the whole reply to REPLY.txt. Then stop.";
 
 export default defineEval({
-  runEval: {
-    name: "skill-compression: does telegraphic style cut tokens without dropping the fact?",
-    env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
+  ...abTest({
+    cases: () => [{ prompt: TASK }],
     arms: {
       verbose: { project: { files: {} } },
       caveman: { project: { files: { "SKILL.md": CAVEMAN } } },
     },
-    task: TASK,
-    measure: (ctx) => {
-      const reply = ctx.file("REPLY.txt") ?? "";
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run, ctx) => {
+      const tokens = run.usage.tokens;
+      // a harness that reported no tokens is "cannot tell", never a 0
+      if (tokens.state !== "reported") return ctx.cannotTell(tokens.why);
+      const reply = run.file("REPLY.txt") ?? "";
       const answer = /ANSWER:\s*([A-Za-z .]+)/i.exec(reply)?.[1]?.trim() ?? "";
       return {
-        inputTokens: ctx.usage.inputTokens, // the injection cost: skill adds system-prompt tokens
-        outputTokens: ctx.usage.outputTokens, // the optimization target
-        correct: /canberra/i.test(answer) ? 1 : 0, // the fact that must survive
+        inputTokens: tokens.value.input, // the injection cost: skill adds system-prompt tokens
+        outputTokens: tokens.value.output, // the optimization target
+        correct: /canberra/i.test(answer), // the fact that must survive
       };
     },
-    trials: 3,
-    model: "haiku",
-  },
-  assert: (report) => {
-    // The three questions, answered from the arm means (`metrics` = mean per metric):
-    const verbose = report.arms.verbose.metrics;
-    const caveman = report.arms.caveman.metrics;
-
+    baseline: "verbose",
+    treatment: "caveman",
+    better: { inputTokens: "lower", outputTokens: "lower", correct: "higher" },
+  }),
+  name: "skill-compression",
+  trials: 3,
+  model: "haiku",
+  assert: (r) => [
     // 1. Output side: did telegraphic style actually cut output tokens?
-    const outputSaved =
-      verbose.outputTokens > 0
-        ? ((verbose.outputTokens - caveman.outputTokens) /
-            verbose.outputTokens) *
-          100
-        : 0;
-    console.log(
-      `\ncaveman output-token delta vs verbose: ${outputSaved.toFixed(0)}% ` +
-        `(${verbose.outputTokens.toFixed(0)} → ${caveman.outputTokens.toFixed(0)} tok/run)`,
-    );
-
-    // 2. Input side: did injecting the SKILL.md raise input tokens?
-    // SkillBenchmark finding: a compression skill injects text into the system prompt
-    // every turn, so the net cost delta is (inputDelta + outputDelta). Measure both —
-    // a headline output saving is misleading if the injection cost erases it.
-    const inputDelta = caveman.inputTokens - verbose.inputTokens;
-    console.log(
-      `caveman input-token delta vs verbose: ${inputDelta >= 0 ? "+" : ""}${inputDelta.toFixed(0)} tok/run ` +
-        `(${verbose.inputTokens.toFixed(0)} → ${caveman.inputTokens.toFixed(0)})`,
-    );
-
-    // 3. The behavioural guardrail: a token saving that dropped the answer is not a win.
-    if (caveman.correct < verbose.correct) {
-      throw new Error(
-        `caveman regressed correctness: ${caveman.correct} < ${verbose.correct} ` +
-          `(verbose) — the token saving cost the answer, so it does not count`,
-      );
-    }
-  },
+    r.deltas.outputTokens.equals("better", (v) => v.verdict),
+    // 2. The behavioural guardrail: a token saving that dropped the answer is
+    //    not a win, so the caveman arm must still name the capital.
+    r.arms.caveman.correct.atLeast(0.9, (v) => v.mean),
+    // 3. Input side is reported, not gated: read `deltas.inputTokens` in the
+    //    report. The net cost delta is (inputDelta + outputDelta).
+  ],
 });

@@ -14,7 +14,7 @@ import { Highlight, type PrismTheme } from "prism-react-renderer";
  * asserts no visible <pre> overflows its box at 390px, and a highlighter's default is
  * to emit a wide non-wrapping <pre>. Both `whitespace-pre-wrap` and `break-words` are
  * load-bearing here: the first wraps at spaces, the second breaks the long unbroken
- * tokens (paths, URLs, `measureTriggerRate:`) that otherwise push the page sideways.
+ * tokens (paths, URLs, `...triggerRate({`) that otherwise push the page sideways.
  * A previous version of these blocks used `overflow-x-auto` and bled 258px.
  */
 const oceanic: PrismTheme = {

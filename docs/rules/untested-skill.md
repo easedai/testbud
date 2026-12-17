@@ -166,7 +166,7 @@ Nothing else changes — same file, same contents, same assertions.
 **Why a rename and not `include`.** You _can_ point `include` back at
 `**/*.test.mjs` and the count will come back, but that restores the number while
 leaving the actual problem in place. A harness test is not a unit test: it calls
-`runHarnessTest` / `measureTriggerRate`, which **spawn an agent**, and the paid
+`runHarnessTest` / `testbud eval`, which **spawn an agent**, and the paid
 tier spends real model budget. Meanwhile `*.test.*` is what every third-party
 runner collects by default:
 

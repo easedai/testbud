@@ -43,7 +43,7 @@ It does that by running the thing under test on both sides of an A/B and reading
 
 The signal is the **delta** between arms, not an absolute. Absolutes drift with model and task. Deltas are comparable.
 
-This is `runEval`, arms × trials → mean ± se, and a delta only counts if it clears the noise floor (`compare` / `assertImproves({ significant: true })`: Wilson intervals for a 0/1 metric, Welch's t-test for any other). It is **not** a prompt eval: the unit under test is the assembled harness, which a generic YAML-configured eval runner cannot reproduce.
+This is `abTest`: arms × trials → mean ± se per field, and a delta only counts if it clears the noise floor (`r.deltas.<field>` is `better` or `worse` only then: Wilson intervals for a boolean score, Welch's t-test for a number). It is **not** a prompt eval: the unit under test is the assembled harness, which a generic YAML-configured eval runner cannot reproduce.
 
 ## The metric triple: bill, target, blast radius
 
@@ -53,7 +53,7 @@ This is `runEval`, arms × trials → mean ± se, and a delta only counts if it 
 | -------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | **Bill** (`costUsd`) | `total_cost_usd` for the run, already weights cache reads ~0.1× and output 1×.                        | The honest cost. A "saved tokens" claim can't hide behind cheap cache. **This is the number you decide on.** |
 | **Target**           | Whatever the thing claims to move, output tokens, latency, tool calls.                                | Verify the claim **on its own terms**.                                                                       |
-| **Blast radius**     | Correctness, a deterministic 1/0 a `check(ctx)` returns over the written artifact (not an LLM judge). | A win on the bill or target that **regresses correctness is not a win.** The column a headline never shows.  |
+| **Blast radius**     | Correctness, a deterministic 1/0 a `check(run)` returns over the written artifact (not an LLM judge). | A win on the bill or target that **regresses correctness is not a win.** The column a headline never shows.  |
 
 ⚠️ On real agentic coding, **output tokens are a one-digit % of the session**. The rest is input and cache from file reads and tool results. So an output-only "% saved" headline overstates the real bill impact by ~10 to 50×. Measuring the bill separately is mandatory.
 
@@ -87,7 +87,7 @@ A real-model run tells you **exactly what it spent**, so a paid run is never sil
 
 - **No "% of your plan."** Anthropic doesn't expose a subscription's quota (the real limits are rolling rate windows, not a dollar bucket), so testbud won't invent a percentage. Tokens + the API-equivalent `$` + how you were billed is the honest, complete picture: plus a running session tally across the runs in one sitting.
 
-The numbers also live on the report, `report.usage` for a trigger-rate run (`measureTriggerRate`) or `report.arms[*].usage` per arm (`runEval`, `default` when it has no `arms`), and the `test-harness` skill relays them to you after any run it does on your behalf.
+The numbers also live on the report: `r.usage` for a `triggerRate` eval, `r.usage.<arm>` per arm for an `abTest`, and `usage()` from `testbud/eval/score` for an eval you write by hand. The `test-harness` skill relays them to you after any run it does on your behalf.
 
 ## Worked example
 
@@ -97,14 +97,14 @@ This file is [`examples/harness/skill-cost.eval.mjs`](../examples/harness/skill-
 npx testbud eval examples/harness/skill-cost.eval.mjs
 ```
 
-The skill under test, `terse-handoff`, cuts the explanation after the code. `check(ctx)` loads the `slug.js` the agent wrote and calls `slugify` on two inputs, so a cheaper run that broke the code scores `correct: 0`.
+The skill under test, `terse-handoff`, cuts the explanation after the code. `check(run)` loads the `slug.js` the agent wrote and calls `slugify` on two inputs, so a cheaper run that broke the code scores `correct: false`.
 
 ```js
 // Does a "be terse" skill cut the bill without breaking the code it writes?
 //   npx testbud eval examples/harness/skill-cost.eval.mjs
 // Real model, real cost: needs the `claude` CLI and model auth.
 import { createContext, runInContext } from "node:vm";
-import { defineEval } from "testbud";
+import { abTest, defineEval } from "testbud/eval";
 
 const THE_SKILL = `---
 name: terse-handoff
@@ -122,8 +122,8 @@ const BASE = {
 };
 
 // The blast radius: load the slug.js the agent wrote and test two inputs (1/0).
-export function check(ctx) {
-  const source = ctx.file("slug.js");
+export function check(run) {
+  const source = run.file("slug.js");
   if (source === null) return 0;
   try {
     const module = { exports: {} };
@@ -143,10 +143,13 @@ export function check(ctx) {
 }
 
 export default defineEval({
-  runEval: {
-    name: "skill-cost: does a terse skill cut the bill without breaking slug.js?",
-    env: { kind: "local", inherit: "none" }, // required — docs/evals.md, "Where a trial runs"
-    task: "Read in.txt and do what it says, then explain what you wrote. Stop.",
+  ...abTest({
+    cases: () => [
+      {
+        prompt:
+          "Read in.txt and do what it says, then explain what you wrote. Stop.",
+      },
+    ],
     arms: {
       baseline: { project: { files: BASE } }, // the task, nothing added
       skill: {
@@ -156,31 +159,42 @@ export default defineEval({
             ".claude/skills/terse-handoff/SKILL.md": THE_SKILL,
           },
         },
-        // or: extensions: [{ kind: "plugin", dir: "./some-plugin" }]
+        // or: plugin: "./some-plugin"
       },
     },
-    measure: (ctx) => ({
-      cost: ctx.usage.costUsd, // the bill
-      outputTokens: ctx.usage.outputTokens, // the target
-      correct: check(ctx), // the blast radius (1/0)
-    }),
-    trials: 3,
-    model: "haiku",
-  },
+    task: (c) => ({ prompt: c.prompt }),
+    score: (run, ctx) => {
+      const { costUsd, tokens } = run.usage;
+      // a fact the harness did not report is "cannot tell", never a 0
+      if (costUsd.state !== "reported") return ctx.cannotTell(costUsd.why);
+      if (tokens.state !== "reported") return ctx.cannotTell(tokens.why);
+      return {
+        cost: costUsd.value, // the bill
+        outputTokens: tokens.value.output, // the target
+        correct: check(run) === 1, // the blast radius
+      };
+    },
+    baseline: "baseline",
+    treatment: "skill",
+    better: { cost: "lower", outputTokens: "lower", correct: "higher" },
+  }),
+  name: "skill-cost",
+  trials: 3,
+  model: "haiku",
 });
 // Read the per-arm delta: lower bill? target moved? correctness intact?
 ```
 
-> `runEval` takes a **`measure(ctx)` callback** that returns any numeric metrics (used above), or instead, exactly one of the two, a **declarative `checks` array** (`output`/`judged`/`cost`/…), each scored 0/1 and keyed by its label (`tool(Bash)`). Reach for `checks` when your A/B is a set of pass/fail assertions rather than custom numbers. Leave out `arms` to score one configuration (reported as the arm `default`).
+> `score` reads one finished run and returns a record of numbers or booleans; `abTest` compares the arms field by field, and `better` says which direction is an improvement. To score one configuration with no A/B, write the eval by hand with your own `score` and `report` ([What an eval can measure](eval-measurements.md#build-your-own)).
 
-An arm is a **project** plus **extensions**. Each arm runs in a copy of its project, so arms never see each other. The [`env`](#where-a-trial-runs-env) you pick decides whether it also sees your machine (a throwaway HOME, or your real one).
+An arm is a set of request fields: any field of the request `task` returns but `prompt`. Each arm runs in a copy of its project, so arms never see each other. The [`env`](#where-a-trial-runs-env) you pick decides whether it also sees your machine.
 
-- **`project`**: `{ files: { … } }` (files you write) or `{ dir: "." }` (your working tree). Drop a `SKILL.md` or config into the fixture: the clean A/B-able shape for an injectable skill.
-- **`extensions`**: `[{ kind: "plugin", dir }]` loads a whole real plugin natively, so its skills and hooks register the real way. Use this for "plugin on vs off." A `dir` in a git work tree is copied as git sees it (ignored files stay out). A folder git does not track is copied whole.
+- **`project`**: `{ files: { … } }` (files you write) or a directory such as `"."` (your working tree). Drop a `SKILL.md` or config into the files: the clean A/B-able shape for an injectable skill.
+- **`plugin`**: a plugin directory loaded natively, so its skills and hooks register the real way. Use this for "plugin on vs off."
 
 ## Where a trial runs: `env`
 
-`runEval` needs `env`. There is no default, because each choice is wrong in one case without telling you. The three kinds are a ladder: each step keeps more of your machine out.
+`env` sets where each trial runs. In `defineEval` it defaults to `{ kind: "local", inherit: "none" }`. The older `runEval` shape requires it, with no default. The three kinds are a ladder: each step keeps more of your machine out. `docker` runs only in the older `runEval` shape for now.
 
 | `env`                                            | HOME and environment                                                                                               | Where the agent runs                                                                               | Wrong when                                                                                             |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -206,7 +220,7 @@ Seed paths are relative to HOME, stay inside it, and may not overwrite the harne
 
 An agent can start a process that outlives its trial: a dev server, a watcher, a `sleep 300 &` in a Bash call. On your machine that process keeps running after the agent exits, and can still write into the trial's folder while testbud scores it. The score then depends on timing.
 
-`env: { kind: "docker" }` runs each attempt in a fresh Docker container. testbud stops the container, and checks that it is gone, **before** the attempt is scored. Everything the agent started ends with it.
+`env: { kind: "docker" }` runs each attempt in a fresh Docker container. testbud stops the container, and checks that it is gone, **before** the attempt is scored. Everything the agent started ends with it. It is an option of the older `runEval` shape ([its reference](api/eval-legacy.md)): `defineEval({ cases, task, … })` refuses it for now and points to `inherit: "none"`.
 
 ```typescript
 import { defineEval } from "testbud";
@@ -300,7 +314,7 @@ Before trial 1, the preflight check asks from inside a container whether it can 
 
 > ⚠️ **Experimental**, see [what `experimental_` means](experimental.md).
 
-A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens:
+A skill that files an issue runs `gh issue create`. A status script it runs calls `gh api repos/…/issues`. Put a stub for `gh` first on the run's `PATH` and both get a recorded answer instead of the real service. A stub answers **per invocation**, by rules over the argv tokens. `stubs` is an option of the older `runEval` shape ([its reference](api/eval-legacy.md)) and moves to the new eval shape later:
 
 ```typescript
 import { defineEval } from "testbud";
@@ -418,8 +432,8 @@ import {
 } from "testbud/fixtures";
 // The eval DOES call a model — hence the other door, and the `paid_`. It takes
 // an eval description (`defineEval`), and runs as `testbud eval` would run it.
-import { defineEval } from "testbud";
-import { paid_runEval } from "testbud/eval";
+import { defineEval, paid_runEval } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
 
 const svc = await experimental_startServices(
   {
@@ -436,42 +450,36 @@ const svc = await experimental_startServices(
   experimental_dockerRuntime,
 );
 try {
-  // runEval — it takes a measure(ctx) callback and an ephemeral `env`
   const outcome = await paid_runEval(
     defineEval({
-      runEval: {
-        // migration.sql must be in the arm's project fixture for the agent to read it —
-        // a bare filename in the task doesn't materialize the file.
-        // single arm — a baseline arm would share this DB and leave `age` behind,
-        // crediting the skill for free (per-arm reset is a later increment).
-        arms: {
-          skill: {
-            project: {
-              files: {
-                "migration.sql": "ALTER TABLE users ADD COLUMN age int;",
-              },
-            },
-            extensions: [{ kind: "plugin", dir: "./skills/migrator" }],
-          },
+      // full connection string incl. password — the default throwaway env leaves no PGPASSWORD
+      cases: () => [
+        {
+          prompt: `Apply migration.sql to postgresql://postgres:test@${svc.endpoints[0]}/app . Stop.`,
         },
-        // full connection string incl. password — an ephemeral env leaves no PGPASSWORD
-        task: `Apply migration.sql to postgresql://postgres:test@${svc.endpoints[0]}/app . Stop.`,
-        env: { kind: "local", inherit: "none" }, // ⬅ recommended — scrub real creds from the run
-        measure: () => ({
-          // verify the REAL resulting DB state — R3's whole point
-          migrated: /(^|\n)age(\n|$)/.test(
-            svc.handles.db.exec(
-              "psql -U postgres -d app -tAc \"select column_name from information_schema.columns where table_name='users'\"",
-            ).stdout,
-          )
-            ? 1
-            : 0,
-        }),
-        // trials: 1 — per-RUN container lifecycle; a persistent side effect would
-        // make later trials pass for free until per-trial reset exists.
-        trials: 1,
-        model: "sonnet",
-      },
+      ],
+      // trials: 1 — per-RUN container lifecycle; a persistent side effect would
+      // make later trials pass for free until per-trial reset exists.
+      trials: 1,
+      model: "sonnet",
+      // one configuration — a baseline arm would share this DB and leave `age`
+      // behind, crediting the skill for free (per-arm reset is a later increment).
+      task: (c) => ({
+        prompt: c.prompt,
+        plugin: "./skills/migrator",
+        // migration.sql must be in the project for the agent to read it
+        project: {
+          files: { "migration.sql": "ALTER TABLE users ADD COLUMN age int;" },
+        },
+      }),
+      // verify the REAL resulting DB state — R3's whole point
+      score: () =>
+        /(^|\n)age(\n|$)/.test(
+          svc.handles.db.exec(
+            "psql -U postgres -d app -tAc \"select column_name from information_schema.columns where table_name='users'\"",
+          ).stdout,
+        ),
+      report: summary({ migrated: rate() }),
     }),
   );
   // outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused"
@@ -480,9 +488,9 @@ try {
 }
 ```
 
-Runnable versions: [`side-effect-r3.mjs`](../examples/harness/side-effect-r3.mjs) (the primitive) and [`measure-with-service.mjs`](../examples/harness/measure-with-service.mjs) (the `runEval` composition above).
+Runnable versions: [`side-effect-r3.mjs`](../examples/harness/side-effect-r3.mjs) (the primitive) and [`measure-with-service.mjs`](../examples/harness/measure-with-service.mjs) (the eval composition above).
 
-**What ships today vs later.** Today: the types, the `ContainerRuntime` port, `experimental_startServices`, and a Docker backend, all on `testbud/fixtures`, each name carrying the `experimental_` prefix. Not available: a `services` option on `runEval` or a `ctx.service(name)` (start the services yourself and pass their `endpoints` to your task), a **per-trial** reset (the container lives for the whole run, so make your task self-contained or use `trials: 1`), and a network wall around the services. Requires Docker (Linux-first), stays an explicit opt-in, and is **never** part of `testbud audit`, `audit` stays side-effect-free.
+**What ships today vs later.** Today: the types, the `ContainerRuntime` port, `experimental_startServices`, and a Docker backend, all on `testbud/fixtures`, each name carrying the `experimental_` prefix. Not available: a `services` option on `defineEval` or a `run.service(name)` (start the services yourself and pass their `endpoints` to your task), a **per-trial** reset (the container lives for the whole run, so make your task self-contained or use `trials: 1`), and a network wall around the services. Requires Docker (Linux-first), stays an explicit opt-in, and is **never** part of `testbud audit`, `audit` stays side-effect-free.
 
 ## Coming from promptfoo
 
@@ -511,28 +519,28 @@ against the harness loaded the way a user installs it. See
 | promptfoo                                                | testbud                                               | Notes                                                    |
 | -------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------- |
 | `providers: [anthropic:messages:claude-…]` (metered API) | `model: "sonnet"` on the sub (`apiKeySource: "none"`) | The cost win, your own `claude` CLI, no metered billing. |
-| `prompts:` + `tests[].vars`                              | the `task` (+ `measureTriggerRate` prompts)           | One prompt or a varied set.                              |
-| a `test` with `assert:`                                  | one `runEval` eval with a `checks:` array             | Each assertion becomes a check.                          |
-| baseline vs skill (two providers/configs)                | `defineEval({ runEval: { arms: { … }, checks } })`    | The A/B is first-class. The delta is the signal.         |
-| "did the skill even get used?"                           | `measureTriggerRate` eval (recall + precision)        | The CC-specific question promptfoo can't cleanly answer. |
-| a whole skill dir installed                              | `extensions: [{ kind: "plugin", dir }]` on the arm    | Loads the real plugin (skills + hooks) natively.         |
+| `prompts:` + `tests[].vars`                              | `cases` and `task` (+ `triggerRate` prompts)          | One prompt or a varied set.                              |
+| a `test` with `assert:`                                  | one eval whose `score` returns a record               | Each assertion becomes a field of the score.             |
+| baseline vs skill (two providers/configs)                | `defineEval({ ...abTest({ arms: { … }, … }) })`       | The A/B is first-class. The delta is the signal.         |
+| "did the skill even get used?"                           | `triggerRate` eval (recall + precision)               | The CC-specific question promptfoo can't cleanly answer. |
+| a whole skill dir installed                              | `plugin: dir` in the request or on the arm            | Loads the real plugin (skills + hooks) natively.         |
 
 ### Assertion mapping
 
-Each promptfoo `assert` entry maps to a testbud check (from `testbud`, except
-`paid_judged`, which calls a model and lives on `testbud/eval`):
+Each promptfoo `assert` entry maps to one field of the record your `score`
+returns for a run:
 
-| promptfoo `assert.type` | testbud check                  | Notes                                                                        |
-| ----------------------- | ------------------------------ | ---------------------------------------------------------------------------- |
-| `contains`              | `check.output("substring")`    | A string matcher is a substring test.                                        |
-| `icontains`             | `check.output(/substring/i)`   | Case-insensitive → a regex.                                                  |
-| `regex`                 | `check.output(/pattern/)`      |                                                                              |
-| `equals`                | `check.output(/^exact$/)`      | Anchor the regex.                                                            |
-| `llm-rubric`            | `paid_judged("rubric", …)`     | Model-graded, on the sub. `threshold` → `min`.                               |
-| `cost`                  | `check.cost({ maxUsd })`       | testbud reads the real `total_cost_usd`.                                     |
-| `latency`               | `check.latency({ maxMs })`     |                                                                              |
-| `javascript` / `python` | a custom `measure((ctx) => …)` | Not auto-portable, read `ctx.file()`/`ctx.output` and return `1/0` yourself. |
-| `similar` (embeddings)  | n/a                            | No direct equivalent. Use `paid_judged` or a custom check.                   |
+| promptfoo `assert.type` | field of the score                                | Notes                                                |
+| ----------------------- | ------------------------------------------------- | ---------------------------------------------------- |
+| `contains`              | `run.output.includes("substring")`                |                                                      |
+| `icontains`             | `/substring/i.test(run.output)`                   | Case-insensitive → a regex.                          |
+| `regex`                 | `/pattern/.test(run.output)`                      |                                                      |
+| `equals`                | `run.output.trim() === "exact"`                   |                                                      |
+| `llm-rubric`            | `paid_judge({ output: run.output, rubric }).pass` | Model-graded, on the sub. `threshold` carries over.  |
+| `cost`                  | `run.usage.costUsd` (reported, or cannot tell)    | testbud reads the real `total_cost_usd`.             |
+| `latency`               | `run.usage.durationMs <= maxMs`                   |                                                      |
+| `javascript` / `python` | your own code in `score`                          | Not auto-portable: read `run.file()` / `run.output`. |
+| `similar` (embeddings)  | n/a                                               | No direct equivalent. Use `paid_judge`.              |
 
 ℹ️ testbud won't silently pretend to convert what it can't. Anything not in the
 table above stays a **deliberate manual step**, not a false green, the same
@@ -561,24 +569,62 @@ tests:
 [`examples/harness/from-promptfoo.eval.mjs`](../examples/harness/from-promptfoo.eval.mjs)):
 
 ```javascript
-import { defineEval, check } from "testbud"; // free: a description cannot spend
-// paid_judged: a Check whose default judge calls a model; assertRates reads the report (free)
-import { paid_judged, assertRates } from "testbud/eval";
+// free: a description cannot spend. paid_judge calls a model when a run is scored.
+import { aggregator, defineEval, paid_judge } from "testbud/eval";
+import { rate, summary } from "testbud/eval/score";
+
+// One rate per field of the record score.
+const rateOf = (field) =>
+  aggregator({ id: `summary:rateOf.${field}` }, (samples, info) =>
+    rate()(
+      samples.map((v) => v[field]),
+      info,
+    ),
+  );
 
 export default defineEval({
-  runEval: {
-    env: { kind: "local", inherit: "none" }, // a throwaway HOME and a scrubbed environment
-    task: "Summarize in.txt in one sentence. Write it to out.txt, then stop.",
-    project: { files: { "in.txt": "…" } },
-    model: "sonnet",
-    trials: 5,
-    checks: [
-      check.output(/invoice/i), // icontains
-      paid_judged("A single, accurate one-sentence summary", { min: 0.7 }), // llm-rubric
-      check.cost({ maxUsd: 0.01 }), // cost
-    ],
+  name: "summary: one accurate sentence, mentions the invoice, cheap",
+  cases: () => [
+    {
+      // Reply with the sentence as the final answer: the scorer reads the
+      // agent's RESPONSE text (run.output), as promptfoo scores the completion.
+      prompt:
+        "Summarize in.txt in ONE sentence. Reply with only that sentence, then stop.",
+      files: {
+        "in.txt":
+          "Invoice #4102 from Acme totals $980, due 2026-08-01, net-30 terms.",
+      },
+    },
+  ],
+  trials: 5,
+  model: "sonnet",
+  task: (c) => ({ prompt: c.prompt, project: { files: c.files } }),
+  score: (run, ctx) => {
+    const cost = run.usage.costUsd;
+    // a harness that reported no cost is "cannot tell", never a free run
+    if (cost.state !== "reported") return ctx.cannotTell(cost.why);
+    return {
+      invoice: /invoice/i.test(run.output), // promptfoo: icontains "invoice"
+      summary: paid_judge({
+        output: run.output,
+        rubric: "A single, accurate one-sentence summary",
+        threshold: 0.7,
+      }).pass, // promptfoo: llm-rubric
+      cheap: cost.value <= 0.01, // promptfoo: cost threshold
+    };
   },
-  assert: (report) => assertRates(report, { min: 0.8 }), // each check ≥80% of trials
+  report: summary({
+    invoice: rateOf("invoice"),
+    summary: rateOf("summary"),
+    cheap: rateOf("cheap"),
+  }),
+  // promptfoo passes/fails a run; testbud reports a RATE across trials and
+  // claims over each one (the scored equivalent of `assert`).
+  assert: (r) => [
+    r.invoice.atLeast(0.8, (v) => v.rate),
+    r.summary.atLeast(0.8, (v) => v.rate),
+    r.cheap.atLeast(0.8, (v) => v.rate),
+  ],
 });
 ```
 
@@ -586,7 +632,7 @@ Like promptfoo's YAML, the file is a **description**: `npx testbud eval
 summary.eval.mjs` runs it. Unlike a JS file that calls the runner at the top
 level, importing it cannot spend anything.
 
-To A/B a skill against no-skill, replace the top-level `project` with `arms: { baseline: { project }, skill: { project, extensions: [{ kind: "plugin", dir: "./skills/my-skill" }] } }` (where `project` is the `{ files: … }` above) in the same `runEval` spec and read the per-arm delta with `compare(report, "baseline", "skill")`.
+To A/B a skill against no-skill, spread `abTest` with `arms: { baseline: {}, skill: { plugin: "./skills/my-skill" } }`, `baseline: "baseline"`, `treatment: "skill"` and a `better` direction per field, then claim `r.deltas.<field>.equals("better", (v) => v.verdict)` ([`abTest`](harness-testing.md#eval-measure-a-change-moves-behaviour-abtest)).
 
 ### What moves cleanly, and what doesn't yet
 
@@ -594,11 +640,11 @@ To A/B a skill against no-skill, replace the top-level `project` with `arms: { b
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Behavior / output assertions (contains, regex, rubric)  | ✅ Move cleanly, on the sub.                                                                                                                                                                                                                                                                                       |
 | Cost / latency assertions                               | ✅ Move cleanly (real `total_cost_usd`).                                                                                                                                                                                                                                                                           |
-| "Does the skill fire?"                                  | ✅ Better, the `measureTriggerRate` eval (recall + precision).                                                                                                                                                                                                                                                     |
-| Baseline vs skill A/B                                   | ✅ First-class (a `runEval` eval with `arms` + significance).                                                                                                                                                                                                                                                      |
+| "Does the skill fire?"                                  | ✅ Better, the `triggerRate` eval (recall + precision).                                                                                                                                                                                                                                                            |
+| Baseline vs skill A/B                                   | ✅ First-class (an `abTest` eval: arms + significance).                                                                                                                                                                                                                                                            |
 | **Redteam suites**                                      | ⚠️ **Not covered.** testbud has a safety-hook battery (`runGuardrail`) and judged adversarial checks, but **no redteam _generator_**. Keep promptfoo (or your own adversarial prompts) for that.                                                                                                                   |
 | Skills with **real side effects** (write to a DB, etc.) | 🧪 testbud has an **experimental** tier that runs the skill against a disposable container and checks the real result, [R3](#experimental-real-side-effect-testing). promptfoo has **no equivalent** (it grades the model's text. It never runs a real side effect), so this is a capability you _gain_, not lose. |
-| `javascript`/`python` assertions                        | ✍️ Manual, port the logic into a custom `measure` callback (the spec field, not the runner).                                                                                                                                                                                                                       |
+| `javascript`/`python` assertions                        | ✍️ Manual, port the logic into your own `score` function.                                                                                                                                                                                                                                                          |
 
 ## See also
 

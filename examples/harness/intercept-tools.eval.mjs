@@ -1,6 +1,9 @@
 /**
  * Validation eval — does the tool-call SPY capture a *denied* call's arguments?
  *
+ * `interceptTools` is an option of the older `runEval` eval shape; it moves to
+ * `defineEval({ cases, task, score, report })` later.
+ *
  * `interceptTools` intercepts a matched tool with a PreToolUse hook (exit-2 deny)
  * so the side effect never happens — the call is intercepted (prevented), NOT
  * executed. The assertion that the agent *attempted* the call —

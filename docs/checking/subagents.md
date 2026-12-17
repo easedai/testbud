@@ -63,9 +63,10 @@ rail is not live-armed: 🟡 in
 
 ## 3. Eval: real model
 
-`runEval` with `check.subagent(name, [checks])` runs a task that should
-dispatch the subagent through `Task`, then runs the checks over what the
-**subagent** did, not only that `Task` fired.
+`check.subagent(name, [checks])` scores a task that should dispatch the
+subagent through `Task`, then runs the checks over what the **subagent** did,
+not only that `Task` fired. It is a check of the older `runEval` shape and moves
+to the new eval shape later.
 → [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
 [Evals](../evals.md)
 

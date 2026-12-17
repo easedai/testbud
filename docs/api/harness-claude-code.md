@@ -79,7 +79,8 @@ taking a **sibling's** prompt. The `measureSelectionMatrix` eval runs each skill
 prompts against the whole installed set and records which skill fired: an N×N
 matrix whose diagonal is recall and whose off-diagonal mass is collision. It is
 Claude Code only, because only Claude Code reports which skill the selector chose;
-on another harness the report says `available: false` rather than passing.
+on another harness the report says `available: false` rather than passing. The
+selection matrix is still on the older eval shape and moves to the new one later.
 
 <!-- testbud:check -->
 

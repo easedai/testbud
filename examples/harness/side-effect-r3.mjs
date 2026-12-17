@@ -15,7 +15,7 @@
  * container; it does NOT confine the skill. See docs/evals.md § Safety.
  *
  * The surface is unstable (every name carries `experimental_`); the
- * `runEval` composition is shown in measure-with-service.mjs.
+ * eval composition is shown in measure-with-service.mjs.
  * See docs/evals.md § Experimental and research/r3-disposable-services.md.
  */
 import {

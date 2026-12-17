@@ -72,7 +72,7 @@ How far 2d reaches, event by event, is in [What's covered today](../harness-test
 
 ## 3. Eval: real model
 
-`runEval` runs the same task with and without the hook, across trials, and
+`abTest` runs the same task with and without the hook, across trials, and
 reports the difference with error bars: does the hook actually move the agent?
 → [`abTest`](../harness-testing.md#eval-measure-a-change-moves-behaviour-abtest),
 [Evals](../evals.md)
