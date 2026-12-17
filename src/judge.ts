@@ -27,7 +27,8 @@ import { refuseOutsideRunner } from "./core/eval-load-phase.js";
 /**
  * The verdict `paid_judge` returns: a clamped score, whether it cleared the
  * threshold, and the model's one-line reason. Only ever a real verdict: a
- * judge that gave none throws `CannotTellError` instead.
+ * judge that gave none throws `CannotTellError` instead. Fields may be added
+ * in a minor release.
  *
  * @public
  */

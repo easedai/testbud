@@ -279,7 +279,8 @@ import { paid_runEval } from "testbud/eval";
 const outcome = await paid_runEval(defineEval({ runEval: spec, assert }), {
   trials: 3,
 });
-// outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused"
+// outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused" | "incomplete",
+// and more may come in a minor release: branch on the kinds you handle, then a default
 ```
 
 A skip prints `SKIPPED: <reason>` and sets no exit code.

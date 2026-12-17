@@ -483,7 +483,8 @@ try {
       report: summary({ migrated: rate() }),
     }),
   );
-  // outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused"
+  // outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused" | "incomplete",
+  // and more may come in a minor release: branch on the kinds you handle, then a default
 } finally {
   await svc.teardown();
 }

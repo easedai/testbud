@@ -79,7 +79,9 @@ export interface RunRequest {
 
 /**
  * What `run.sh` saw. Only a command that RAN has an exit code: "could not run"
- * and "ran and failed" are separate states, never one empty string.
+ * and "ran and failed" are separate states, never one empty string. New
+ * states may be added in a minor release, so a `switch` over `state` keeps a
+ * `default` branch.
  *
  * @public
  */

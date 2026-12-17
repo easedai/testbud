@@ -66,6 +66,9 @@ export type ModelAccess =
  * The same fact as `EvalDriver.experimental` (a public field, kept for
  * compatibility); `adapter-contract.test.ts` asserts the two agree.
  *
+ * New kinds may be added in a minor release, so a `switch` over `kind` keeps a
+ * `default` branch.
+ *
  * @public
  */
 export type SkillFiringSignal =

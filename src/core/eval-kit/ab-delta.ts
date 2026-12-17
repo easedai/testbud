@@ -31,6 +31,8 @@ import { wilsonBounds } from "./wilson.js";
 export type Better = "higher" | "lower";
 /**
  * Where `treatment` stands against `baseline`, when the test found a signal.
+ * Fields may be added in a minor release; `verdict` stays `better` or `worse`,
+ * since "no signal" is a cannot-tell, never a third verdict.
  *
  * @public
  */

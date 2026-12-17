@@ -91,7 +91,8 @@ export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
 /**
  * Mean, spread and counts of one set of numeric or boolean scores. `std` and
  * `se` are ABSENT over one run (a spread needs two values), never 0;
- * `successes` exists only when every score is boolean.
+ * `successes` exists only when every score is boolean. Fields may be added in
+ * a minor release.
  *
  * @public
  */

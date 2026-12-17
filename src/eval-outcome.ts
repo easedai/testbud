@@ -29,8 +29,8 @@ export const INCOMPLETE_EXIT_CODE = 3;
  * judge with no verdict, a run that failed) than its `missing` share allows,
  * so no claim was judged. Exit 3, never read as a failed claim.
  * `R` is the report: one of the measurements' reports, or what a
- * six-concept eval's `report` built. New ways to end may be added; a
- * `switch` over `kind` keeps a `default`.
+ * six-concept eval's `report` built. New ways to end may be added in a minor
+ * release, so a `switch` over `kind` keeps a `default` branch.
  *
  * @public
  */
