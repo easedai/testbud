@@ -151,9 +151,9 @@ const PAPER: Tone = {
 
 /** Evals sits on the accent hue so the two tiers read apart at a glance. */
 const EVAL_TONE: Tone = {
-  muted: "text-blue-100",
+  muted: "text-white/85",
   lede: "text-white",
-  rule: "border-white/25",
+  rule: "border-white/30",
   ring: "ring-1 ring-white/20",
 };
 
@@ -241,7 +241,7 @@ export function TestsEvals() {
           example="Example: does the superpowers TDD skill fire?"
           pane={EVAL}
           tone={EVAL_TONE}
-          className="bg-blue-600 text-white min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
+          className="bg-blue-700 text-white min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
         />
       </div>
       <div className="border-t border-zinc-200 bg-white">
