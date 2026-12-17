@@ -1,12 +1,21 @@
 const REPO = "https://github.com/zernie/testbud";
 
-const LINK = "ml-4 text-muted-foreground no-underline hover:text-foreground";
+const LINK =
+  "whitespace-nowrap text-muted-foreground no-underline hover:text-foreground";
 
 export function Footer() {
   return (
     <footer className="mx-auto flex w-full max-w-[1180px] flex-wrap justify-between gap-2.5 border-t border-border px-6 pb-10 pt-7 text-[13px] text-muted-foreground">
       <span>testbud · MIT</span>
-      <span>
+      <span className="flex flex-wrap gap-x-4 gap-y-1.5">
+        <a
+          href={`${REPO}/blob/main/examples/evals/repo-root.eval.ts`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={LINK}
+        >
+          How we got 7 of 10
+        </a>
         <a
           href={`${REPO}/blob/main/docs/README.md`}
           target="_blank"
