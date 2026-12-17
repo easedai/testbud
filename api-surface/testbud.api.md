@@ -92,6 +92,8 @@ export type CacheMode = "off" | "read" | "readwrite";
 
 // @public
 export class CannotTellError extends Error {
+    readonly [CANNOT_TELL]: true;
+    static [Symbol.hasInstance](value: unknown): boolean;
     constructor(results: readonly CheckResult[]);
     // (undocumented)
     readonly results: readonly CheckResult[];
