@@ -46,6 +46,8 @@ import {
 import { join } from "node:path";
 
 import { sha256short, type SHA256Hash } from "./core/hash.js";
+import type { TrackedInputs } from "./core/eval-tracked.js";
+import { trackedOf } from "./eval-lock-tracked.js";
 import { canonical } from "./eval-cache.js";
 import { isEvalScript } from "./source-kinds.js";
 
@@ -71,14 +73,31 @@ export interface EvalLockOptions {
   readonly dir?: string;
   /** Override the behavior epoch (else `TESTBUD_EVAL_API_VERSION`, else 1). */
   readonly evalApiVersion?: number;
+  /**
+   * Environment variables the result depends on, by name — a `fired` or
+   * `measure` that reads `process.env.THRESHOLD`, say. Each value is hashed into
+   * the lock, so `testbud eval --check` goes stale when it changes. Never
+   * declare a secret: a hash of a short value can be guessed. A variable the
+   * eval's code reads without declaring it is named in a warning on every
+   * `--update` and `--check`, and a change to it replays the old result.
+   */
+  readonly env?: readonly string[];
 }
 
 /**
  * On-disk lock-format version, salted into nothing (the lock is keyed by name,
  * not by hash) but VALIDATED on read so an incompatible shape fails loud rather
  * than deserializing into a stale structure. Bump on a breaking shape change.
+ *
+ * Version 2 adds `tracked` (the code, reads and declared env an eval depends
+ * on). A lock with nothing tracked is still written as version 1, byte for
+ * byte as before, and both versions are read; a testbud that knows only
+ * version 1 refuses a version 2 lock rather than replay it unchecked.
  */
 export const LOCK_VERSION = 1;
+
+/** The version of a lock that carries {@link EvalLock.tracked}. */
+export const TRACKED_LOCK_VERSION = 2;
 
 /** Default directory for committed eval locks (tracked, NOT gitignored). */
 export const DEFAULT_LOCK_DIR = ".testbud/eval-locks";
@@ -168,6 +187,13 @@ export interface EvalLock {
    * so replay is transparent to the caller.
    */
   readonly report: unknown;
+  /**
+   * What the eval read besides its spec — its code closure, the project files
+   * its code read, its declared env — recorded by `testbud eval --update`.
+   * Absent on a lock recorded before tracking or outside `testbud eval`: such
+   * a lock replays with a note on every `--check`.
+   */
+  readonly tracked?: TrackedInputs;
 }
 
 /** Filesystem-safe slug for a report name (the lock filename). */
@@ -205,18 +231,29 @@ export function readLock(dir: string, name: string): EvalLock | null {
   if (typeof data !== "object" || data === null)
     throw new Error(`eval lock: ${path} is not a JSON object`);
   const obj = data as Record<string, unknown>;
-  if (obj.version !== LOCK_VERSION)
-    throw new Error(
-      `eval lock: ${path} has unsupported version ${String(obj.version)} ` +
-        `(expected ${String(LOCK_VERSION)}) — re-run \`testbud eval --update\``,
-    );
+  assertLockVersion(path, obj.version);
   // Slug collision guard: two distinct names can normalize to the same file
   // (`foo/bar` and `foo bar` → `foo-bar.lock.json`). A lock whose stored `name`
   // differs from the one requested belongs to the OTHER eval — treat it as a
   // MISS (not this eval's lock) so `--check` degrades to "stale → re-run" and
   // NEVER replays the wrong eval's report. The stored name is the source of truth.
   if (obj.name !== name) return null;
-  return obj as unknown as EvalLock;
+  const lock = obj as unknown as EvalLock;
+  const tracked = trackedOf(
+    path,
+    obj.version === TRACKED_LOCK_VERSION,
+    obj.tracked,
+  );
+  return tracked === undefined ? lock : { ...lock, tracked };
+}
+
+/** Both lock versions are read; any other throws with the fix. */
+function assertLockVersion(path: string, version: unknown): void {
+  if (version === LOCK_VERSION || version === TRACKED_LOCK_VERSION) return;
+  throw new Error(
+    `eval lock: ${path} has unsupported version ${String(version)} ` +
+      `(expected ${String(LOCK_VERSION)} or ${String(TRACKED_LOCK_VERSION)}) — re-run \`testbud eval --update\``,
+  );
 }
 
 /**
@@ -299,8 +336,12 @@ export function buildLock(args: {
   readonly evalApiVersion: number;
   readonly builtAt: string;
   readonly report: unknown;
+  readonly tracked?: TrackedInputs;
 }): EvalLock {
-  return { version: LOCK_VERSION, ...args };
+  const { tracked, ...rest } = args;
+  return tracked === undefined
+    ? { version: LOCK_VERSION, ...rest }
+    : { version: TRACKED_LOCK_VERSION, ...rest, tracked };
 }
 
 /** What the lock layer decides an entry point should do for this run. */

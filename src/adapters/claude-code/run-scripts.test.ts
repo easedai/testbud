@@ -249,6 +249,26 @@ test("runScripts passes the script to the entry as an argument", async () => {
   }
 });
 
+test("runScripts starts each child with the node flags it is given", async () => {
+  const dir = makeTmpDir("node-flags");
+  try {
+    writeFileSync(
+      join(dir, "flag.mjs"),
+      "process.exit(process.execArgv.includes('--no-warnings') ? 0 : 7);\n",
+    );
+    const [r] = await runScripts(
+      ["flag.mjs"],
+      dir,
+      {},
+      { nodeFlags: ["--no-warnings"] },
+    );
+    // Guards: `testbud eval` relies on this to re-resolve a lock's imports.
+    assert.equal(r?.code, 0);
+  } finally {
+    cleanupTmpDir(dir);
+  }
+});
+
 test("interpreterArgs throws an actionable error when TS can't run", () => {
   assert.throws(
     () => interpreterArgs("x.harness.ts", { tsx: false, stripTypes: false }),

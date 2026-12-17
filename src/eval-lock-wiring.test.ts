@@ -18,7 +18,8 @@ import {
   measureTriggerRateWith,
   type AgentRunArgs,
 } from "./eval.js";
-import { readLock, lockPath } from "./eval-lock.js";
+import { readLock, lockPath, TRACKED_LOCK_VERSION } from "./eval-lock.js";
+import { withLockTracking, type LockTracking } from "./core/eval-tracked.js";
 import { skill } from "./check.js";
 import { ARGV_REST } from "./core/stub-rules.js";
 import type { RunEnv } from "./core/run-env.js";
@@ -1056,6 +1057,172 @@ test("a host run's lock inputsHash keeps its bytes, in the current and the depre
       "910046ad3f98f74b",
     );
     assert.equal(await hashFor({ kind: "ephemeral" }), "953edde0b28b90ea");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Tracked inputs: the code, reads and declared env `testbud eval` records. The
+// machine side is faked here (`LockTracking`); src/eval-lock-tracking.test.ts
+// runs the real one through the CLI.
+// ---------------------------------------------------------------------------
+
+const TRACKED = {
+  code: { "x.eval.mjs": "aaaa" },
+  reads: { "data.json": "bbbb" },
+  env: { THRESHOLD: "cccc" },
+  envUnlocked: ["OTHER_KNOB"],
+  imports: [],
+  unresolved: [],
+  absent: [],
+  envEnumerated: false,
+};
+
+function fakeTracking(
+  over: Partial<LockTracking> = {},
+): LockTracking & { readonly declared: () => readonly string[][] } {
+  const declared: string[][] = [];
+  return {
+    refusal: () => undefined,
+    record: (env) => {
+      declared.push([...env]);
+      return { tracked: TRACKED, notes: ["tracks data.json"] };
+    },
+    drift: () => [],
+    declared: () => declared,
+    ...over,
+  };
+}
+
+function trackedSpec(dir: string, mode: "check" | "update") {
+  return {
+    ...spec(dir, mode),
+    lock: { mode, dir, evalApiVersion: 1, env: ["THRESHOLD"] },
+  };
+}
+
+test("tracked update: the lock is version 2 and holds what the tracking recorded, for the declared env", async () => {
+  const dir = tmp();
+  try {
+    const t = fakeTracking();
+    await withLockTracking(t, () =>
+      runEvalWith(trackedSpec(dir, "update"), countingRunner().run),
+    );
+    const lock = readLock(dir, "wiring eval");
+    // Guards: what the tracking recorded reaches the committed lock.
+    assert.equal(lock?.version, TRACKED_LOCK_VERSION);
+    assert.deepEqual(lock?.tracked, TRACKED);
+    assert.deepEqual(t.declared(), [["THRESHOLD"]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("tracked update that cannot record refuses BEFORE the first run", async () => {
+  const dir = tmp();
+  try {
+    const r = countingRunner();
+    const t = fakeTracking({ refusal: () => "needs Node 22.15" });
+    await assert.rejects(
+      () =>
+        withLockTracking(t, () =>
+          runEvalWith(trackedSpec(dir, "update"), r.run),
+        ),
+      /needs Node 22\.15/,
+    );
+    // Guards: no paid run for a lock that could not be written honestly.
+    assert.equal(r.calls(), 0);
+    assert.equal(readLock(dir, "wiring eval"), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("tracked check: drift is stale and names what moved; no drift replays", async () => {
+  const dir = tmp();
+  try {
+    await withLockTracking(fakeTracking(), () =>
+      runEvalWith(trackedSpec(dir, "update"), countingRunner().run),
+    );
+    const chk = countingRunner();
+    const moved = fakeTracking({ drift: () => ["read data.json: changed"] });
+    await assert.rejects(
+      () =>
+        withLockTracking(moved, () =>
+          runEvalWith(trackedSpec(dir, "check"), chk.run),
+        ),
+      /STALE[\s\S]*read data\.json: changed/,
+    );
+    await withLockTracking(fakeTracking(), () =>
+      runEvalWith(trackedSpec(dir, "check"), chk.run),
+    );
+    // Guards: neither verdict drives the model.
+    assert.equal(chk.calls(), 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a tracked lock checked outside `testbud eval` is stale, never replayed unchecked", async () => {
+  const dir = tmp();
+  try {
+    await withLockTracking(fakeTracking(), () =>
+      runEvalWith(trackedSpec(dir, "update"), countingRunner().run),
+    );
+    await assert.rejects(
+      () => runEvalWith(trackedSpec(dir, "check"), countingRunner().run),
+      /STALE/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an untracked update writes a version 1 lock, as before tracking existed", async () => {
+  const dir = tmp();
+  try {
+    await runEvalWith(spec(dir, "update"), countingRunner().run);
+    const lock = readLock(dir, "wiring eval");
+    // Guards: a lock with nothing tracked keeps the old format byte for byte.
+    assert.ok(lock);
+    assert.equal(lock.version, 1);
+    assert.equal("tracked" in lock, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a malformed lock.env is refused, naming the field", async () => {
+  const dir = tmp();
+  try {
+    const bad = {
+      ...spec(dir, "update"),
+      lock: { mode: "update", dir, env: [""] },
+    } as const;
+    await assert.rejects(
+      () => runEvalWith(bad, countingRunner().run),
+      /lock\.env/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an untracked update never overwrites a tracked lock: it refuses before the first run", async () => {
+  const dir = tmp();
+  try {
+    await withLockTracking(fakeTracking(), () =>
+      runEvalWith(trackedSpec(dir, "update"), countingRunner().run),
+    );
+    const r = countingRunner();
+    await assert.rejects(
+      () => runEvalWith(trackedSpec(dir, "update"), r.run),
+      /testbud eval --update/,
+    );
+    // Guards: a version 2 lock is not silently downgraded to version 1.
+    assert.equal(r.calls(), 0);
+    assert.equal(readLock(dir, "wiring eval")?.version, TRACKED_LOCK_VERSION);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

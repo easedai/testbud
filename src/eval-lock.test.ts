@@ -1,5 +1,5 @@
 /**
- * Eval-lock unit suite (vitest): evalInputsHash stable/order-independent + sensitive to every model-affecting field, the harness version is NOT in the hash, lockSlug fs-safe, buildLock/writeLock/readLock round-trip + corrupt/bad-version THROWS (not a silent 'no lock'), decideLock run/replay/stale, diffReportNumbers walks numeric leaves across report shapes, formatLockUpdate new/unchanged/moved, the env readers
+ * Eval-lock unit suite (vitest): evalInputsHash stable/order-independent + sensitive to every model-affecting field, the harness version is NOT in the hash, lockSlug fs-safe, buildLock/writeLock/readLock round-trip + corrupt/bad-version THROWS (not a silent 'no lock'), decideLock run/replay/stale, diffReportNumbers walks numeric leaves across report shapes, formatLockUpdate new/unchanged/moved, the env readers, a tracked (version 2) lock round-trips and a malformed `tracked` throws
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
@@ -23,8 +23,10 @@ import {
   isEvalInputFile,
   evalLockNudge,
   LOCK_VERSION,
+  TRACKED_LOCK_VERSION,
   type EvalLock,
 } from "./eval-lock.js";
+import type { TrackedInputs } from "./core/eval-tracked.js";
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "vig-lock-"));
@@ -327,4 +329,46 @@ test("evalApiVersionFromEnv defaults to 1; tolerates a bad value", () => {
   assert.equal(evalApiVersionFromEnv({ TESTBUD_EVAL_API_VERSION: "3" }), 3);
   assert.equal(evalApiVersionFromEnv({ TESTBUD_EVAL_API_VERSION: "nope" }), 1);
   assert.equal(evalApiVersionFromEnv({ TESTBUD_EVAL_API_VERSION: "-2" }), 1);
+});
+
+const TRACKED: TrackedInputs = {
+  code: { "x.eval.mjs": "a1" },
+  reads: { "data.json": "b2" },
+  env: { THRESHOLD: "c3" },
+  envUnlocked: ["OTHER"],
+  imports: [],
+  unresolved: [],
+  absent: [],
+  envEnumerated: false,
+};
+
+function trackedLock(): EvalLock {
+  return buildLock({
+    name: "t",
+    inputsHash: "H",
+    model: BASE.model,
+    harnessVersionKey: "2.1",
+    evalApiVersion: 1,
+    builtAt: "2026-12-15T00:00:00.000Z",
+    report: { rate: 1 },
+    tracked: TRACKED,
+  });
+}
+
+test("a tracked lock is version 2 and round-trips; a malformed `tracked` throws", () => {
+  const dir = tmp();
+  try {
+    const lock = trackedLock();
+    assert.equal(lock.version, TRACKED_LOCK_VERSION);
+    writeLock(dir, lock);
+    assert.deepEqual(readLock(dir, "t"), lock);
+    writeFileSync(
+      lockPath(dir, "t"),
+      JSON.stringify({ ...lock, tracked: { code: 1 } }),
+    );
+    // Guards: a lock whose tracked inputs cannot be read never replays.
+    assert.throws(() => readLock(dir, "t"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

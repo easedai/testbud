@@ -16,6 +16,7 @@ import { trialsOverride } from "./eval-entry.js";
 import { main } from "./eval-run.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { diskView } from "./host/disk-view.io.js";
+import { lockTrackingFor } from "./host/eval-tracked.io.js";
 import { terminalPaint } from "./term-colour.js";
 
 const file = process.argv.at(2);
@@ -30,6 +31,7 @@ process.exit(
     trials: trialsOverride(process.env["TESTBUD_TRIALS"]),
     host: evalHost,
     viewOf: diskView,
+    tracking: lockTrackingFor,
     paint: terminalPaint(process.stdout.isTTY, process.env),
   }),
 );
