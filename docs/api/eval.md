@@ -1,7 +1,7 @@
 # `testbud/eval`
 
 The moment you **measure**. This entry holds `defineEval` and the pieces an
-eval is described with, the two batteries, and the runners that drive a real
+eval is described with, the batteries, and the runners that drive a real
 model (every runner is named `paid_`, because a call can spend money).
 
 **For:** people who gate a skill, hook or plugin on a measured number. Eval
@@ -90,6 +90,36 @@ assert: (r) => [
 
 A run whose harness reported no cost is cannot tell for cost, never a free run.
 
+### Gate that a plugin's skills do not steal each other's prompts
+
+Spread `experimental_selectionMatrix`, give each skill the prompts it should
+take, then claim over its collision. Every prompt runs against every skill of
+the plugin, and the report says which skill fired.
+
+```ts
+import { defineEval, experimental_selectionMatrix } from "testbud/eval";
+
+export default defineEval({
+  ...experimental_selectionMatrix({
+    plugin: ".",
+    prompts: {
+      "my-plugin:greet": ["say hi to the team", "greet the new hire"],
+      "my-plugin:wave": ["wave at the camera"],
+    },
+  }),
+  name: "no-collision",
+  trials: 3,
+  assert: (r) => [
+    r.collision.every((c) => c.atMost(0.2, (v) => v.rate)),
+    r.collisionRate.atMost(0.1, (v) => v.rate),
+  ],
+});
+```
+
+It runs on Sonnet unless the definition names a `model` after the spread: a
+weaker model picks fewer skills, which reads as less collision than the plugin
+has.
+
 ### Write your own scorer or statistic
 
 `scorer(meta, fn)`, `aggregator(meta, fn)` and `stat(meta, fn)` attach an id and
@@ -171,6 +201,32 @@ Returns `EvalParts` whose report is a `TriggerReport`: `rate`, `perPrompt`
 when `triggerRate` is called, and the skill is checked against the plugin's
 skills before any run.
 
+### `experimental_selectionMatrix` options
+
+| Option    | What it is                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin`  | the plugin directory whose skills compete                                                                                      |
+| `prompts` | each skill, as it fires on the eval's harness, to the prompts it should take, at least one each; a prompt belongs to one skill |
+| `tools`   | the tools the agent may use; the harness's default when left out                                                               |
+
+Returns `EvalParts` whose report is a `SelectionMatrixReport`, keyed by the
+skills `prompts` names (the rows):
+
+- `recall.<skill>`: how often the skill fired on its own prompts;
+- `collision.<skill>`: how often another skill fired on them;
+- `matrix.<skill>.<column>`: how often each skill of the plugin fired on that
+  row's prompts, the row's own column included;
+- `collisionRate`: the share of every run in which another skill fired;
+- `skills`: the columns, every skill of the plugin;
+- `usage`: the mean cost and duration of the scored runs.
+
+Each rate is a `Stat<RateValue>`. A run whose skill firing the harness cannot
+observe is cannot tell, never a run where nothing collided. Skill bodies are
+stubbed. Every option is parsed when the battery is called; a skill the plugin
+does not have, or a plugin with fewer than two skills, is refused before any
+run. The battery is experimental: its report's shape and its default model may
+change ([experimental](../experimental.md)).
+
 ### `abTest` options
 
 | Option          | What it is                                                                       |
@@ -241,6 +297,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - `defineEval`: declare the eval a file default-exports. The copy on the root, `testbud`, is deprecated: import it from here.
 - `triggerRate`: the trigger-rate battery.
 - `abTest`: the A/B battery.
+- `experimental_selectionMatrix`: the selection-matrix battery: which of a plugin's skills takes another's prompts.
 - `scorer`: attach an id, options and a schema to a scorer.
 - `aggregator`: the same for an aggregator.
 - `stat`: build a statistic that carries its own coverage.
@@ -261,7 +318,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 - The verdict: `Stat`, `Joint`, `Claim`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.
-- The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`.
+- The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`.
 - `EvalOutcome`, `AnyReport`, `JudgeOptions`, `JudgeResult`, `OutputStyleArms`.
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).

@@ -442,6 +442,7 @@ export interface EvalLockOptions {
 
 // @public
 export interface EvalMeasurements {
+    // @deprecated
     readonly measureSelectionMatrix?: SelectionMatrixSpec;
     // @deprecated
     readonly measureTriggerRate?: TriggerRateSpec;

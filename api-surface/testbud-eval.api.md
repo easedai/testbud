@@ -261,6 +261,11 @@ export interface EvalParts<C, V, R> {
 // @beta
 export function experimental_outputStyleArms(path: string): Promise<OutputStyleArms>;
 
+// @beta
+export function experimental_selectionMatrix<const S extends string>(o: SelectionMatrixInput<S>): EvalParts<SelectionCase, readonly string[], SelectionMatrixReport<S>> & {
+    readonly model: string;
+};
+
 // @public
 export type Field<V> = keyof V & string;
 
@@ -591,6 +596,40 @@ export type Scorer<V, C = unknown, In = Run> = ((run: In, ctx: ScoreContext<C>) 
 
 // @public
 export const scorer: <V, C = unknown, In = Run>(meta: PieceMeta, f: (run: In, ctx: ScoreContext<C>) => Scored<V> | Promise<Scored<V>>) => Scorer<V, C, In>;
+
+// @public
+export interface SelectionCase {
+    readonly pool: readonly string[];
+    readonly prompt: string;
+    readonly skill: string;
+}
+
+// @public
+export type SelectionMatrixInput<S extends string = string> = {
+    readonly plugin: string;
+    readonly prompts: {
+        readonly [K in S]: readonly string[];
+    };
+    readonly tools?: readonly string[];
+};
+
+// @public
+export interface SelectionMatrixReport<S extends string = string> {
+    readonly collision: {
+        readonly [K in S]: Stat<RateValue>;
+    };
+    readonly collisionRate: Stat<RateValue>;
+    readonly matrix: {
+        readonly [K in S]: {
+            readonly [column: string]: Stat<RateValue>;
+        };
+    };
+    readonly recall: {
+        readonly [K in S]: Stat<RateValue>;
+    };
+    readonly skills: readonly string[];
+    readonly usage: UsageValue;
+}
 
 // @public
 export type ShResult = {

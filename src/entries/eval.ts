@@ -67,12 +67,14 @@
  *
  * An eval is also described as its parts — `defineEval({ cases, trials, task,
  * score, report, assert })` — built from `scorer`, `aggregator` and `stat`, or
- * spread from a battery: `abTest` (two arms, field by field) and `triggerRate`
- * (does a skill fire). Every number in such a report is a `Stat`, which is
- * unmeasured rather than 0 when no run was scored. The kit is free: it builds
- * a description, and only `testbud eval` or `paid_runEval` runs it. It
- * replaces the `runEval` and `measureTriggerRate` keys and the four readers;
- * those keep working, are `@deprecated`, and are deleted at the next major.
+ * spread from a battery: `abTest` (two arms, field by field), `triggerRate`
+ * (does a skill fire) and `experimental_selectionMatrix` (which of a plugin's
+ * skills takes another's prompts). Every number in such a report is a `Stat`,
+ * which is unmeasured rather than 0 when no run was scored. The kit is free: it
+ * builds a description, and only `testbud eval` or `paid_runEval` runs it. It
+ * replaces the `runEval`, `measureTriggerRate` and `measureSelectionMatrix`
+ * keys and the four readers; those keep working, are `@deprecated`, and are
+ * deleted at the next major.
  *
  * The old report TYPES are not here: they are declared in core and exported from
  * the root, because `defineEval` and `testbudMatchers` speak them too, and one
@@ -409,3 +411,9 @@ export type {
   TriggerRateOptions,
   TriggerWithFprReport,
 } from "../eval-trigger-rate.js";
+export { experimental_selectionMatrix } from "../eval-selection-matrix.js";
+export type {
+  SelectionCase,
+  SelectionMatrixInput,
+  SelectionMatrixReport,
+} from "../eval-selection-matrix.js";

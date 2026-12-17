@@ -118,6 +118,11 @@ export interface EvalMeasurements {
    * The N×N skill-selection collision matrix — `measureSelectionMatrix` from
    * `testbud/harness/claude-code`. Declared here because a description is a description
    * whatever harness answers it; only `eval-entry.ts` resolves it to a runner.
+   *
+   * @deprecated Spread `experimental_selectionMatrix({ plugin, prompts })`
+   * from `testbud/eval` into `defineEval`, and gate with claims such as
+   * `r.collision.every((c) => c.atMost(0.2, (v) => v.rate))`. Deleted at the
+   * next major.
    */
   readonly measureSelectionMatrix?: SelectionMatrixSpec;
 }
