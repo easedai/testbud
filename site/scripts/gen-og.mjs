@@ -48,10 +48,13 @@ try {
 
 const base = process.env.PLAYWRIGHT_BROWSERS_PATH || "/opt/pw-browsers";
 const exe = [
+  process.env.CHROMIUM_PATH,
   `${base}/chromium-1194/chrome-linux/chrome`,
   `${base}/chromium/chrome-linux/chrome`,
   `${base}/chromium_headless_shell-1194/chrome-linux/headless_shell`,
-].find(existsSync);
+  // The cloud container's pre-installed browser is a single launcher file.
+  `${base}/chromium`,
+].find((p) => p !== undefined && existsSync(p));
 if (!exe) {
   console.error(`no Chromium under ${base} — set PLAYWRIGHT_BROWSERS_PATH.`);
   process.exit(1);
