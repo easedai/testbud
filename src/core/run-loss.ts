@@ -46,7 +46,7 @@ import type { Opaque } from "ts-essentials";
 import type { EvalDriver, ParsedModelRun, RunOut } from "./eval-driver.js";
 import type { RunLoss } from "./eval-kit/samples.js";
 import type { DeclaredHook } from "./harness-driver.js";
-import { unlaunchedHook } from "./hook-launch.js";
+import { hookFactsOf, unlaunchedHook } from "./hook-launch.js";
 
 /**
  * The part of a driver the loss rule reads: its own reason a run is lost, and
@@ -146,7 +146,7 @@ function harnessLoss(out: Readonly<RunOut>, driver: LossReader): Loss | null {
 
 /** Why a completed run's hooks make it no evidence, or null. */
 function hookLoss(parsed: ParsedModelRun, world: RunWorld): Loss | null {
-  const launch = unlaunchedHook(parsed.hooks, world.declared);
+  const launch = unlaunchedHook(hookFactsOf(parsed.hooks), world.declared);
   switch (launch.kind) {
     case "launched":
     case "none-declared":
