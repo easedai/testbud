@@ -417,7 +417,7 @@ score: (run) => Scored | Promise<Scored>             // async allowed
 export function gate(report): void  // throws new Error("rate 0.4 < 0.9") on a fail
 ```
 
-The framework's own type stays out of the main entries' signatures; a wrapper for it is its own entry. Today this rule is prose; the plain-throw lint and the report check are #1282.
+The framework's own type stays out of the main entries' signatures. A wrapper for it is its own entry. Today this rule is prose. The plain-throw lint and the report check are #1282.
 
 ## analogical-transfer
 
