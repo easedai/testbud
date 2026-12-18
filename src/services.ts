@@ -37,9 +37,10 @@
  *
  * WHAT SHIPS. The TYPES, the {@link ContainerRuntime} port, the pure
  * {@link experimental_startServices} / {@link experimental_withServices}
- * orchestration, and a Docker backend (`src/services-docker.ts`). There is no
- * `runEval` `services` option, no `ctx.service(name)`, no per-trial reset and no
- * network wall around the services. Requires Docker (Linux-first).
+ * orchestration, and a Docker backend (`src/services-docker.ts`). An eval's
+ * `experimental_services` only DECLARES them (a sandboxed eval is then refused,
+ * not scored); nothing starts them for an eval, and there is no
+ * `ctx.service(name)`, no per-trial reset and no network wall around them. Requires Docker (Linux-first).
  * It is an explicit opt-in and NEVER part of `testbud audit` (audit stays
  * side-effect-free).
  *
@@ -140,8 +141,9 @@ export interface ServiceHandle {
 
 /**
  * A live set of started services + the teardown that disposes them. Returned by
- * {@link experimental_startServices}; the caller wires `endpoints` into the run's
- * egress allowlist and maps `handles` into the agent's env / into `measure`.
+ * {@link experimental_startServices}; the caller points its task at `endpoints`,
+ * declares the session as the eval's `experimental_services`, and reads
+ * `handles` in its scorer.
  *
  * @experimental
  *
@@ -152,10 +154,10 @@ export interface ServiceSession {
   readonly handles: Readonly<Record<string, ServiceHandle>>;
   /**
    * `host:port` endpoints for the started services — where to point your task.
-   * Intended to ALSO pin an egress allowlist (composing with `egress: { allow }`),
-   * but that wall is a FUTURE hardening: the eval tier does NOT apply it today, so
-   * right now these just identify the services. Do not read them as a network
-   * confinement guarantee — see the SAFETY note in this module's header.
+   * They identify the services; they are not an allowlist. testbud's sandbox
+   * cannot let a run reach them, so an eval that declares them
+   * (`experimental_services`) runs outside it or is refused — see the SAFETY
+   * note in this module's header.
    */
   readonly endpoints: readonly string[];
   /** Stop + remove every started container. Always await this in a `finally`. */
@@ -198,8 +200,9 @@ export interface ContainerRuntime {
  *
  * A Docker-backed `ContainerRuntime` and the `runEval` wiring are
  * the next increment — until then this is the primitive you compose by hand:
- * start → pin egress to `session.endpoints` → run → read `session.handles` in
- * `measure` → `await session.teardown()`.
+ * start → point the task at `session.endpoints` and declare the session as
+ * `experimental_services` → run → read `session.handles` in the scorer →
+ * `await session.teardown()`.
  *
  * @experimental — surface may change without a major-version bump.
  *

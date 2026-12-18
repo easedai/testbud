@@ -5,11 +5,15 @@
  * Postgres: run the skill for real, then verify the REAL resulting DB state — the
  * question promptfoo can't answer cheaply. See docs/evals.md § Experimental.
  *
- * ⚠️ SAFETY — R3 runs a model-driven skill FOR REAL. The disposable container is
- * the ONLY isolation. Run this in a DISPOSABLE environment (CI job / throwaway VM /
- * a dev box with no production access), point the task at the disposable DB ONLY,
- * and keep real credentials out of the run — the eval's default env
- * (`{ kind: "local", inherit: "none" }`) scrubs them.
+ * ⚠️ SAFETY — R3 runs a model-driven skill FOR REAL, and OUTSIDE testbud's
+ * sandbox: the sandbox lets a run reach only the model's hosts, so the skill
+ * could not reach the Postgres from inside it. The eval says so by name
+ * (`sandbox: { dangerouslyUnsandboxed }` below), and `experimental_services`
+ * makes a run that forgets that refused before trial 1 instead of scoring every
+ * trial as a failed migration. So the ENVIRONMENT is the isolation: run this in a
+ * DISPOSABLE one (CI job / throwaway VM / a dev box with no production access),
+ * point the task at the disposable DB ONLY, and keep real credentials out of the
+ * run — the eval's default env (`{ kind: "local", inherit: "none" }`) scrubs them.
  * Do NOT run it where DATABASE_URL / AWS_* / ~/.ssh reach real systems.
  *
  *   node examples/harness/measure-with-service.mjs   # needs Docker + claude + model auth
@@ -88,6 +92,16 @@ try {
         return cols.includes("age");
       },
       report: summary({ migrated: rate() }),
+      // The services the agent must reach. In the sandbox no run could reach
+      // them, so declaring them turns a 0% "skill failed" into a refusal.
+      experimental_services: svc,
+      // The sandbox shuts the service out, so this run goes without it, on
+      // purpose and by name. In a container or VM that isolates the run, write
+      // sandbox: { external: "<what isolates it>" } instead.
+      sandbox: {
+        dangerouslyUnsandboxed:
+          "R3: the skill must reach the disposable Postgres, which the sandbox shuts out",
+      },
     }),
   );
   report = "report" in outcome ? outcome.report : undefined;

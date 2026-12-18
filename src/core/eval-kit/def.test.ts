@@ -163,6 +163,33 @@ describe("parseDef: sandbox", () => {
   });
 });
 
+describe("parseDef: experimental_services", () => {
+  it("accepts the session experimental_startServices returns, reading only its endpoints", () => {
+    const session = {
+      handles: { db: { host: "127.0.0.1", port: 5432 } },
+      endpoints: ["127.0.0.1:5432"],
+      teardown: () => Promise.resolve(),
+    };
+    // Guards: the documented spelling, `experimental_services: svc`, parses.
+    expect(refusal({ experimental_services: session })).toBe("");
+    expect(refusal({ experimental_services: { endpoints: [] } })).toBe("");
+  });
+
+  it.each([
+    "127.0.0.1:5432",
+    ["127.0.0.1:5432"],
+    {},
+    { endpoints: "127.0.0.1:5432" },
+    { endpoints: [5432] },
+    { endpoints: [" "] },
+  ])("refuses experimental_services %j, naming its spellings", (services) => {
+    // Guards (P1): a malformed declaration is refused, never read as no services.
+    expect(refusal({ experimental_services: services })).toMatch(
+      /^definition: experimental_services must be the session/,
+    );
+  });
+});
+
 describe("parseDef: lock.env", () => {
   it.each([
     "STRIPE_API_KEY",

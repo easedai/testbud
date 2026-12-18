@@ -53,6 +53,27 @@ export function evalSandboxReportLines(
     : sandboxLines({ kind: "unconfined", why: s.why });
 }
 
+/**
+ * The refusal of an eval whose runs go in the sandbox and that declares
+ * services (`experimental_services`), or undefined when it declares none.
+ * The sandbox lets a run reach only its model's hosts, through a proxy: a
+ * client that opens its own socket (a database driver) reaches nothing, and
+ * a loopback endpoint is the sandbox's own loopback on Linux. Every run
+ * would then score as if the skill had failed, so none starts.
+ */
+export function servicesRefusal(
+  endpoints: readonly string[],
+  caller: string,
+): string | undefined {
+  if (endpoints.length === 0) return undefined;
+  return (
+    `${caller}: this eval declares services (${endpoints.join(", ")}), and its runs would go in the sandbox, ` +
+    "which reaches only the model's hosts: no run could reach them, and each would score as a failure. " +
+    'Run it in an environment you can throw away, with sandbox: { external: "<what isolates it>" } or ' +
+    'sandbox: { dangerouslyUnsandboxed: "<why>" }, then re-run.'
+  );
+}
+
 /** The report of an unconfined run. */
 export const unconfinedReport = (why: UnconfinedWhy): EvalSandboxReport => ({
   kind: "none",

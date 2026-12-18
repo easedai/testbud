@@ -254,6 +254,9 @@ export interface EvalDef<C, V, R> {
         readonly inherit: "all";
         readonly reason: string;
     };
+    readonly experimental_services?: {
+        readonly endpoints: readonly string[];
+    };
     readonly lock?: {
         readonly env?: readonly string[];
     };

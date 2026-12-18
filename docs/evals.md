@@ -409,7 +409,7 @@ That's this tier. testbud **composes with a throwaway container** rather than re
 
 R3 runs your skill **for real**, and a skill is model-driven, the model picks the actions. The service gets a **throwaway container, deleted afterwards**. Where the skill itself runs is the eval's `env` and `sandbox`, as for any trial ([Safety: evals](safety.md#evals)):
 
-- **In the sandbox** (`env: { kind: "local", inherit: "none" }` on a machine that has one): the skill writes only the trial's own folders and reaches only the model's hosts. **That wall shuts out the service too:** its endpoint is not a model host, and no eval option adds a host to the allowlist. So in the sandbox the skill cannot reach the service.
+- **In the sandbox** (`env: { kind: "local", inherit: "none" }` on a machine that has one): the skill writes only the trial's own folders and reaches only the model's hosts. **That wall shuts out the service too:** its endpoint is not a model host, and no eval option adds one to the allowlist. Declare the services with `experimental_services: svc`, and an eval whose trials would run in the sandbox is **refused before trial 1**, naming the opt-out, instead of scoring every trial as a skill that failed.
 - **Outside the sandbox** (`sandbox: { external: "<what isolates it>" }`, `sandbox: { dangerouslyUnsandboxed: "<why>" }`, or `inherit: "all"`): the skill reaches the service, and nothing testbud runs stops it from touching any other system your environment leaves reachable. **Treat that run like an untrusted script: the safety is on the environment you run it in.**
 
 | Do                                                                                                                                                                                                         | Don't                                                                                                                                                          |
@@ -481,6 +481,15 @@ try {
           ).stdout,
         ),
       report: summary({ migrated: rate() }),
+      // the services the agent must reach: in the sandbox the eval is refused
+      // before trial 1 instead of scoring every trial 0
+      experimental_services: svc,
+      // so it runs outside the sandbox, by name. In a container or VM that
+      // isolates the run: sandbox: { external: "<what isolates it>" }
+      sandbox: {
+        dangerouslyUnsandboxed:
+          "R3: the skill must reach the disposable Postgres, which the sandbox shuts out",
+      },
     }),
   );
   // outcome.kind: "passed" | "measured" | "failed" | "skipped" | "refused" | "incomplete",
@@ -492,7 +501,7 @@ try {
 
 Runnable versions: [`side-effect-r3.mjs`](../examples/harness/side-effect-r3.mjs) (the primitive) and [`measure-with-service.mjs`](../examples/harness/measure-with-service.mjs) (the eval composition above).
 
-**What ships today vs later.** Today: the types, the `ContainerRuntime` port, `experimental_startServices`, and a Docker backend, all on `testbud/fixtures`, each name carrying the `experimental_` prefix. Not available: a `services` option on `defineEval` or a `run.service(name)` (start the services yourself and pass their `endpoints` to your task), a **per-trial** reset (the container lives for the whole run, so make your task self-contained or use `trials: 1`), and a network wall around the services. Requires Docker (Linux-first), stays an explicit opt-in, and is **never** part of `testbud audit`, `audit` stays side-effect-free.
+**What ships today vs later.** Today: the types, the `ContainerRuntime` port, `experimental_startServices`, and a Docker backend, all on `testbud/fixtures`, each name carrying the `experimental_` prefix. `experimental_services` on `defineEval` declares the services a run must reach, so a sandboxed run is refused rather than scored. Not available: a `defineEval` option that starts the services or a `run.service(name)` (start them yourself and pass their `endpoints` to your task), a **per-trial** reset (the container lives for the whole run, so make your task self-contained or use `trials: 1`), and a network wall around the services. Requires Docker (Linux-first), stays an explicit opt-in, and is **never** part of `testbud audit`, `audit` stays side-effect-free.
 
 ## Coming from promptfoo
 

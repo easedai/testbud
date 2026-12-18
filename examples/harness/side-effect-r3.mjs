@@ -48,7 +48,7 @@ const session = await experimental_startServices(
 try {
   const db = session.handles.db;
   console.log(
-    `db up at ${session.endpoints[0]} — pin egress here, run your skill`,
+    `db up at ${session.endpoints[0]} — point your skill here, run it`,
   );
 
   // 2. …your skill runs here, applying a migration against the DB…
