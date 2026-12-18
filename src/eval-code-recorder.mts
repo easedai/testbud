@@ -30,7 +30,7 @@
  *    named in a warning, never stored as values. Enumerating `process.env` (a
  *    spread, `Object.keys`, a child's env) is not a read of each name: it is
  *    recorded once, as an enumeration, so the machine's variable names never
- *    reach a lock. A read by name after it is still a read.
+ *    reach a lock.
  *
  * It imports nothing but Node built-ins: it runs before testbud is loaded and
  * must not load it. `module.registerHooks` is Node ≥ 22.15; on an older Node
@@ -183,66 +183,28 @@ function patchFs(reads: Map<string, Set<string>>): void {
 }
 
 /**
- * Who made a trap call: its first two frames, by file, position and name. A
- * listing's own steps (a spread's or `Object.assign`'s fetch of each value)
- * come from the same place as its `ownKeys`; a read by name never does.
- */
-function callerOf(sites: readonly NodeJS.CallSite[]): string {
-  return sites
-    .slice(0, 2)
-    .map(
-      (s) =>
-        `${s.getFileName() ?? ""}:${s.getLineNumber() ?? ""}:${s.getColumnNumber() ?? ""}:${s.getFunctionName() ?? ""}`,
-    )
-    .join("<");
-}
-
-/** Whether a built-in (`JSON.stringify`, `Object.hasOwn`) made the call, not a file's code. */
-function byBuiltin(sites: readonly NodeJS.CallSite[]): boolean {
-  return typeof sites[0]?.getFileName() !== "string";
-}
-
-/**
- * Wrap `process.env`. Every access that names a variable (`get`, `in`, a
- * descriptor lookup) is a read of it, except a step of a listing: the same
- * caller that listed `process.env` (a spread, `JSON.stringify`,
- * `Object.entries`, a child's env) fetching a listed name before the tick
- * ends. The listing itself is recorded once. A read by name right after a
- * listing comes from another caller, so it is recorded (#1258).
+ * Wrap `process.env`. An enumeration hands each listed name one free `get`
+ * until the current synchronous step ends — a spread or a child's env fetches
+ * each value once — and records the enumeration itself; any other `get`, or
+ * an `in` test, is a read of that name.
  */
 function proxyEnv(state: RecordedRun): void {
-  const listings = new Map<string, ReadonlySet<string>>();
-  const named = (key: string | symbol, sites: NodeJS.CallSite[]): void => {
-    if (typeof key !== "string") return;
-    if (listings.get(callerOf(sites))?.has(key) === true) return;
-    // `JSON.stringify` asking whether the object serializes itself.
-    if (key === "toJSON" && byBuiltin(sites)) return;
-    noteEnv(state, key, sites);
-  };
+  const listed = new Set<string>();
   process.env = new Proxy(process.env, {
     ownKeys(target): (string | symbol)[] {
       const keys = Reflect.ownKeys(target);
-      const sites = stackSites();
-      const caller = callerOf(sites);
-      listings.set(caller, new Set(keys.filter((k) => typeof k === "string")));
-      for (const f of stackFiles(sites)) state.envEnumerated.add(f);
-      queueMicrotask(() => listings.delete(caller));
+      for (const k of keys) if (typeof k === "string") listed.add(k);
+      for (const f of stackFiles()) state.envEnumerated.add(f);
+      queueMicrotask(() => listed.clear());
       return keys;
     },
     get(target, key): unknown {
-      named(key, stackSites());
+      if (typeof key === "string" && !listed.delete(key)) noteEnv(state, key);
       return Reflect.get(target, key);
     },
     has(target, key): boolean {
-      named(key, stackSites());
+      if (typeof key === "string") noteEnv(state, key);
       return Reflect.has(target, key);
-    },
-    getOwnPropertyDescriptor(target, key): PropertyDescriptor | undefined {
-      const sites = stackSites();
-      // Syntax looks a descriptor up only while it lists (a spread, a rest,
-      // for-in); a built-in (`Object.hasOwn`) can be asked for one name.
-      if (byBuiltin(sites)) named(key, sites);
-      return Reflect.getOwnPropertyDescriptor(target, key);
     },
   });
 }
@@ -251,11 +213,8 @@ function proxyEnv(state: RecordedRun): void {
  * Record a read of `name`, unless Node itself made it: a built-in reading its
  * own knob (`child_process` and `NODE_V8_COVERAGE`) is not the eval's choice.
  */
-function noteEnv(
-  state: RecordedRun,
-  name: string,
-  sites: NodeJS.CallSite[],
-): void {
+function noteEnv(state: RecordedRun, name: string): void {
+  const sites = stackSites();
   if (sites[0]?.getFileName()?.startsWith("node:") === true) return;
   note(state.env, name, stackFiles(sites));
 }
