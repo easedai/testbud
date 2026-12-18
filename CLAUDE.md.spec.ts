@@ -629,6 +629,14 @@ BUILD + TOOLING + GENERATED:
       },
     ),
 
+    "public-api-wraps-cleanly": guidance(
+      "A public function returns its outcome as data (a tagged union), throws only a tagged error class for a mistake in its input, takes callbacks that may return a Promise, and names no framework type (Effect, RxJS) in its signature, so a wrapper for any framework is a new entry, never a breaking change.",
+      {
+        details: file("docs/contributing/rules.md"),
+        anchor: "public-api-wraps-cleanly",
+      },
+    ),
+
     "analogical-transfer": guidance(
       "Find non-obvious checks by analogical transfer: map a mature CS principle onto the harness, even when it looks crazy at first.",
       {

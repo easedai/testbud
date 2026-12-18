@@ -76,6 +76,8 @@ const KIT_DEF_LOCK_SPEC = v.struct({
   sandbox: v.optional(v.data()),
   // Whether a check's `run.sh` may run on the host: its presence moves scores, its reason is prose.
   unconfinedSh: v.optional(v.struct({ reason: v.omit("note") })),
+  // Where the runs may go, not what they measure; its ports change every start.
+  experimental_services: v.omit("placement"),
   concurrency: KNOB,
 } satisfies FieldsOf<EvalDef<unknown, unknown, unknown>>);
 

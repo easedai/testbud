@@ -5,7 +5,10 @@
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
 
 import type { ChildRequest, ChildRun } from "../core/child-run.js";
@@ -82,6 +85,118 @@ test("a child a signal kills before the deadline, with its close after it, reads
   // Guards: a timer that sent no kill never turns an earlier crash into a timeout.
   assert.deepEqual(terminationOf(r), { kind: "signalled", signal: "SIGKILL" });
 });
+
+/**
+ * A child that starts a grandchild holding its stdout, prints the grandchild's
+ * pid, and outlives any deadline. `detachGrandchild` puts the grandchild in a
+ * group of its own, out of reach of a kill sent to the child's group.
+ */
+function holdsStdout(detachGrandchild: boolean, marker: string): string {
+  const grandchild = `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(marker)}, "alive"), 800); setTimeout(() => {}, 30000)`;
+  return (
+    `const g = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], ` +
+    `{ stdio: ["ignore", "inherit", "inherit"], detached: ${String(detachGrandchild)} }); ` +
+    "process.stdout.write(String(g.pid)); setTimeout(() => {}, 30000)"
+  );
+}
+
+test("a timed-out child whose grandchild holds stdout ends at the deadline, the grandchild killed with it", async () => {
+  const marker = join(makeTmpDir("child-run"), "grandchild-alive");
+  const r = await runChild(node(holdsStdout(false, marker), 300));
+  // Guards: testbud#1190 — the kill reaches the child's whole group, so `close` comes.
+  assert.deepEqual(terminationOf(r), { kind: "timed-out", afterMs: 300 });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  // Guards: the grandchild died with the group; alive, it writes the marker at 800 ms.
+  assert.equal(existsSync(marker), false);
+}, 10_000);
+
+test("a timed-out child whose grandchild left its group still ends, and keeps what it printed", async () => {
+  const marker = join(makeTmpDir("child-run"), "grandchild-alive");
+  const r = await runChild(node(holdsStdout(true, marker), 300));
+  assert.equal(r.kind, "ran");
+  const pid = r.kind === "ran" ? Number(r.stdout) : Number.NaN;
+  try {
+    // Guards: testbud#1190 — past the grace our ends of the pipes are cut, so the run ends.
+    assert.deepEqual(terminationOf(r), { kind: "timed-out", afterMs: 300 });
+    // Guards: cutting the pipes keeps the output read before the cut.
+    assert.ok(Number.isInteger(pid) && pid > 0, `stdout: ${JSON.stringify(r)}`);
+  } finally {
+    if (Number.isInteger(pid) && pid > 0) process.kill(pid, "SIGKILL");
+  }
+}, 10_000);
+
+/**
+ * A Node process, leading a group of its own, that runs a child through
+ * `runChild`, from a worker thread when `inWorker`. The child writes `started` (its pid) at once and
+ * `alive` 800 ms later, if it is still running.
+ */
+function signalledParent(dir: string, inWorker: boolean): string {
+  const child = `const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(join(dir, "started"))}, String(process.pid)); setTimeout(() => fs.writeFileSync(${JSON.stringify(join(dir, "alive"))}, "alive"), 800); setTimeout(() => {}, 30000)`;
+  const req = {
+    binary: process.execPath,
+    args: ["-e", child],
+    cwd: dir,
+    env: {},
+    timeoutMs: 30_000,
+  };
+  const url = pathToFileURL(
+    join(import.meta.dirname, "..", "..", "dist", "host", "child-run.io.js"),
+  ).href;
+  const run = `import(${JSON.stringify(url)}).then((m) => m.runChild(${JSON.stringify(req)}))`;
+  const started = inWorker
+    ? `new (require("node:worker_threads").Worker)(${JSON.stringify(run)}, { eval: true })`
+    : run;
+  return `${started}; setTimeout(() => {}, 30000)`;
+}
+
+/** Wait up to 5 s for `path` to appear. */
+async function appears(path: string): Promise<boolean> {
+  for (let i = 0; i < 100 && !existsSync(path); i++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  return existsSync(path);
+}
+
+/** SIGKILL `pid`; a process already gone is fine. */
+function killQuietly(pid: number): void {
+  if (pid <= 0) return;
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // ESRCH: already gone.
+  }
+}
+
+/** Ctrl-C the group of a {@link signalledParent}; true when its child outlived it. */
+async function outlivesCtrlC(inWorker: boolean): Promise<boolean> {
+  const dir = makeTmpDir("child-run");
+  const parent = spawn(
+    process.execPath,
+    ["-e", signalledParent(dir, inWorker)],
+    { stdio: "ignore", detached: true },
+  );
+  const started = join(dir, "started");
+  try {
+    assert.ok(await appears(started), "the child never started");
+    process.kill(-(parent.pid ?? 0), "SIGINT");
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    return existsSync(join(dir, "alive"));
+  } finally {
+    killQuietly(
+      existsSync(started) ? Number(readFileSync(started, "utf8")) : 0,
+    );
+    killQuietly(parent.pid ?? 0);
+  }
+}
+
+test("a Ctrl-C to the terminal's group ends the child, which leads a group of its own", async () => {
+  // Guards: testbud#1190 — the detached child misses the terminal's SIGINT, so the relay kills its group.
+  assert.equal(await outlivesCtrlC(false), false);
+}, 15_000);
+
+test("a Ctrl-C to the terminal's group ends a child a worker thread started", async () => {
+  // Guards: a worker thread gets no signals to relay, so its child stays in the terminal's group and dies with it.
+  assert.equal(await outlivesCtrlC(true), false);
+}, 15_000);
 
 test("a binary that does not exist is not-started with its code, never an exit and never a crash", async () => {
   const missing = join(makeTmpDir("child-run"), "no-such-binary");

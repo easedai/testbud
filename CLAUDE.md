@@ -1,4 +1,4 @@
-<!-- testbud:sha256:13e9765f01d5c65c compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:db050ed083845934 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -387,6 +387,10 @@ BUILD + TOOLING + GENERATED:
 ### One Schema Not Two Guards
 
 **Guidance only** — Supporting JavaScript callers does not mean re-writing the TypeScript types as hand-written runtime guards: a public input that must be checked at run time is described ONCE, as an Effect Schema, and the type is derived from it or bound to it by a compile-time test; Zod is deprecated, and the files that still use it only shrink. [Details](docs/contributing/rules.md#one-schema-not-two-guards)
+
+### Public Api Wraps Cleanly
+
+**Guidance only** — A public function returns its outcome as data (a tagged union), throws only a tagged error class for a mistake in its input, takes callbacks that may return a Promise, and names no framework type (Effect, RxJS) in its signature, so a wrapper for any framework is a new entry, never a breaking change. [Details](docs/contributing/rules.md#public-api-wraps-cleanly)
 
 ### Analogical Transfer
 
