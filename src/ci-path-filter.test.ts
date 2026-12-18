@@ -190,6 +190,15 @@ describe("the changes job classifies a diff", () => {
     expect(decide("root", prose)).toBe(true);
   });
 
+  it("runs the site for a guide-only change, and only for a guide", () => {
+    // docs/guides/*.md are rendered to pages by site/scripts/gen-guide-pages.ts,
+    // so a broken guide breaks the site build; every other doc stays prose.
+    expect(decide("site", ["docs/guides/any-guide.md"])).toBe(true);
+    expect(decide("site", ["docs/README.md", "docs/checking/skills.md"])).toBe(
+      false,
+    );
+  });
+
   it("skips the site for an agent-config-only change", () => {
     expect(decide("site", [".claude/skills/strengthen/SKILL.md"])).toBe(false);
     expect(decide("root", [".claude/skills/strengthen/SKILL.md"])).toBe(true);

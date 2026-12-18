@@ -149,11 +149,13 @@ jobs:
             # site actually loads — the lint rule table (`DEFAULT_RULES`,
             # `frontmatter-valid`) appears in none of them, so a rules change is
             # invisible to the demo. Its check pages are generated from
-            # site/src/checks/checks.ts, NOT from docs/, so docs cannot reach it
-            # through the page generator either.
+            # site/src/checks/checks.ts, not from docs/. The ONE part of docs/ the
+            # site builds from is docs/guides/: scripts/gen-guide-pages.ts renders
+            # each guide to a page, so a guide-only diff can break the build and
+            # must run the site job. `!(guides)` keeps every other docs/ path out.
             site:
               - '**'
-              - '!docs/**'
+              - '!docs/!(guides)/**'
               - '!.claude/**'
               - '!*.md'
 

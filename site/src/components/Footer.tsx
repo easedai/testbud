@@ -3,7 +3,11 @@ const REPO = "https://github.com/zernie/testbud";
 const LINK =
   "whitespace-nowrap text-muted-foreground no-underline hover:text-foreground";
 
-export function Footer() {
+/**
+ * The site footer. `base` is the relative path from the page to the site root ("./" on the landing,
+ * "../../" on a guide), so the site's own links hold under Vite's `base: "./"` on every page.
+ */
+export function Footer({ base = "./" }: { base?: string }) {
   return (
     <footer className="mx-auto flex w-full max-w-[1180px] flex-wrap justify-between gap-2.5 border-t border-border px-6 pb-10 pt-7 text-[13px] text-muted-foreground">
       <span>testbud · MIT</span>
@@ -40,7 +44,10 @@ export function Footer() {
         >
           npm
         </a>
-        <a href="./comparison/" className={LINK}>
+        <a href={`${base}guides/`} className={LINK}>
+          Guides
+        </a>
+        <a href={`${base}comparison/`} className={LINK}>
           Compare
         </a>
       </span>

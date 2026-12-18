@@ -75,9 +75,15 @@ export default defineConfig({
           },
         },
       },
-      // The build helpers (llms.txt) run at build time, so they are tested on Node. They stay in the
-      // site's own suite: the root suite may not depend on site/ (#219).
-      { extends: true, test: { name: "build", include: ["vite.*.test.ts"] } },
+      // The build helpers (llms.txt, the sitemap, the guide pages) run at build time, so they are
+      // tested on Node. They stay in the site's own suite: the root suite may not depend on site/ (#219).
+      {
+        extends: true,
+        test: {
+          name: "build",
+          include: ["vite.*.test.ts", "scripts/**/*.test.ts"],
+        },
+      },
     ],
   },
 });

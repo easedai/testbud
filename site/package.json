@@ -6,9 +6,10 @@
   "description": "The testbud marketing landing page — Vite + React + Tailwind v4 + shadcn-style components, built to static output for GitHub Pages. A separate package (like @testbud/report) so its frontend toolchain never enters the published CLI's runtime deps.",
   "scripts": {
     "gen:checks": "tsx scripts/gen-check-pages.ts",
-    "prebuild": "tsx scripts/gen-check-pages.ts",
+    "gen:guides": "tsx scripts/gen-guide-pages.ts",
+    "prebuild": "tsx scripts/gen-check-pages.ts && tsx scripts/gen-guide-pages.ts",
     "build": "vite build",
-    "predev": "tsx scripts/gen-check-pages.ts",
+    "predev": "tsx scripts/gen-check-pages.ts && tsx scripts/gen-guide-pages.ts",
     "dev": "vite",
     "preview": "vite preview",
     "test:browser": "vitest run --config vitest.config.ts",

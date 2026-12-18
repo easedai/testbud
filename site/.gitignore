@@ -8,8 +8,10 @@ blob-report/
 .vitest-attachments/
 **/__screenshots__/
 
-# Generated static pages (built by prebuild → scripts/gen-check-pages.ts).
+# Generated static pages (built by prebuild → scripts/gen-check-pages.ts and
+# scripts/gen-guide-pages.ts).
 # Leading slash anchors to the site root so src/checks/ (the SOURCE) stays tracked.
 /checks/
 /comparison/
 /report/
+/guides/

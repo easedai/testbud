@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import MarkdownIt from "markdown-it";
 import type { Plugin } from "vite";
+import { docHref, isRelativeHref } from "./doc-links";
 
-/** Where a relative link in the agent doc points once the doc is served from the site root. */
-const DOCS_BASE = "https://github.com/zernie/testbud/blob/main/docs/";
+/** The agent doc's path in the repository, which its relative links are resolved from. */
+const AGENT_DOC = "docs/for-agents.md";
 
 /**
  * The agent doc served at `/llms.txt`, the site-root file AI tools look for. Its relative links
@@ -16,11 +17,10 @@ export function llmsTxt(markdown: string): string {
     .flatMap((t) => t.children ?? [])
     .filter((c) => c.type === "link_open")
     .map((c) => String(c.attrGet("href") ?? ""))
-    // A relative link is one that does not parse as a URL on its own.
-    .filter((href) => !URL.canParse(href) && !href.startsWith("#"));
+    .filter(isRelativeHref);
   return [...new Set(hrefs)].reduce(
     (text, href) =>
-      text.replaceAll(`](${href})`, `](${new URL(href, DOCS_BASE).href})`),
+      text.replaceAll(`](${href})`, `](${docHref(href, AGENT_DOC)})`),
     markdown,
   );
 }

@@ -1,0 +1,169 @@
+/**
+ * The guide pages, as pure functions from a guide's markdown to the static HTML the build serves.
+ * `gen-guide-pages.ts` is the edge that reads `docs/guides/*.md` and writes the files; this module
+ * reads and writes nothing, so its tests run it over the real guides without touching the disk.
+ *
+ * A guide is written once, as markdown in `docs/guides/`, and is readable on GitHub as it is. Here
+ * it becomes a page at `/guides/<slug>/`:
+ *
+ *   - its `title` and `description` come from the frontmatter, read by the repository's one
+ *     frontmatter reader;
+ *   - the body is rendered by markdown-it and BAKED into the HTML, so a crawler sees the text
+ *     without running a script;
+ *   - a relative link is rewritten from the parsed tokens, never from the text: a link to another
+ *     guide becomes that guide's page, and any other relative link becomes the file on GitHub,
+ *     because the site does not serve `docs/`.
+ */
+import MarkdownIt from "markdown-it";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  frontmatterBody,
+  readFrontmatter,
+} from "../../src/core/frontmatter-read.ts";
+import { docHref, isRelativeHref, REPO_BLOB } from "../doc-links";
+import { pageUrl, robotsMeta, type PageDir } from "../site-pages";
+import {
+  GuideArticle,
+  GuideIndex,
+  type GuideSummary,
+} from "../src/guides/GuidePage";
+
+/** Where the guides' markdown lives in the repository. */
+export const GUIDES_SOURCE = "docs/guides/";
+
+/** The page directory every guide sits under; also the index page. */
+export const GUIDES_DIR: PageDir = "guides";
+
+/** The page directory of one guide. */
+export function guideDir(slug: string): PageDir {
+  return `${GUIDES_DIR}/${slug}`;
+}
+
+/** A guide, parsed and rendered. */
+export interface Guide extends GuideSummary {
+  /** The body (everything after the frontmatter) rendered to HTML, links rewritten. */
+  readonly bodyHtml: string;
+  /** Every link target in {@link bodyHtml}, read from the same tokens that rendered it. */
+  readonly links: readonly string[];
+}
+
+/** A required frontmatter string, or an error naming the file and the key. */
+function field(
+  data: Record<string, unknown> | null,
+  key: string,
+  slug: string,
+): string {
+  const value = data?.[key];
+  if (typeof value !== "string" || value.trim() === "")
+    throw new Error(
+      `${GUIDES_SOURCE}${slug}.md: the frontmatter needs a non-empty \`${key}\` string`,
+    );
+  return value.trim();
+}
+
+/**
+ * Where a link in a guide points on the site: another guide's page when it names a guide, the
+ * file on GitHub for any other relative link, and an absolute or anchor link as written.
+ */
+function guideHref(href: string, slug: string): string {
+  if (!isRelativeHref(href)) return href;
+  const url = new URL(docHref(href, `${GUIDES_SOURCE}${slug}.md`));
+  const guidesPath = new URL(GUIDES_SOURCE, REPO_BLOB).pathname;
+  const rest = url.pathname.startsWith(guidesPath)
+    ? url.pathname.slice(guidesPath.length)
+    : "";
+  const isGuide = rest.endsWith(".md") && !rest.includes("/");
+  return isGuide ? `../${rest.slice(0, -".md".length)}/${url.hash}` : url.href;
+}
+
+/** Parses one guide's markdown. Throws, naming the file, when the title or description is missing. */
+export function parseGuide(slug: string, markdown: string): Guide {
+  const { data } = readFrontmatter(markdown);
+  const title = field(data, "title", slug);
+  const description = field(data, "description", slug);
+  const md = new MarkdownIt();
+  const tokens = md.parse(frontmatterBody(markdown), {});
+  const links = tokens
+    .flatMap((t) => t.children ?? [])
+    .filter((c) => c.type === "link_open")
+    .map((c) => {
+      const href = guideHref(String(c.attrGet("href") ?? ""), slug);
+      c.attrSet("href", href);
+      return href;
+    });
+  return {
+    slug,
+    title,
+    description,
+    bodyHtml: md.renderer.render(tokens, md.options, {}),
+    links,
+  };
+}
+
+const esc = (s: string): string =>
+  s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+/** A whole static page: the head every indexable page carries, and a body rendered at build. */
+function page(p: {
+  dir: PageDir;
+  base: string;
+  title: string;
+  description: string;
+  type: "article" | "website";
+  body: string;
+}): string {
+  const robots = robotsMeta(p.dir);
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="${p.base}logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${esc(p.title)}</title>
+    <meta name="description" content="${esc(p.description)}" />${robots === "" ? "" : `\n    ${robots}`}
+    <meta property="og:title" content="${esc(p.title)}" />
+    <meta property="og:description" content="${esc(p.description)}" />
+    <meta property="og:type" content="${p.type}" />
+    <meta property="og:site_name" content="testbud" />
+    <meta property="og:url" content="${esc(pageUrl(p.dir))}" />
+    <link rel="canonical" href="${esc(pageUrl(p.dir))}" />
+    <link rel="stylesheet" href="/src/index.css" />
+  </head>
+  <body>
+    ${p.body}
+  </body>
+</html>
+`;
+}
+
+/** The page of one guide. */
+export function guidePageHtml(guide: Guide): string {
+  return page({
+    dir: guideDir(guide.slug),
+    base: "../../",
+    title: `${guide.title} | testbud`,
+    description: guide.description,
+    type: "article",
+    body: renderToStaticMarkup(
+      createElement(GuideArticle, { bodyHtml: guide.bodyHtml }),
+    ),
+  });
+}
+
+/** The `/guides/` index, listing every guide by its frontmatter. */
+export function guidesIndexHtml(guides: readonly GuideSummary[]): string {
+  return page({
+    dir: GUIDES_DIR,
+    base: "../",
+    title: "Guides for Claude Code skills and instruction files | testbud",
+    description:
+      "Common Claude Code problems, each answered with the testbud command that checks it.",
+    type: "website",
+    body: renderToStaticMarkup(createElement(GuideIndex, { guides })),
+  });
+}

@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { allChecks } from "../src/checks/checks.ts";
+import { robotsMeta } from "../site-pages.ts";
 
 const COMPARISON_GIST =
   "Every harness failure testbud checks for — a dropped tool, a hook on an event that does not exist, a script nobody committed — and whether `claude plugin validate` catches it. Measured, with the command to re-run.";
@@ -88,7 +89,7 @@ const reportPage = `<!doctype html>
     <link rel="icon" type="image/png" href="../logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Audit report | testbud</title>
-    <meta name="robots" content="noindex" />
+    ${robotsMeta("report")}
   </head>
   <body>
     <div id="root"></div>
