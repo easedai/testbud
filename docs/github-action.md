@@ -168,8 +168,8 @@ Set `capability-diff: true` to answer one question on every PR: **did this chang
 
 On by default (`audit-summary: true`): the job summary and the sticky comment
 get a short audit section from [`audit --format=md`](cli.md#the-pr-comment-summary-audit---formatmd):
-the A-F grade and score, a badge per printed ring (Wiring, Safety, and a grey
-Coverage badge that doesn't change your grade), the top three fixes, the rest in a collapsed
+the A-F grade and score, a badge per printed ring (Integrity, Safety, and a grey
+Tests & evals badge that doesn't change your grade), the top three fixes, the rest in a collapsed
 list. On a `pull_request` the Action adds `--compare`, and the CLI picks the PR
 base, fetches it if the checkout lacks it, audits it under its own config and
 shows each ring's change on its badge:
@@ -179,12 +179,12 @@ shows each ring's change on its badge:
 
 `= 100 − 18 Safety`
 
-![Wiring: 100](https://img.shields.io/badge/Wiring-100-brightgreen) ![Safety: 81 → 82 ▲](https://img.shields.io/badge/Safety-81%20%E2%86%92%2082%20%E2%96%B2-green)
+![Integrity: 100](https://img.shields.io/badge/Integrity-100-brightgreen) ![Safety: 81 → 82 ▲](https://img.shields.io/badge/Safety-81%20%E2%86%92%2082%20%E2%96%B2-green)
 
-![Coverage (doesn't change your grade): Tested 40 → 37 ▼ · Evaluated not measured](https://img.shields.io/badge/Coverage%20%28doesn%27t%20change%20your%20grade%29-Tested%2040%20%E2%86%92%2037%20%E2%96%BC%20%C2%B7%20Evaluated%20not%20measured-lightgrey)
+![Tests & evals (doesn't change your grade): Tested 40 → 37 ▼ · Evaluated not measured](https://img.shields.io/badge/Tests%20%26%20evals%20%28doesn't%20change%20your%20grade%29-Tested%2040%20%E2%86%92%2037%20%E2%96%BC%20%C2%B7%20Evaluated%20not%20measured-lightgrey)
 ```
 
-Wiring groups the Truthfulness, Structure and Triggering rings; its number is
+Integrity groups the Truthfulness, Structure and Triggering rings; its number is
 100 minus what the three cost together, so the badges add up to the grade.
 
 It is the **headless** audit, and says so: the checks that need your consent

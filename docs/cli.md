@@ -753,9 +753,9 @@ notes                                                  A  90/100
   2 skills
 ────────────────────────────────────────────────────────────────
 
-  Wiring     100  ✓ imports, hooks, tools and MCP all resolve
-  Safety      90  ⚠ 2 skills can leak data
-  Coverage     –  ○ 0/2 tested · evals not run
+  Integrity   100  ✓ imports, hooks, tools and MCP all resolve
+  Safety       90  ⚠ 2 skills can leak data
+  Tests & evals –  ○ 0/2 tested · evals not run
 
 Fix first
   1. 2 skills inherit every tool because they have no
@@ -770,8 +770,8 @@ Fix first
 
 (A real run on a two-skill plugin. The two skills inherit every session tool,
 which costs 10 points on Safety and in the headline; `--verbose` shows that
-sum under the grade. Wiring groups the Truthfulness, Structure and Triggering rings.
-Coverage groups Tested and Evaluated and is never graded. `--verbose` prints
+sum under the grade. Integrity groups the Truthfulness, Structure and Triggering rings.
+Tests & evals groups Tested and Evaluated and is never graded. `--verbose` prints
 every ring, every finding and the inventory: [what each part of the screen
 is](audit.md#what-it-prints).)
 
@@ -1160,8 +1160,8 @@ format (`--no-html` skips it).
 #### The PR-comment summary: `audit --format=md`
 
 On **one** directory, `--format=md` prints a short Markdown section instead of the
-terminal report: the grade and score, a badge per printed ring (Wiring, Safety,
-and Coverage, which doesn't change your grade), the three fixes worth the most points (or, with no fix list, the graded
+terminal report: the grade and score, a badge per printed ring (Integrity, Safety,
+and Tests & evals, which doesn't change your grade), the three fixes worth the most points (or, with no fix list, the graded
 rings' own findings), the rest in a collapsed list, and a closing line saying this
 was the headless read. It is what the [GitHub Action](github-action.md#audit-grade-in-prs)
 puts in the job summary and the sticky PR comment. Like `--json`, it writes no

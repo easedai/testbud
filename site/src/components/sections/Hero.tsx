@@ -5,19 +5,19 @@ import { CommandBlock } from "@/components/CommandBlock";
 const REPO = "https://github.com/zernie/testbud";
 
 // Real output of `node dist/cli.js audit --no-html --no-json`, captured
-// 2026-12-15 on a fixture repo named my-app: a CLAUDE.md importing `@docs/conventions.md`
+// 2026-12-18 on a fixture repo named my-app: a CLAUDE.md importing `@docs/conventions.md`
 // (the file is not there), a subagent `reviewer` listing tools Read, Grep,
 // Bassh (typo) and a skill `release` whose description is "Helps.". Lines are
-// cut, never edited: the harness line, the executing-checks note and every fix
-// after the first are left out. Re-capture it the same way; never hand-edit the numbers.
+// cut, never edited: the harness line, the instruction-file note, the
+// executing-checks note and every fix after the first are left out. Re-capture it the same way; never hand-edit the numbers.
 const AUDIT_OUTPUT = `$ npx testbud audit
 my-app                                                 D  64/100
   1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Wiring      74  ⚠ 1 skill has no usable description
-  Safety      90  ⚠ 1 skill can leak data
-  Coverage     –  ○ 0/2 tested · evals not run
+  Integrity    74  ⚠ 1 skill lacks a usable description
+  Safety       90  ⚠ 1 skill can leak data
+  Tests & evals –  ○ 0/2 tested · evals not run
 
   ℹ 1 info finding, not graded · run with --verbose
 

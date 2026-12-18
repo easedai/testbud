@@ -29,7 +29,7 @@
 
 <!-- Rendered from a real run by `node tools/render-audit-image.ts`; a test fails when the audit's output no longer matches it. -->
 <p align="center">
-  <img src="testbud-audit-terminal.png" width="584" alt="Terminal output of npx testbud audit on a test project: grade D, 67 out of 100. Wiring 77, 1 hook never fires. Safety 90, 2 skills can leak data. Fix first: a hook matcher Wrte matches no tool, use Write, at .claude/settings.json line 4, rule hook-matcher." />
+  <img src="testbud-audit-terminal.png" width="584" alt="Terminal output of npx testbud audit on a test project: grade D, 67 out of 100. Integrity 77, 1 hook never fires. Safety 90, 2 skills can leak data. Fix first: a hook matcher Wrte matches no tool, use Write, at .claude/settings.json line 4, rule hook-matcher." />
 </p>
 
 ✓ **Deterministic:** `audit`, `lint` and `test` read your files and run your hooks. No model, no key.<br>
