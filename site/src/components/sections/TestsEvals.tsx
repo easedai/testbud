@@ -70,9 +70,9 @@ const EVAL_CHECKS = [
 /** Every way to check each feature lives in its guide, not on this page. */
 const GUIDES: readonly { readonly text: string; readonly doc: string }[] = [
   { text: "CLAUDE.md", doc: "docs/checking/instruction-files.md" },
-  { text: "skills", doc: "docs/checking/skills.md" },
-  { text: "subagents", doc: "docs/checking/subagents.md" },
-  { text: "hooks", doc: "docs/checking/hooks.md" },
+  { text: "Skills", doc: "docs/checking/skills.md" },
+  { text: "Subagents", doc: "docs/checking/subagents.md" },
+  { text: "Hooks", doc: "docs/checking/hooks.md" },
 ];
 
 /**
@@ -168,6 +168,7 @@ function Half({
   checks,
   example,
   pane,
+  doc,
   className,
   tone = PAPER,
 }: {
@@ -179,11 +180,13 @@ function Half({
   checks: readonly string[];
   example: string;
   pane: Pane;
+  /** Where this tier's guide lives, linked under its example. */
+  doc: { readonly href: string; readonly text: string };
   className: string;
 }) {
   return (
     <div
-      className={`min-w-0 px-6 py-20 sm:py-28 min-[1000px]:row-span-5 min-[1000px]:grid min-[1000px]:grid-rows-subgrid ${className}`}
+      className={`min-w-0 px-6 py-20 sm:py-28 min-[1000px]:row-span-6 min-[1000px]:grid min-[1000px]:grid-rows-subgrid ${className}`}
     >
       <div>
         <p
@@ -215,6 +218,14 @@ function Half({
       </div>
       <p className={`mb-3 mt-12 self-end text-sm ${tone.muted}`}>{example}</p>
       <PaneView pane={pane} ring={tone.ring} />
+      <a
+        href={doc.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-5 inline-block w-fit text-[15px] font-medium underline decoration-current/40 underline-offset-4 transition-colors hover:decoration-current"
+      >
+        {doc.text}
+      </a>
     </div>
   );
 }
@@ -222,6 +233,42 @@ function Half({
 // The outer padding lines a half's text up with the page's centred 1180px
 // column: a percentage here is of the half, so 100% - 590px is the margin a
 // centred column leaves on that side.
+/** One labelled column of links: a label, then one link per line. */
+function LinkColumn({
+  label,
+  links,
+}: {
+  label: string;
+  links: readonly {
+    readonly href: string;
+    readonly text: string;
+    readonly external?: boolean;
+  }[];
+}) {
+  return (
+    <div>
+      <p className="mb-3 font-mono text-[12px] uppercase tracking-[0.16em] text-muted-foreground">
+        {label}
+      </p>
+      <ul className="space-y-2">
+        {links.map((l) => (
+          <li key={l.href}>
+            <a
+              href={l.href}
+              {...(l.external
+                ? { target: "_blank", rel: "noopener noreferrer" }
+                : {})}
+              className="text-foreground no-underline transition-colors hover:underline hover:underline-offset-4"
+            >
+              {l.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function TestsEvals() {
   return (
     <section id="tests" className="border-t border-zinc-200">
@@ -245,6 +292,10 @@ export function TestsEvals() {
           checks={TEST_CHECKS}
           example="Example: a force-push guard that stopped blocking."
           pane={TEST}
+          doc={{
+            href: `${REPO}/docs/harness-testing.md#your-first-test`,
+            text: "How to write a test →",
+          }}
           className="bg-white min-[1000px]:pl-[max(1.5rem,calc(100%_-_590px_+_1.5rem))] min-[1000px]:pr-14"
         />
         <Half
@@ -254,60 +305,41 @@ export function TestsEvals() {
           checks={EVAL_CHECKS}
           example="Example: does the superpowers TDD skill fire?"
           pane={EVAL}
+          doc={{ href: `${REPO}/docs/evals.md`, text: "How evals work →" }}
           tone={EVAL_TONE}
           className="bg-blue-700 text-white min-[1000px]:pl-14 min-[1000px]:pr-[max(1.5rem,calc(100%_-_590px_+_1.5rem))]"
         />
       </div>
-      <div className="border-t border-zinc-200 bg-white">
-        <p className="mx-auto max-w-[1180px] px-6 py-8 text-[15px] text-muted-foreground">
-          Guides for{" "}
-          {GUIDES.map((g, i) => (
-            <span key={g.doc}>
-              {i > 0 ? " · " : null}
-              <a
-                href={`${REPO}/${g.doc}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-              >
-                {g.text}
-              </a>
-            </span>
-          ))}
-          <span className="mx-3 hidden text-zinc-300 sm:inline" aria-hidden>
-            |
-          </span>
-          <a
-            href={COVERAGE}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 block w-fit font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900 sm:mt-0 sm:inline"
-          >
-            What you can test, feature by feature →
-          </a>
-        </p>
-        <p className="mx-auto -mt-4 max-w-[1180px] px-6 pb-8 text-[15px] text-muted-foreground">
-          Common problems:{" "}
-          {FEATURED_GUIDES.map((g, i) => (
-            <span key={g.slug}>
-              {i > 0 ? " · " : null}
-              <a
-                href={`./guides/${g.slug}/`}
-                className="font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-              >
-                {g.label}
-              </a>
-            </span>
-          ))}
-          {" · "}
-          <a
-            href="./guides/"
-            className="font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-          >
-            All guides
-          </a>
-        </p>
-      </div>
+      <nav aria-label="Guides" className="border-t border-zinc-200 bg-white">
+        <div className="mx-auto grid max-w-[1180px] gap-8 px-6 py-12 text-[15px] sm:grid-cols-3">
+          <LinkColumn
+            label="Check one part"
+            links={GUIDES.map((g) => ({
+              href: `${REPO}/${g.doc}`,
+              text: g.text,
+              external: true,
+            }))}
+          />
+          <LinkColumn
+            label="Common problems"
+            links={FEATURED_GUIDES.map((g) => ({
+              href: `./guides/${g.slug}/`,
+              text: g.label,
+            }))}
+          />
+          <LinkColumn
+            label="More"
+            links={[
+              {
+                href: COVERAGE,
+                text: "What you can test, feature by feature",
+                external: true,
+              },
+              { href: "./guides/", text: "All guides" },
+            ]}
+          />
+        </div>
+      </nav>
     </section>
   );
 }
