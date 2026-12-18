@@ -3378,6 +3378,40 @@ test("a legacy ctx.usage passes a plain-number parser's own durationMs through",
   assert.equal(legacyUsage(out, engine, reportedOnly).durationMs, 99);
 });
 
+test("legacyUsage: a run with no result event bills a floor, each response once", () => {
+  const said = (id: string, input: number, output: number): string =>
+    JSON.stringify({
+      type: "assistant",
+      message: {
+        id,
+        usage: {
+          input_tokens: input,
+          output_tokens: output,
+          cache_read_input_tokens: 5,
+        },
+      },
+    });
+  const stdout = [
+    said("m1", 10, 1),
+    said("m1", 10, 1), // the same response, streamed in two events
+    said("m2", 20, 2),
+    JSON.stringify({ type: "user" }),
+    "not json",
+  ].join("\n");
+  // Guards: a killed run bills what it spent, never a response twice and never a cost.
+  assert.deepEqual(
+    legacyUsage({ code: 137, stdout }, usageOf(undefined, 0), parseClaudeRun),
+    {
+      costUsd: 0,
+      durationMs: 0,
+      inputTokens: 30,
+      outputTokens: 3,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 10,
+    },
+  );
+});
+
 test("legacyUsage: a parser that reports no usage reads as the engine's numbers", () => {
   const engine: RunUsage = {
     costUsd: { state: "reported", value: 0.5 },

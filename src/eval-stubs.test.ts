@@ -171,6 +171,22 @@ test("an unanswered call is reported, stops NEW trials, and is printed to the au
   );
 });
 
+test("a lost trial is never scored, and its unanswered call is still reported", async () => {
+  const r = ghRunner(PROBE);
+  const crashed = async (a: AgentRunArgs) => ({
+    ...(await r.run(a)),
+    code: 1,
+    stdout: "",
+  });
+  const report = await runEvalWith(base(), crashed);
+  // Guards: a lost run's calls reach the author, though `measure` never ran.
+  assert.deepEqual(
+    report.arms.a?.unansweredStubCalls.map((c) => c.argv),
+    [PROBE],
+  );
+  assert.equal(report.arms.a?.metrics.calls, undefined);
+});
+
 test("a rate-limited attempt that is retried leaves no stub state behind: the retry starts from a clean log", async () => {
   // One answer only: if the discarded attempt's call stayed in the log, the
   // retry's identical call would find the inOrder answers used up.
