@@ -521,7 +521,12 @@ export function DemoAudit() {
 
   const result = (
     <div className="min-w-0 [grid-area:result]" data-report-frame>
-      <Term title={title} copyText={report ? plainText(report) : AUDIT_CMD}>
+      <Term
+        title={title}
+        copyText={report ? plainText(report) : AUDIT_CMD}
+        // As tall as the tallest example, so switching examples never moves the page.
+        className="min-h-[30.5rem]"
+      >
         {frameView.k === "loading" ? (
           <StepLog detail={frameView.detail} />
         ) : isEdge ? (
