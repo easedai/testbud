@@ -131,6 +131,7 @@ import type {
   RunUsage,
 } from "./core/eval-driver.js";
 import {
+  billedUsageOf,
   experimental_withReportedRead as withReportedRead,
   readModelRun,
 } from "./core/parsed-model-run.js";
@@ -1454,7 +1455,7 @@ export function billedUsage(
   harness: string = PARSER_HARNESS,
 ): RunUsage {
   return {
-    ...readModelRun(parse, run.out, harness).usage,
+    ...billedUsageOf(parse, run.out, harness),
     durationMs: run.wallMs,
   };
 }

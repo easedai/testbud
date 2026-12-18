@@ -180,3 +180,22 @@ export function readModelRun(
   const read = READS.get(parse);
   return read === undefined ? reportedModelRun(parse(out), harness) : read(out);
 }
+
+/**
+ * What a run reported it spent, read for the bill only. A run its parser
+ * cannot read reported nothing testbud could read, so every field is
+ * unreported: billing a lost run never throws and never hides why it was lost.
+ */
+export function billedUsageOf(
+  parse: ModelOutputParser,
+  out: Readonly<RunOut>,
+  harness: string,
+): HarnessUsage {
+  try {
+    return readModelRun(parse, out, harness).usage;
+  } catch {
+    const none = <T>(): Reported<T> =>
+      unreported(harness, "its parser could not read the run");
+    return { costUsd: none(), tokens: none(), cacheTokens: none() };
+  }
+}

@@ -33,7 +33,7 @@ import {
   type HarnessLiveDriver,
   type RunDefaults,
 } from "./core/live-driver.js";
-import { readModelRun } from "./core/parsed-model-run.js";
+import { billedUsageOf } from "./core/parsed-model-run.js";
 import { classifyRun } from "./core/run-loss.js";
 import type { DeclaredHook } from "./core/harness-driver.js";
 import { projectHooks } from "./hook-inventory.js";
@@ -180,7 +180,7 @@ async function runIn(
     throw new LostRun(
       `the ${o.harness} run was lost: ${classified.loss.why}`,
       {
-        ...readModelRun(o.live.evalDriver.parse, timed.out, o.harness).usage,
+        ...billedUsageOf(o.live.evalDriver.parse, timed.out, o.harness),
         durationMs: timed.wallMs,
       },
       classified.loss.cause,

@@ -108,6 +108,40 @@ const hookLaunchCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+const parseFailedCase = (adapter: HarnessAdapter): void => {
+  it("a parser that throws keeps its parse-failed cause through the bill", async () => {
+    if (!adapter.harnessTesting) throw new Error("not a live adapter");
+    const live = await adapter.liveDriver();
+    const parse: ModelOutputParser = () => {
+      throw new Error("unreadable stream");
+    };
+    const port = liveRunPort({
+      harness: adapter.name,
+      live: {
+        ...live,
+        evalDriver: { ...live.evalDriver, runner: silent, parse },
+      },
+      place: {
+        sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
+      },
+      host: undefined,
+      machine: evalKitMachine,
+      declaredHooks: () => [],
+    });
+    const lost = await lostTo(port);
+    // Guards: reading the bill never re-throws the parser's error and turns the
+    // typed loss into a faceless run-failed.
+    expect(lost instanceof LostRun && lost.cause).toEqual({
+      kind: "parse-failed",
+    });
+  });
+};
+
+sharedSuite(
+  "live run port: an unreadable run is lost as parse-failed",
+  parseFailedCase,
+);
+
 sharedSuite(
   "live run port: a hook that never launched is lost (#651)",
   hookLaunchCases,
