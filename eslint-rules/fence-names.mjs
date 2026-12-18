@@ -14,12 +14,13 @@ import { fileURLToPath } from "node:url";
 const DOCS_RULES = fileURLToPath(new URL("../docs/rules/", import.meta.url));
 
 /**
- * Every rule id: the basenames of `docs/rules/*.md`. `src/rules/index.test.ts`
+ * Every rule id: the basenames of `docs/rules/*.md`, the list page
+ * `README.md` left out. `src/rules/index.test.ts`
  * holds this equal to `RULES.map((r) => r.id)`. When every rule is a module
  * (testbud#390) the source flips to `src/rules/*.ts` basenames.
  */
 export const RULE_IDS = readdirSync(DOCS_RULES)
-  .filter((f) => f.endsWith(".md"))
+  .filter((f) => f.endsWith(".md") && f !== "README.md")
   .map((f) => f.slice(0, -".md".length))
   .sort();
 

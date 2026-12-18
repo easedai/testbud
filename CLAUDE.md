@@ -1,4 +1,4 @@
-<!-- testbud:sha256:db050ed083845934 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:6fddc1a72816e98f compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -321,7 +321,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Rules Docs In Sync
 
-**Guidance only** — `RULES` in `src/rules/index.ts` is the rule set; `docs/verifying-instruction-files.md` and `docs/rules/` must list every rule. [Details](docs/contributing/rules.md#rules-docs-in-sync)
+**Guidance only** — `RULES` in `src/rules/index.ts` is the rule set; `docs/rules/README.md` must list every rule, and `docs/rules/` must hold a page for each. [Details](docs/contributing/rules.md#rules-docs-in-sync)
 
 ### Readme Brevity
 

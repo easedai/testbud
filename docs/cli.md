@@ -445,7 +445,7 @@ Either way `init` **never clobbers a severity you set**, it only fills in the
 undefined ones. Honest limit: Claude Code itself loads a name-less or broken-YAML
 **skill**, so testbud can't hard-gate skill content that still works, it gates
 the subagent / hook / MCP defects (and skill collisions) that genuinely break.
-See the [rules matrix](verifying-instruction-files.md#the-validation-rules-the-full-matrix).
+See the [list of rules](rules/README.md).
 
 `testbud lint` accepts files **or a directory** (`testbud lint .` discovers the
 instruction files under it). With no argument it discovers them from the repo root.
@@ -1496,7 +1496,7 @@ files, skills, subagents, and hooks (configured in `.testbudrc.json`). The full
 matrix, every rule, its default severity, what it checks, and a link to its
 reference doc, lives with the linting guide:
 
-**[→ The validation rules, the full matrix](verifying-instruction-files.md#the-validation-rules-the-full-matrix)**
+**[→ The validation rules, the full list](rules/README.md)**
 
 Quick severity config:
 
