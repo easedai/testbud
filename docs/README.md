@@ -42,6 +42,14 @@ Each page walks one surface from the cheapest check to the most expensive: stati
 - [`checking/output-styles.md`](checking/output-styles.md): an output style loads, what each reply printed, and the eval tier.
 - [`skills.md`](skills.md): writing a SKILL.md: what belongs in prose and what in a gate.
 
+## Guides
+
+Short answers to common questions, each with the command that checks it. Also served at [testbud.dev/guides](https://testbud.dev/guides/).
+
+- [`guides/claude-skill-not-triggering.md`](guides/claude-skill-not-triggering.md): a skill that never fires, does not show up or does not load: every static cause, then how to measure the trigger rate.
+- [`guides/how-to-test-claude-skills.md`](guides/how-to-test-claude-skills.md): testing a skill in three steps: static check, deterministic test, real-model eval.
+- [`guides/agents-md-vs-claude-md.md`](guides/agents-md-vs-claude-md.md): which of `AGENTS.md` and `CLAUDE.md` Claude Code and Codex read, and one setup for both.
+
 ## Harnesses
 
 Claude Code and Codex each have a built-in adapter. Claude Code covers every surface; Codex covers most deterministic ones, and the matrix says which.
