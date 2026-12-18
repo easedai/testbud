@@ -21,11 +21,12 @@ eslint-suppressions.json
 site/test-results/
 site/playwright-report/
 site/blob-report/
-# Generated per-rule check pages (`site` prebuild → `gen-check-pages.ts`,
-# gitignored by site/.gitignore) — same class: building the site locally would
-# otherwise redden `fmt:check` on files nobody commits.
+# Generated site pages (`site` prebuild → `gen-check-pages.ts` and
+# `gen-guide-pages.ts`, gitignored by site/.gitignore) — same class: building the
+# site locally would otherwise redden `fmt:check` on files nobody commits.
 site/checks/
 site/comparison/
+site/guides/
 # `testbud audit` writes its report here (gitignored by .testbud/.gitignore, which
 # Prettier does not read): running audit in this repo would otherwise redden `fmt:check`.
 .testbud/report/

@@ -41,3 +41,13 @@ The full table, including `init`, is [Exit codes](cli.md#exit-codes).
 - **Testing a skill** (does it load, does it stay inside its tools) drives the real `claude` CLI against a scripted model, so it needs `claude` installed but no key. It is not available on Codex. Without `claude` the test **fails** (exit `1`) unless it checks first and calls `skip()`: [the guard](checking/skills.md#no-claude-cli-skip-instead-of-failing). Whether a skill fires on a prompt is an eval. [Which test answers which question](harness-testing.md).
 - **On Codex**, the checks on `AGENTS.md` are the same as on `CLAUDE.md`. Checks for things Codex doesn't have (`@` imports, subagents) don't run, testing works differently, and a few gaps are silent. [What works on Codex](harnesses.md#what-works-on-codex).
 - **A repo that only wants the CI check**, or isn't JavaScript: `npx testbud init --ci-only` adds the check and installs nothing. [Which one to pick](install.md#non-interactive-setup-agents--ci).
+
+## Guides
+
+- [Claude skill not triggering?](guides/claude-skill-not-triggering.md): every static cause of a skill that never fires, then how to measure its trigger rate.
+- [How to test Claude skills](guides/how-to-test-claude-skills.md): static check, deterministic test, real-model eval, and what each needs.
+- [AGENTS.md vs CLAUDE.md](guides/agents-md-vs-claude-md.md): which file Claude Code and Codex read, and when Claude Code skips `AGENTS.md`.
+- [Claude Code hooks not working?](guides/claude-code-hooks-not-working.md): why a hook never fires or never blocks, and how to test it with no model.
+- [CLAUDE.md size limit](guides/claude-md-size-limit.md): the limits Claude Code and Codex apply to instruction files, and how to measure them.
+- [Claude Code ignores CLAUDE.md?](guides/claude-code-ignores-claude-md.md): checking the file reached the model, and moving rules that must hold into a hook or a lint rule.
+- [Lint CLAUDE.md and AGENTS.md](guides/lint-claude-md.md): what `lint` checks in an instruction file, with marks and without.

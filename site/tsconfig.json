@@ -31,5 +31,11 @@
       ]
     }
   },
-  "include": ["src", "vite.config.ts", "vite.aliases.ts"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "vite.aliases.ts",
+    "scripts/guide-pages.ts",
+    "scripts/gen-guide-pages.ts"
+  ]
 }

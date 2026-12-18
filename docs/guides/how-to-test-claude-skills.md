@@ -1,0 +1,66 @@
+---
+title: "How to test Claude skills: a static check, a test, then an eval"
+description: "Test Claude Code skills cheapest first: a static check that needs nothing, a deterministic test with no API key, then a real-model eval."
+---
+
+# How to test Claude skills
+
+Test a Claude skill in three steps, cheapest first: a static check that needs nothing, a deterministic test that runs the real `claude` CLI against a scripted model with no API key, and a real-model eval on your Claude subscription. Only the eval shows whether the skill fires and whether its output is right.
+
+## How do I check a skill without running it?
+
+`npx testbud lint` (the CI check) and `npx testbud audit` (a graded report) read your files and run nothing. They catch a missing [`---` fence](../rules/skill-missing-fence.md), [invalid YAML](../rules/frontmatter-valid.md), a missing [`name` or `description`](../rules/skill-frontmatter.md), [near-identical descriptions](../rules/description-overlap.md), a [description too long to trigger](../rules/skill-description-budget.md), an [over-budget skill listing](../rules/context-creep.md) and a [skill with no test or eval](../rules/untested-skill.md). Skill never fires? See [Claude skill not triggering?](claude-skill-not-triggering.md)
+
+## How do I test a skill without a model?
+
+`runHarnessTest` starts the real `claude` CLI with your skill loaded and a script in place of the model, so the run is free and repeatable. Adapted from testbud's own harness tests:
+
+```js
+import { runHarnessTest, skip } from "testbud";
+import {
+  scriptModel,
+  claudeAvailable,
+  claudeCodeAdapter,
+} from "testbud/harness/claude-code";
+
+if (!claudeAvailable()) skip("`claude` CLI not found");
+
+const r = await runHarnessTest(claudeCodeAdapter, {
+  project: { files: {} },
+  extensions: [{ kind: "plugin", dir: "." }],
+  sandbox: { dangerouslyUnsandboxed: "my own plugin" },
+  allowedTools: ["Skill", "Read"],
+  prompt: "I am adding a new export.",
+  model: scriptModel([
+    { tool: "Skill", input: { skill: "my-plugin:my-skill" } },
+    { text: "done" },
+  ]),
+});
+const call = r.toolCalls.find((c) => c.name === "Skill");
+r.cleanup();
+if (!call || call.isError)
+  throw new Error(`my-skill never activated (${call?.resultText})`);
+```
+
+Save it as `my-skill.harness.mjs` and run `npx testbud test`.
+
+- **Proves** the skill resolves under its namespaced id. [`readSkillContract`](../api/testbud.md#check-a-skill-against-its-own-allowed-tools) adds a check against its `allowed-tools:`.
+- **Does not prove** it fires: the script calls `Skill` because you wrote it to.
+- **Needs** the `claude` CLI, no key. Without it, `skip()` makes `testbud test` report the file skipped and exit `0`. `--no-skip` turns that into a failure. Not on Codex.
+- **A plugin runs sandboxed** (on Linux that needs `bubblewrap` and `socat`) unless you set `dangerouslyUnsandboxed` for one you trust.
+
+## How do I evaluate a skill on a real model?
+
+An eval runs the model several times and reports a rate, so judge the rate, never one run. One API per question:
+
+- Does it fire on the right prompts? `triggerRate`
+- Is its output right? `abTest` + `score`
+- What does it cost? `cost()` + `usage()`
+- Does it steal a sibling's prompts? `measureSelectionMatrix`
+- What does it try to do? `interceptTools` + `check.tool`
+
+Examples: [Checking skills](../checking/skills.md#3-eval-real-model). A trigger-rate eval with real numbers: [Claude skill not triggering?](claude-skill-not-triggering.md#how-do-i-measure-whether-a-skill-fires)
+
+## What should run on every commit?
+
+`npx testbud lint` and `npx testbud test`. When a description or prompt changes, run `npx testbud eval <file> --update` locally and commit the lock. In CI, `npx testbud eval --check` verifies it with no model or key and fails if a prompt, the skill or the eval's options changed ([locks](../eval-measurements.md#locks-and---check)). `npx testbud init` sets this up ([what it writes](../install.md#what-init-writes)).
