@@ -26,7 +26,7 @@ import type { HookRunResult, EgressAttempt } from "./run-hook.js";
 import type { CheckJSON } from "./core/eval-report.js";
 import { firedOk, type SkillFacts } from "./core/harness-driver.js";
 import { parseShellCommand } from "./core/hook-program.js";
-import { shellNeverLaunched } from "./run-script.js";
+import { fireLaunch, launchOf } from "./core/hook-launch.js";
 import { CannotTellError, cannotTellWhy } from "./core/cannot-tell-error.js";
 import type { CheckResult } from "./core/check-result.js";
 import { judge as runJudge } from "./judge.js";
@@ -668,44 +668,6 @@ export function hookFired(event: string): Check<Trace> {
  */
 type HookRun = Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> &
   Partial<Pick<HookRunResult, "decision" | "stderr">>;
-
-/**
- * Whether the shell launched a hook program at all — two facts, not a boolean
- * beside `blocked`, because "it could not run" is neither a block nor an allow.
- * 126/127 are the SHELL's codes (not executable / command not found): the hook
- * never started, so nothing it "returned" is a decision (#780). ⚠️ ONLY WHEN
- * NOTHING BLOCKED: `echo '{…deny…}'; ./missing` exits 127 with a real deny, and
- * the decision wins — the same rule `runGuardrail` applies, through the same
- * {@link shellNeverLaunched} detector.
- */
-type HookLaunch =
-  | { readonly kind: "launched" }
-  | { readonly kind: "never-launched"; readonly why: string };
-
-/** What each shell code says, without claiming which file it was about. */
-const SHELL_CODE_MEANING: Readonly<Record<number, string>> = {
-  126: "exit 126, not executable: the hook script or a program it runs lacks the exec bit (chmod +x the file the shell names)",
-  127: "exit 127, command not found: the hook command or a program it runs is missing",
-};
-
-/** The launch fact of one hook: its verdict, its exit code if known, and what it printed. */
-function launchOf(
-  blocked: boolean,
-  exitCode: number | undefined,
-  diagnostic: string,
-): HookLaunch {
-  if (blocked || exitCode === undefined || !shellNeverLaunched(exitCode))
-    return { kind: "launched" };
-  const said = diagnostic.split("\n").find((l) => l.trim() !== "");
-  const meaning = SHELL_CODE_MEANING[exitCode] ?? `exit ${String(exitCode)}`;
-  const quoted =
-    said === undefined ? "" : " (the shell said: " + said.trim() + ")";
-  return { kind: "never-launched", why: meaning + quoted };
-}
-
-/** {@link launchOf} for a hook an agent run recorded. */
-const fireLaunch = (h: HookFire): HookLaunch =>
-  launchOf(h.blocked, h.exit.reported ? h.exit.code : undefined, h.output);
 
 /** The message for a hook that could not run: no form of `check.hook` reads it as a decision. */
 const couldNotRun = (label: string, why: string): string =>
