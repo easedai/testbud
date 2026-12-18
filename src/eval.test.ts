@@ -564,6 +564,47 @@ test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", a
   assert.equal(report.rate, 1); // the 2 valid runs both fired
 });
 
+test("measureTriggerRateWith: a run the check cannot tell about is excluded, not a miss", async () => {
+  const report = await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["fire a", "unsure b", "fire c"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: {
+        kind: "unsure-aware",
+        eval: (t) =>
+          t.output.includes("unsure")
+            ? {
+                verdict: "unknown",
+                message: "cannot tell",
+                harness: "h",
+                why: "no trace",
+              }
+            : { verdict: "pass", score: 1, message: "fired" },
+        toJSON: () => ({ kind: "unsure-aware" }),
+      },
+      trials: 1,
+      spacingSec: 0,
+    },
+    (a) => Promise.resolve({ code: 0, stdout: a.task }),
+    (out) => ({
+      turns: { state: "reported", value: 1 },
+      output: out.stdout,
+      replies: { observable: true, items: [] },
+      toolCalls: [],
+      hooks: { observable: true, declared: [], fired: [] },
+      subagents: [],
+      usage: NO_USAGE_RUN,
+    }),
+  );
+  // Guards: "cannot tell" never reads as recall 0.
+  assert.equal(report.n, 2);
+  assert.equal(report.errored, 1);
+  assert.equal(report.rate, 1);
+});
+
 // #780: every irrelevant run errored, so no false-positive rate was measured.
 // Reading that as 0% (and precision as 100%) let a precision gate pass blind.
 test("measureTriggerRateWith: irrelevant prompts that all errored measure no false-positive rate", async () => {
