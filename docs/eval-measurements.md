@@ -332,9 +332,19 @@ A scorer gets the finished `Run` and a context with the case, the trial and
 Only a run that completed reaches a scorer: one the timeout killed, one that
 crashed and one whose turn the harness marked failed are dropped as `errored`
 first, each with its `cause` (`timed-out`, `exited`, `signal`,
-`harness-error`, …), so a run carries no exit code of its own. `Run` gains
-fields in minor releases: build a test's run with `fakeRun` from
-`testbud/eval/testing` rather than a literal of every field.
+`harness-error`, …), so a run carries no exit code of its own.
+
+Three more causes say the run says nothing about the agent:
+
+| `cause`               | When                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `hook-not-launched`   | a hook the project registers exited 126 or 127: the shell could not run it (not executable, missing interpreter, no file) |
+| `hook-launch-unknown` | the project registers hooks, but the harness's output cannot show whether they ran                                        |
+| `parse-failed`        | the harness's output could not be read as a run                                                                           |
+
+The two hook causes stop that case's later trials: each would run in the same
+broken world. `Run` gains fields in minor releases: build a test's run with
+`fakeRun` from `testbud/eval/testing` rather than a literal of every field.
 
 `run.sh` returns `{ state: "exited", exitCode, stdout }` only for a command that
 ran. A timeout, a kill and a command that never started are separate states
