@@ -355,28 +355,6 @@ test("an attempt whose container could not be confirmed stopped is never scored,
   assert.equal(existsSync(lockPath(lockDir, "box")), false);
 });
 
-test("a hook that could not run in the image (exit 126/127) refuses the attempt loudly", async () => {
-  for (const code of [126, 127]) {
-    const hookLine = JSON.stringify({
-      type: "system",
-      subtype: "hook_response",
-      hook_name: "PreToolUse:Bash",
-      hook_event: "PreToolUse",
-      exit_code: code,
-      output: "sh: 1: jq: not found",
-    });
-    const fake = fakeContainer(() => ({
-      kind: "ran",
-      out: { code: 0, stdout: `${hookLine}\n${RESULT.stdout}` },
-    }));
-    // Guards: an attempt that measured a harness without its hook is not scored.
-    await assert.rejects(
-      runEvalWith(spec(), hostRunner().run, hostWith(fake.port)),
-      new RegExp(`hook could not run \\(exit ${String(code)}\\)`),
-    );
-  }
-});
-
 test("a preflight that is not ready stops the run before trial 1, with its one line", async () => {
   const fake = fakeContainer(undefined, {
     kind: "no-docker",

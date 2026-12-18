@@ -759,7 +759,6 @@ test("trigger-rate lock check after a HARNESS switch: fails 'stale' (driver is a
           },
           chk.run,
           undefined,
-          undefined,
           "codex",
         ),
       /STALE|changed/,
@@ -973,13 +972,7 @@ test("COMPLETENESS: every model-facing trigger-rate input changes the lock hash"
   ): Promise<string> => {
     const dir = mkdtempSync(join(root, "ht-"));
     const s = mut(baseSpec(dir));
-    await fakeTrigger(
-      s as never,
-      countingRunner().run,
-      undefined,
-      undefined,
-      harness,
-    );
+    await fakeTrigger(s as never, countingRunner().run, undefined, harness);
     return readLock(dir, "ctrigger")?.inputsHash ?? "";
   };
   try {

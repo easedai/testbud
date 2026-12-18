@@ -25,6 +25,8 @@ import { makeTmpDir } from "./core/tmp-root.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
 import type { MockRoute } from "./core/runtime.js";
 import { worldHost } from "./host/world-host.io.js";
+import { classifyRun, NO_HOOKS } from "./core/run-loss.js";
+import { claudeRunError, parseClaudeRun } from "./eval.js";
 
 test("parseSubagents recovers a subagent's nested tool calls by parent_tool_use_id", () => {
   // Verified against real claude output: the dispatch tool is named "Agent"
@@ -1204,6 +1206,49 @@ async function preToolUseBlocksEdit(adapter: TestableAdapter): Promise<void> {
   }
 }
 
+// #651: a hook whose file is not executable (0644) never launches: the shell
+// exits 126 and the agent goes on without it. The real binary's own stream,
+// read by the eval tier's reader, must lose the run instead of scoring it.
+async function unlaunchedHookLosesRun(adapter: TestableAdapter): Promise<void> {
+  const r = await runHarnessTest(adapter, {
+    project: { files: { "guard.sh": "#!/bin/sh\nexit 0\n" } },
+    sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
+    userSettings: {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [{ type: "command", command: "{cwd}/guard.sh" }],
+          },
+        ],
+      },
+    },
+    model: scriptModel([
+      { tool: "Bash", input: { command: "echo hi" } },
+      { text: "done" },
+    ]),
+    timeoutMs: 90000,
+  });
+  try {
+    const classified = classifyRun(
+      { code: 0, stdout: r.stdout },
+      { parse: parseClaudeRun, runError: claudeRunError },
+      NO_HOOKS,
+    );
+    // Guards (P0): the real stream of a hook that never launched is a lost
+    // run with its typed cause, never a score.
+    assert.equal(classified.kind, "lost");
+    assert.deepEqual(classified.kind === "lost" && classified.loss.cause, {
+      kind: "hook-not-launched",
+      hook: "PreToolUse:Bash",
+      event: "PreToolUse",
+      exit: 126,
+    });
+  } finally {
+    r.cleanup();
+  }
+}
+
 async function stopHookKeepsWorking(adapter: TestableAdapter): Promise<void> {
   // The Stop hook blocks completion until a DONE file exists; the scripted
   // agent creates it on the second turn, so the run must take >1 turn.
@@ -2106,6 +2151,10 @@ suite("hooks around a scripted tool call on the real agent binary", {
     onBinary(
       "a blocking Stop hook forces the agent to keep working",
       stopHookKeepsWorking,
+    )(adapter);
+    onBinary(
+      "a hook that never launched (0644) loses the run on the eval tier's reader",
+      unlaunchedHookLosesRun,
     )(adapter);
   },
   codex: (adapter) => {

@@ -1,7 +1,6 @@
 /**
  * The pure pieces of one container attempt (`./eval-container-attempt.ts`):
- * its mounts, its launcher, the hook exits that refuse it, and how the report
- * names its image. The attempt driven through the pipeline is in
+ * its mounts, its launcher, and how the report names its image. The attempt driven through the pipeline is in
  * `./eval-container-wiring.test.ts`.
  */
 import { parseEvalSandbox } from "./core/eval-sandbox.js";
@@ -13,7 +12,6 @@ import {
   containmentOf,
   executionCacheView,
   executionLockView,
-  hookCouldNotRun,
   interceptCommand,
   launcherFor,
   sandboxReportOf,
@@ -154,24 +152,6 @@ test("sandboxReportOf: srt with its egress, or none with why; nothing for a cont
     kind: "none",
     why: "host-runner",
   });
-});
-
-test("hookCouldNotRun: only a missing or non-executable command refuses", () => {
-  const fire = (exitCode: number | undefined) => ({
-    name: "h",
-    event: "PreToolUse",
-    exit:
-      exitCode === undefined
-        ? ({ reported: false } as const)
-        : ({ reported: true, code: exitCode } as const),
-    blocked: exitCode !== 0,
-    output: "",
-  });
-  // Guards: 126 and 127 mean the command is not in the image.
-  assert.ok(hookCouldNotRun([fire(126)])?.includes("exit 126"));
-  assert.ok(hookCouldNotRun([fire(127)])?.includes("exit 127"));
-  // Guards: a hook that ran and blocked (2) or passed is the harness measured.
-  assert.equal(hookCouldNotRun([fire(0), fire(2), fire(undefined)]), undefined);
 });
 
 test("containmentOf: a named image is reported as named", () => {

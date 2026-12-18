@@ -469,7 +469,7 @@ test("measureTriggerRateWith accepts a custom ModelOutputParser (non-Claude trac
       spacingSec: 0,
     },
     runner,
-    codexLikeParser,
+    { parse: codexLikeParser },
   );
   assert.ok(Math.abs(report.rate - 2 / 3) < 1e-9); // 2 of 3 fired, via the custom parser
 });
@@ -513,7 +513,7 @@ test("measureTriggerRateWith reads a parser in the earlier spelling as it meant"
       spacingSec: 0,
     },
     runner,
-    earlier,
+    { parse: earlier },
   );
   // Guards: a plain-number turn count is a reported one, read by the check.
   assert.ok(Math.abs(report.rate - 2 / 3) < 1e-9);
@@ -556,8 +556,10 @@ test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", a
       spacingSec: 0,
     },
     runner,
-    parse,
-    (out) => (out.stdout.includes("RUN_ERROR") ? "errored" : null),
+    {
+      parse,
+      runError: (out) => (out.stdout.includes("RUN_ERROR") ? "errored" : null),
+    },
   );
   assert.equal(report.n, 2); // boom excluded
   assert.equal(report.errored, 1); // and surfaced
@@ -589,15 +591,17 @@ test("measureTriggerRateWith: a run the check cannot tell about is excluded, not
       spacingSec: 0,
     },
     (a) => Promise.resolve({ code: 0, stdout: a.task }),
-    (out) => ({
-      turns: { state: "reported", value: 1 },
-      output: out.stdout,
-      replies: { observable: true, items: [] },
-      toolCalls: [],
-      hooks: { observable: true, declared: [], fired: [] },
-      subagents: [],
-      usage: NO_USAGE_RUN,
-    }),
+    {
+      parse: (out) => ({
+        turns: { state: "reported", value: 1 },
+        output: out.stdout,
+        replies: { observable: true, items: [] },
+        toolCalls: [],
+        hooks: { observable: true, declared: [], fired: [] },
+        subagents: [],
+        usage: NO_USAGE_RUN,
+      }),
+    },
   );
   // Guards: "cannot tell" never reads as recall 0.
   assert.equal(report.n, 2);
@@ -637,8 +641,10 @@ test("measureTriggerRateWith: irrelevant prompts that all errored measure no fal
       spacingSec: 0,
     },
     runner,
-    parse,
-    (out) => (out.stdout.includes("RUN_ERROR") ? "errored" : null),
+    {
+      parse,
+      runError: (out) => (out.stdout.includes("RUN_ERROR") ? "errored" : null),
+    },
   );
   assert.equal(report.errored, 2);
   assert.equal(report.falsePositiveRate, undefined);
@@ -4574,7 +4580,7 @@ test("runSkillSelectionTrial reports which skills fired — deduped, excluding e
     prompt: "go",
     pluginDir: "/p",
     runner,
-    parse,
+    reader: { parse },
     model: "sonnet",
     fixture: { "seed.txt": "x" }, // also exercises the fixture-seeding branch
   });
@@ -4587,19 +4593,19 @@ test("runSkillSelectionTrial flags an errored run (excluded, not a clean miss)",
     prompt: "x",
     pluginDir: "/p",
     runner: () => Promise.resolve({ code: 0, stdout: "BOOM" }),
-    parse: (): ParsedModelRun => ({
-      turns: { state: "reported", value: 0 },
-      output: "",
-      replies: { observable: true, items: [] },
-      toolCalls: [],
-      hooks: { observable: true, declared: [], fired: [] },
-      subagents: [],
-      usage: NO_USAGE_RUN,
-    }),
-    model: "sonnet",
-    loss: {
+    reader: {
+      parse: (): ParsedModelRun => ({
+        turns: { state: "reported", value: 0 },
+        output: "",
+        replies: { observable: true, items: [] },
+        toolCalls: [],
+        hooks: { observable: true, declared: [], fired: [] },
+        subagents: [],
+        usage: NO_USAGE_RUN,
+      }),
       runError: (o) => (o.stdout.includes("BOOM") ? "rate limited" : null),
     },
+    model: "sonnet",
   });
   assert.deepEqual(r, { fired: [], errored: true });
 });
