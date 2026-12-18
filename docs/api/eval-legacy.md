@@ -123,16 +123,27 @@ is the synchronous call for inside a `measure(ctx)` callback. Both run only
 inside a runner (`testbud eval`); a standalone call refuses.
 
 A judge that gives no verdict (it timed out, could not start, exited with an
-error or answered with no score) is not a grade of 0. `paid_judge` throws
-`CannotTellError` with a `why` naming the cause, and `paid_judged` reads
-`unknown`. Either way that trial is **lost**: it is in no rate, the arm lists it
-under `lost` with its trial index and why, its cost still counts in `usage`, no
-lock is written, and the eval fails, naming the trial. The other trials keep
-their scores. Any other throw from `measure` still fails the whole eval.
+error, or answered with no score in 0..1, such as `85` on a 0-100 scale) is
+not a grade of 0 or 1. `paid_judge` throws `CannotTellError` with a `why`
+naming the cause, and `paid_judged` reads `unknown`. Either way that trial is
+**lost**: it is in no rate, the arm lists it under `lost` with its trial index
+and why, its cost still counts in `usage`, no lock is written, and the eval
+ends **incomplete** (exit `3`), naming the trial, never passed and never
+failed. The other trials keep their scores. Any other throw from `measure`
+still fails the whole eval.
+
+A trial whose run did not finish (the timeout killed it, a signal ended it, it
+exited non-zero, or its turn is an error such as a rate limit left after the
+retries) is lost the same way, before `measure` or a check sees it: a
+should-not gate cannot pass on a run that never finished. A
+`measureTriggerRate` or `measureSelectionMatrix` run that is lost is counted
+in the report's `errored`, and one is enough to end the eval incomplete;
+`assertRates` and `assertNoCollision` throw `CannotTellError` over such a
+report rather than judge a rate over the runs that finished.
 
 ```ts
 import { check } from "testbud";
-import { paid_judged, assertRates } from "testbud/eval";
+import { defineEval, paid_judged, assertRates } from "testbud/eval";
 
 export default defineEval({
   runEval: {
@@ -323,7 +334,7 @@ loading rules decide what is expected. One line per arm says what was found:
 
 A trial with a missing file is **not scored**: it is left out of `runs`,
 `metrics` and `stats` (its cost stays in `usage`), the lock is not written and
-the eval fails. "Not checked" is never a pass. Per-trial results are in
+the eval ends incomplete (exit `3`). "Not checked" is never a pass. Per-trial results are in
 `report.arms[a].context`. The request bodies are written to a temporary
 directory with every telemetry exporter off, read once and deleted; only file
 names reach the report and the cache. Codex trials say "not checked" — no
@@ -488,8 +499,8 @@ The `measure` ctx — and every check — reads a full `Trace`, so a metric read
   the ceiling ends itself and still reports its cost.
 - **A run killed by `timeoutMs`** reports no cost (the harness never wrote its final
   `result`). It is charged its cap toward `maxCostUsd`, since nothing proves it spent
-  less; `ctx.timedOut` is `true` and `ctx.exitCode` is `-1`, not `0`. Its metrics are
-  still computed from what the agent did before the kill, and its `usage` is a floor
+  less. It is a **lost** trial: `measure` and the checks never see it, the arm lists
+  it under `lost`, and the eval ends incomplete (exit `3`). Its `usage` is a floor
   read from the stream: input and cache tokens are exact, output tokens are not.
 - `cache: "readwrite"` — **record/replay**. Each trial's output _and_ post-run
   filesystem are recorded; a matching re-run replays without calling the model. The
@@ -660,7 +671,7 @@ needs enough trials to support the floor.
 
 ### Runners (can spend money)
 
-- `paid_runEval`: the programmatic door to an eval. Takes an eval description (the value `defineEval` returns, e.g. `defineEval({ runEval: spec, assert })`), runs it exactly as `testbud eval` runs a file, and returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }` (`passed`, `measured` and `failed` carry `report`; `incomplete` is a six-concept eval that lost runs beyond its `missing` share, exit `3`). `measured` is an eval that declares no `assert`: it ran and printed its rates, but nothing could fail it, so `testbud eval` lists it as "measured but not gated", not as passed, and still exits 0. Never throws on a failed run; sets `process.exitCode` as `testbud eval` would.
+- `paid_runEval`: the programmatic door to an eval. Takes an eval description (the value `defineEval` returns, e.g. `defineEval({ runEval: spec, assert })`), runs it exactly as `testbud eval` runs a file, and returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }` (`passed`, `measured` and `failed` carry `report`; `incomplete` is an eval that lost runs beyond its `missing` share, which for the older shapes is none, exit `3`). `measured` is an eval that declares no `assert`: it ran and printed its rates, but nothing could fail it, so `testbud eval` lists it as "measured but not gated", not as passed, and still exits 0. Never throws on a failed run; sets `process.exitCode` as `testbud eval` would.
 - `paid_judge`: grade one output against a rubric with a model, synchronously; throws `CannotTellError` when the judge gives no verdict.
 - `paid_judged`: a check that grades the output against a rubric; takes an injectable judge that costs nothing. No verdict reads `unknown`, never `fail`.
 - `paid_claudeEvalDriver`: the Claude Code transport the runners use by default, for passing explicitly.

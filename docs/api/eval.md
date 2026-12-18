@@ -51,8 +51,8 @@ measured, not gated, and exits 0. Every piece is typed from the others, so
 ### Prove a change beats the baseline
 
 Spread `abTest`, then claim that the treatment's delta is `better`. A delta
-with no signal is unmeasured, so the claim is unknown and the eval fails:
-raise `trials`.
+with no signal is unmeasured, so the claim is unknown and the eval ends
+incomplete (exit `3`), never passed and never failed: raise `trials`.
 
 ```ts
 import { abTest, defineEval } from "testbud/eval";

@@ -251,7 +251,7 @@ export default defineEval({
   signal: disjoint Wilson intervals for a boolean field, Welch's t-test below
   `alpha` for a number (two arms that each repeat one value have no variance,
   so no signal). Without a signal the delta is unmeasured, the claim over
-  it is unknown, and the eval fails: raise `trials`.
+  it is unknown, and the eval ends incomplete (exit `3`): raise `trials`.
 - Cost is not a scored field, so a run whose harness reported no cost loses only
   `r.usage.<arm>.cost`, never the pass rate beside it.
 - An arm against itself, a `baseline` that names no arm, an arm field that is
@@ -705,7 +705,8 @@ Only true passes. A claim is unknown when:
 - its selector throws, or returns anything that is not a finite number (for
   `atLeast` and `atMost`) or a string (for `equals`).
 
-An unknown claim fails the eval and prints the claim with its reason. The
+An unknown claim judges nothing: the eval ends **incomplete** (exit `3`, never
+the exit `1` of a false claim) and prints the claim with its reason. The
 report is typed in `assert`, so a key the report does not hold, an index,
 `.map` and a spread over a list do not compile. Use `every` for "each". A claim
 over no item is unknown, never true. A gate that returns a promise,
@@ -761,14 +762,18 @@ What this covers, concretely:
 - a score that is `NaN`, an infinity, `undefined` or the wrong type turns the
   run into an errored one;
 - a judge with no verdict (`paid_judge` timed out, could not start, exited
-  with an error or answered with no score) throws `CannotTellError`, so the
+  with an error, or answered with no score in 0..1, such as `85` on a 0-100
+  scale) throws `CannotTellError`, so the
   run is **lost**, counted against `missing` exactly like `ctx.cannotTell`,
   never a score of 0;
 - a scorer that throws anything else is a bug in the eval: it fails the eval
   at once, naming the case and trial, and `missing` never absorbs it;
 - an eval that lost more than its `missing` share ends **incomplete**, not
   failed: `paid_runEval` returns `{ kind: "incomplete" }` and the eval file
-  exits `3`, so CI can tell an outage from a claim that is false.
+  exits `3`, so CI can tell an outage from a claim that is false;
+- a claim that cannot be judged (an `abDelta` with no signal, a statistic
+  over no scored run) is unknown, and the eval ends **incomplete** the same
+  way, never failed: exit `1` stays the code for a claim that is false.
 
 **What it cannot promise.** If your own code turns "nothing" into a number, for
 example a statistic that returns `0` for an empty list or a gate that reads

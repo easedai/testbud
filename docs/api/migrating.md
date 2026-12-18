@@ -45,7 +45,7 @@ export default defineEval({
   }),
   name: "greet-fires",
   trials: 5,
-  model: "sonnet", // measureTriggerRate ran on sonnet; a new eval defaults to haiku
+  model: "sonnet", // measureTriggerRate ran on sonnet; triggerRate defaults to it too
   assert: (r) => [
     r.rate.atLeast(0.8, (v) => v.rate),
     r.falsePositiveRate.atMost(0.1, (v) => v.rate),
@@ -61,7 +61,7 @@ export default defineEval({
 | `fired: check.skill("my-plugin:greet")`                                          | `skill: "my-plugin:greet"`, checked against the plugin's skills before any run                                                                  |
 | `irrelevantPrompts: ["…"]`                                                       | `irrelevant: ["…"]`                                                                                                                             |
 | `stubSkillBodies: true` in a trigger-rate spec                                   | nothing: `triggerRate` always stubs skill bodies                                                                                                |
-| the trigger-rate default model, `"sonnet"`                                       | `model: "sonnet"` on `defineEval`; left out, a run uses `"haiku"`                                                                               |
+| the trigger-rate default model, `"sonnet"`                                       | the same: the battery runs on `"sonnet"` unless `model` is written after the spread                                                             |
 | `minModel`: a run below sonnet refused                                           | no floor: nothing refuses a weaker model, so set `model` yourself                                                                               |
 | `skillsDir: ".claude/skills"` or `fixture: { … }`                                | a hand-written eval: `task: (c) => ({ prompt: c.prompt, skillsDir, project: { files } })`                                                       |
 | `runEval: { arms, task, measure, trials }`                                       | `...abTest({ cases, arms, task, score, baseline, treatment, better })`                                                                          |
