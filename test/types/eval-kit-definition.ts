@@ -40,13 +40,10 @@ defineEval({
   assert: (r) => r.recall.atLeast(0.9),
 });
 
+// One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
+// prettier-ignore
 // @ts-expect-error -- `trials` is required: an eval says how often it repeats.
-defineEval({
-  cases: () => [{ want: "yes" }],
-  task: (c: { readonly want: string }) => ({ prompt: c.want }),
-  score: () => 1,
-  report: () => ({}),
-});
+defineEval({ cases: () => [{ want: "yes" }], task: (c: { readonly want: string }) => ({ prompt: c.want }), score: () => 1, report: () => ({}) });
 
 // One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
 // prettier-ignore
