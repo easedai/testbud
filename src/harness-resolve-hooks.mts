@@ -80,7 +80,7 @@ export async function resolve(
   } catch (err) {
     // Only AFTER normal resolution failed, so a locally installed testbud always
     // wins and no other package is affected.
-    const rescued = resolveSelfSpecifier(specifier);
+    const rescued = await resolveSelfSpecifier(specifier, context, nextResolve);
     if (!rescued) throw err;
     return rescued;
   }

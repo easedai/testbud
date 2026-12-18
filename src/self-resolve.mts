@@ -34,7 +34,6 @@
  * for a repo that already worked. This only fills the hole where resolution
  * would otherwise throw.
  */
-import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 /** The shape a Node resolve hook must return. */
@@ -43,6 +42,15 @@ export type SelfResolved = {
   format?: string | null;
   shortCircuit?: boolean;
 };
+
+/** The part of a resolve hook's context the rescue passes on. */
+export type SelfResolveContext = { parentURL?: string; conditions: string[] };
+
+/** The resolver a hook is handed: Node's own, after any later hook. */
+export type SelfNextResolve = (
+  specifier: string,
+  context: SelfResolveContext,
+) => SelfResolved | Promise<SelfResolved>;
 
 /**
  * Resolve `testbud` / `testbud/<subpath>` against the CLI's OWN installation,
@@ -53,26 +61,32 @@ export type SelfResolved = {
  * (`testbud/nope`) would otherwise surface as `ERR_PACKAGE_PATH_NOT_EXPORTED`
  * from our rescue, blaming the rescue for the author's typo.
  *
+ * It asks `nextResolve` again, from inside the package, with the caller's own
+ * CONDITIONS: an `import` gets the `import` door and a `require` the `require`
+ * door, as from a normal install. `require.resolve` answered every import with
+ * the CommonJS door, and a TypeScript loader then compiled the ES modules
+ * behind it as CommonJS, where `import.meta.dirname` is undefined.
+ *
  * The root is read from the environment at CALL time, not at module load, so a
  * test can drive both branches in one process.
  */
-export function resolveSelfSpecifier(specifier: string): SelfResolved | null {
+export async function resolveSelfSpecifier(
+  specifier: string,
+  context: SelfResolveContext,
+  nextResolve: SelfNextResolve,
+): Promise<SelfResolved | null> {
   // Handed in by the parent process (the CLI), which knows where it is
   // installed. Absent = nobody promised us a root; stay out of the way.
   const self = process.env.TESTBUD_SELF_ROOT;
   if (!self) return null;
   if (specifier !== "testbud" && !specifier.startsWith("testbud/")) return null;
   try {
-    const require = createRequire(pathToFileURL(`${self}/package.json`));
-    // Resolve through the package's own `exports` map rather than guessing a
-    // file path, so a subpath like `testbud/eval` obeys the same contract it
-    // would from a normal install. Node's self-reference rule is what makes
-    // this work when `self` IS the testbud package rather than a copy inside
-    // some `node_modules`.
-    return {
-      url: pathToFileURL(require.resolve(specifier, { paths: [self] })).href,
-      shortCircuit: true,
-    };
+    // Node's self-reference rule makes a parent inside the package resolve
+    // its own name through its `exports` map, whether `self` is the package
+    // itself or a copy inside some `node_modules`.
+    const parentURL = pathToFileURL(`${self}/package.json`).href;
+    const found = await nextResolve(specifier, { ...context, parentURL });
+    return { ...found, shortCircuit: true };
   } catch {
     return null;
   }

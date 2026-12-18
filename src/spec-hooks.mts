@@ -81,7 +81,7 @@ export async function resolve(
         return { url: candidate.href, format: "module", shortCircuit: true };
       }
     }
-    const rescued = resolveSelfSpecifier(specifier);
+    const rescued = await resolveSelfSpecifier(specifier, context, nextResolve);
     if (rescued) return rescued;
     throw err;
   }
