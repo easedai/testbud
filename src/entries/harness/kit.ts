@@ -63,7 +63,6 @@ export type {
   ModelAccess,
   RunDefaults,
   RunModelDefault,
-  CostReporting,
   SkillFiringSignal,
 } from "../../core/live-driver.js";
 export type { VersionCheck } from "../../core/version-check.js";

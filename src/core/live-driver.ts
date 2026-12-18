@@ -145,22 +145,13 @@ export interface HarnessLiveDriver {
    * `unreported` with the reason. An eval's `maxCostUsd` on a harness that
    * reports no cost is refused before any run, since the cap could count
    * nothing. Absent: not known before a run, and the cap holds over what the
-   * runs report.
+   * runs report. New kinds may be added in a minor release, so a `switch`
+   * over `kind` keeps a `default`.
    */
-  readonly costUsd?: CostReporting;
+  readonly costUsd?:
+    | { readonly kind: "reported" }
+    | { readonly kind: "unreported"; readonly why: string };
 }
-
-/**
- * Whether a harness's runs report what they cost in USD: `reported`, or
- * `unreported` with the reason. New kinds may be added in a minor release, so
- * a `switch` over `kind` keeps a `default`.
- *
- * @public
- */
-export type CostReporting = Open<
-  | { readonly kind: "reported" }
-  | { readonly kind: "unreported"; readonly why: string }
->;
 
 /**
  * The model a run starts on when neither its request nor its eval names one.

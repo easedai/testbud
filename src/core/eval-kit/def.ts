@@ -19,7 +19,6 @@ import type { RunRequest, Run } from "./run.js";
 import type { Samples, InputReader, ReduceInput } from "./samples.js";
 import { ownFields } from "../own-fields.js";
 import { inertWhy, Share } from "./share.js";
-import type { Open } from "../open.js";
 
 /**
  * What a scorer gets beside the run.
@@ -58,31 +57,6 @@ export type Aggregator<V, R, C = unknown> = ((
 ) => R) & {
   readonly meta?: ParsedMeta;
 };
-
-/**
- * Where each run's agent runs. `{ kind: "local", inherit: "none" }` (the
- * default): a throwaway HOME (seeded from `home`) and a scrubbed environment.
- * `{ kind: "local", inherit: "all", reason }` runs on your real HOME and
- * environment and prints the reason with the report. More kinds may be added
- * in a minor release.
- *
- * @public
- */
-export type EvalEnv = Open<
-  | {
-      readonly kind: "local";
-      readonly inherit: "none";
-      readonly home?: {
-        readonly kind: "files";
-        readonly files: { readonly [path: string]: string };
-      };
-    }
-  | {
-      readonly kind: "local";
-      readonly inherit: "all";
-      readonly reason: string;
-    }
->;
 
 /**
  * The eval, as declared: every field `defineEval` takes in the six-concept
@@ -131,9 +105,26 @@ export interface EvalDef<C, V, R> {
   readonly concurrency?: number;
   readonly maxCostUsd?: number;
   /**
-   * Where each run's agent runs. Default `{ kind: "local", inherit: "none" }`.
+   * Where each run's agent runs. Default `{ kind: "local", inherit: "none" }`:
+   * a throwaway HOME (seeded from `home`) and a scrubbed environment. `{ kind:
+   * "local", inherit: "all", reason }` runs on your real HOME and environment
+   * and prints the reason with the report. More kinds may be added in a minor
+   * release.
    */
-  readonly env?: EvalEnv;
+  readonly env?:
+    | {
+        readonly kind: "local";
+        readonly inherit: "none";
+        readonly home?: {
+          readonly kind: "files";
+          readonly files: { readonly [path: string]: string };
+        };
+      }
+    | {
+        readonly kind: "local";
+        readonly inherit: "all";
+        readonly reason: string;
+      };
   /**
    * The runs' sandbox, as every runner spells it: `"auto"` (the default),
    * `"strict"`, `{ external: "<what isolates it>" }` or

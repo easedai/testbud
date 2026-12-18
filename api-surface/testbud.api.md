@@ -924,6 +924,9 @@ export interface ModelTurn {
 export type NonEmpty<T> = Readonly<AnyNonEmptyArray<T>>;
 
 // @public
+export type Open<T> = T;
+
+// @public
 export interface OutputOptions {
     readonly eachReply?: boolean;
 }
@@ -1012,14 +1015,14 @@ export interface RegressionCaseSpec {
 }
 
 // @public
-export type Reported<T> = {
+export type Reported<T> = Open<{
     readonly state: "reported";
     readonly value: T;
 } | {
     readonly state: "unreported";
     readonly harness: string;
     readonly why: string;
-};
+}>;
 
 // @public @deprecated
 export interface RepoWorkspace {

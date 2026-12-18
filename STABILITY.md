@@ -325,3 +325,13 @@ entry point under [`api-surface/*.api.md`](api-surface/), checked in CI (`npm ru
 so an export can't silently appear or change. See
 [`docs/cli.md`](docs/cli.md) for the verbs and
 [`docs/README.md`](docs/README.md) for the full doc index.
+
+### Unions that may grow: `Open<…>`
+
+A stable union written `Open<A | B>` (the `Open` type from `testbud`) may
+gain new kinds in a minor release, such as a new way an eval can end
+(`EvalOutcome`) or a new reason a run was lost (`RunLoss`). When your code
+reads one, keep a `default` branch in its `switch`. When it builds one,
+nothing changes. An existing kind is never removed or changed without a
+major release. A union without `Open` stays closed: a new kind there is a
+breaking change.

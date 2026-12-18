@@ -227,8 +227,10 @@ export type Dropped<C> = {
     readonly reason: "cannot-tell" | "excluded";
 });
 
+// Warning: (ae-forgotten-export) The symbol "Open" needs to be exported by the entry point eval.d.ts
+//
 // @public
-export type DropReason = "cannot-tell" | "errored" | "excluded";
+export type DropReason = Open<"cannot-tell" | "errored" | "excluded">;
 
 // @public
 export interface EvalDef<C, V, R> {
@@ -277,7 +279,7 @@ export interface EvalDef<C, V, R> {
 }
 
 // @public
-export type EvalOutcome<R = AnyReport> = {
+export type EvalOutcome<R = AnyReport> = Open<{
     readonly kind: "passed";
     readonly report: R;
 } | {
@@ -297,7 +299,7 @@ export type EvalOutcome<R = AnyReport> = {
 } | {
     readonly kind: "refused";
     readonly message: string;
-};
+}>;
 
 // @public
 export interface EvalParts<C, V, R> {
@@ -571,7 +573,7 @@ export interface Run {
 }
 
 // @public
-export type RunFile = {
+export type RunFile = Open<{
     readonly state: "present";
     readonly text: AgentText;
 } | {
@@ -579,10 +581,10 @@ export type RunFile = {
 } | {
     readonly state: "unreadable";
     readonly why: string;
-};
+}>;
 
 // @public
-export type RunLoss = {
+export type RunLoss = Open<{
     readonly kind: "timed-out";
 } | {
     readonly kind: "exited";
@@ -598,7 +600,7 @@ export type RunLoss = {
     readonly kind: "run-failed";
 } | {
     readonly kind: "not-evidence";
-};
+}>;
 
 // @public
 export interface RunRequest {
@@ -702,7 +704,7 @@ export interface SelectionMatrixReport<S extends string = string> {
 }
 
 // @public
-export type ShResult = {
+export type ShResult = Open<{
     readonly state: "exited";
     readonly exitCode: number;
     readonly stdout: AgentText;
@@ -715,7 +717,7 @@ export type ShResult = {
 } | {
     readonly state: "not-started";
     readonly why: string;
-};
+}>;
 
 // @public
 export type SkillId = SkillIdOf<Register>;

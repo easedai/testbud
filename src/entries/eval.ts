@@ -384,7 +384,6 @@ export type {
 export type {
   Aggregator,
   EvalDef,
-  EvalEnv,
   ScoreContext,
   Scorer,
 } from "../core/eval-kit/def.js";
