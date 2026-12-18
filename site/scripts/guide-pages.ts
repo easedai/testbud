@@ -14,6 +14,7 @@
  *     guide becomes that guide's page, and any other relative link becomes the file on GitHub,
  *     because the site does not serve `docs/`.
  */
+import GithubSlugger from "github-slugger";
 import MarkdownIt from "markdown-it";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -77,6 +78,24 @@ function guideHref(href: string, slug: string): string {
   return isGuide ? `../${rest.slice(0, -".md".length)}/${url.hash}` : url.href;
 }
 
+type MdToken = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
+
+/** The heading's visible text, as GitHub slugs it: text and code spans, markup dropped. */
+const headingText = (inline: MdToken | undefined): string =>
+  (inline?.children ?? [])
+    .filter((c) => c.type === "text" || c.type === "code_inline")
+    .map((c) => c.content)
+    .join("");
+
+/** Gives every heading the id GitHub gives it, so a `#section` link written for GitHub lands on the site too. */
+function addHeadingIds(tokens: MdToken[]): void {
+  const slugger = new GithubSlugger();
+  tokens.forEach((t, i) => {
+    if (t.type === "heading_open")
+      t.attrSet("id", slugger.slug(headingText(tokens[i + 1])));
+  });
+}
+
 /** Parses one guide's markdown. Throws, naming the file, when the title or description is missing. */
 export function parseGuide(slug: string, markdown: string): Guide {
   const { data } = readFrontmatter(markdown);
@@ -92,6 +111,7 @@ export function parseGuide(slug: string, markdown: string): Guide {
       c.attrSet("href", href);
       return href;
     });
+  addHeadingIds(tokens);
   return {
     slug,
     title,

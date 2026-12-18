@@ -70,6 +70,25 @@ describe("the guide pages", () => {
     expect(guide.bodyHtml).toContain("<code>[e](f.md)</code>");
   });
 
+  it("every link to a section of a guide lands on a heading id", () => {
+    // Guards: a `#section` link written for GitHub that lands at the top of the page on the site.
+    const bodies = new Map(
+      guides.map((g) => [pageUrl(guideDir(g.slug)), g.bodyHtml]),
+    );
+    const sectionLinks = guides.flatMap((g) =>
+      g.links
+        .map((href) => new URL(href, pageUrl(guideDir(g.slug))))
+        .filter(
+          (url) =>
+            url.hash !== "" && bodies.has(`${url.origin}${url.pathname}`),
+        ),
+    );
+    for (const url of sectionLinks)
+      expect(bodies.get(`${url.origin}${url.pathname}`), url.href).toContain(
+        ` id="${url.hash.slice(1)}"`,
+      );
+  });
+
   it("refuses a guide without a title, naming the file", () => {
     // Guards: a missing field fails the build instead of shipping an empty <title>.
     expect(() => parseGuide("x", "---\ndescription: D\n---\n# x\n")).toThrow(
