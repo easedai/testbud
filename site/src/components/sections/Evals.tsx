@@ -37,22 +37,10 @@ export function Evals() {
   return (
     <Section
       id="evals"
-      tint
-      title="Measure what the model does."
-      lead={
-        <>
-          <a
-            href={`${DOCS}/harness-testing.md#test-or-eval`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-          >
-            If you can write the right answer down, test it. If the model
-            decides, eval it.
-          </a>{" "}
-          An eval counts how often a real model does the right thing.
-        </>
-      }
+      blue
+      verb="eval"
+      title="measures whether Claude follows a rule."
+      lead="Run a real model on your prompts and count how often it does the right thing. Change a skill or a line in CLAUDE.md, run it again, compare."
     >
       <TierBody
         checks={CHECKS}

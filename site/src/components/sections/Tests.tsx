@@ -31,7 +31,9 @@ export function Tests() {
   return (
     <Section
       id="tests"
-      title="Test that hooks block and skills load."
+      tint
+      verb="test"
+      title="fails CI when a hook or skill breaks."
       lead="A test has one right answer, so it needs no model and gives the same result every run. It belongs in CI and fails the build when something breaks."
     >
       <TierBody

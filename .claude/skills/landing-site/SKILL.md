@@ -85,30 +85,28 @@ The strategic calls behind the current site. Update this section when a directio
 changes — it's the design doc, not just a style guide. Each is a decision that cost
 real iteration to reach; don't silently undo one.
 
-- **FIVE SECTIONS, ONE PATTERN, IN THE ORDER THE HERO PROMISES.** Hero → Try
-  (`#try`, the audit demo) → Tests (`#tests`) → Evals (`#evals`) → Start
-  (`#start`). The hero's audit/test/eval list IS the table of contents and links
-  to them in that order, and "Start with an audit" lands on the demo, second, not
-  at three quarters of a phone's scroll. Every section is the one `Section`
-  component (`site/src/components/Section.tsx`): a full-width band alternating
-  white and zinc-50 with no border lines and no saturated fill, the 1180px column
-  with `px-6`, `py-16` on a phone and `py-24` wide, ONE H2 stated as a
-  sentence-case sentence at one size, a lead of at most two lines, ONE example in
-  the shared dark terminal card, at most ONE "→" link. The command is ONE
-  component (`CommandBlock`), the same in the hero and in Start. WHY: a cold-visitor
-  review found the old page misleading by structure: the demo came last, Tests and
-  Evals were a full-bleed split with a saturated blue half and one-word headings at
-  their own size, and each section was built differently. Don't bring back a
-  split, a coloured half, a section heading at another size, or an orphan line
-  between sections (a "Test or eval?" strip, an "Experimental:" aside): a line
-  that belongs to no section goes in the nearest section's lead or in the footer.
+- **SIX SECTIONS, ONE PATTERN, EACH HEADED BY ITS COMMAND.** Hero → Tests
+  (`#tests`) → Evals (`#evals`) → Lint (`#lint`) → Try (`#try`, the audit demo) →
+  Start (`#start`). The hero is three things: headline, one sentence, the command
+  (plus the real terminal beside it on wide screens only). Each section's H2
+  opens with its command in mono (`test`, `eval`, `lint`, `audit`) followed by
+  what it does: the owner liked the hero's old audit/test/eval lines but not all
+  of them crammed into the hero, so each line now heads its own section. The demo
+  does NOT sit right under the hero: there its repo input read as a second call to
+  action competing with the command (the owner rejected it on sight). Every
+  section is the one `Section` component (`site/src/components/Section.tsx`): a
+  full-width band alternating white and zinc-50, no border lines, the 1180px
+  column with `px-6`, `py-16` on a phone and `py-24` wide, ONE H2 at one size, a
+  lead of at most two lines. The ONE coloured band is Evals, blue, because blue
+  means "a real model runs here"; no other section gets a fill. The command is
+  ONE component (`CommandBlock`), the same in the hero and in Start. Don't bring
+  back a side-by-side split, a heading at another size, or an orphan line between
+  sections (a "Test or eval?" strip, an "Experimental:" aside): a line that
+  belongs to no section goes in the nearest section's lead or in the footer.
 - **THE GUIDES LIVE IN THE FOOTER, NOWHERE ELSE.** The footer is the one sitemap:
   guides by feature, common problems, all guides, the experimental compiled hooks,
   the project links. A link block mid-page reads as the end of the page, and the
   page then goes on. Main stays near a dozen links.
-- **LINT IS ONE LINE IN THE DEMO, NOT A SECTION.** "The same checks fail CI:
-  `npx testbud lint`" plus one link. The page is audit-first like the project, so
-  no `.spec.ts` + `compile` example leads anything here.
 - **THE DEFAULT DEMO MUST SHOW A CATCH — lead with a real low grade, never a wall of
   A's.** The `FEATURED` chips are a genuine low-to-high scale on RECOGNIZABLE
   repos (graded 2026-11-27: davila7/claude-code-templates C, disler/claude-code-hooks-mastery

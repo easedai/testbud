@@ -8,8 +8,8 @@ const REPO = "https://github.com/zernie/testbud";
 // 2026-12-15 on a fixture repo named my-app: a CLAUDE.md importing `@docs/conventions.md`
 // (the file is not there), a subagent `reviewer` listing tools Read, Grep,
 // Bassh (typo) and a skill `release` whose description is "Helps.". Lines are
-// cut, never edited: the harness line and the executing-checks note are left
-// out. Re-capture it the same way; never hand-edit the numbers.
+// cut, never edited: the harness line, the executing-checks note and every fix
+// after the first are left out. Re-capture it the same way; never hand-edit the numbers.
 const AUDIT_OUTPUT = `$ npx testbud audit
 my-app                                                 D  64/100
   1 skill · 1 agent
@@ -26,17 +26,7 @@ Fix first
      tool
      → use "Bash"
                                           subagent-tool-contract
-
-  2. 1 skill inherits every tool because it has no
-     \`disallowed-tools:\` line
-     → add \`disallowed-tools: WebFetch, WebSearch, Bash\`
-     release                                     lethal-trifecta
-
-  3. CLAUDE.md imports a file that is not there:
-     @docs/conventions.md
-     CLAUDE.md:3                     instruction-import-resolves
-
-  +1 more · run with --verbose`;
+`;
 
 /** A status glyph's colour: charged, failing, clean, or not graded. */
 const GLYPH: Record<string, string> = {
@@ -84,14 +74,6 @@ function AuditLine({ line }: { line: string }): ReactNode {
 const NAV_LINK =
   "ml-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground";
 
-/** What each command catches, in the order a user meets them: the page's table
- * of contents, each linking to its section in the same order. */
-const STEPS: readonly (readonly [string, string, string])[] = [
-  ["audit", "finds what is already broken", "#try"],
-  ["test", "fails CI when a hook or skill breaks", "#tests"],
-  ["eval", "measures whether Claude follows a rule", "#evals"],
-];
-
 export function Hero() {
   return (
     <header className="mx-auto w-full max-w-[1180px] px-6">
@@ -126,14 +108,14 @@ export function Hero() {
         </span>
       </nav>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-16 pt-6 sm:pb-24 sm:pt-12 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-20 pt-10 sm:pb-24 sm:pt-16 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
         <div className="min-w-0 min-[1000px]:pt-6">
-          <h1 className="mb-8 text-[clamp(30px,4.2vw,46px)] font-bold leading-[1.1] tracking-[-0.03em]">
+          <h1 className="mb-6 text-[clamp(34px,4.6vw,52px)] font-bold leading-[1.1] tracking-[-0.03em]">
             Your Claude Code setup is code.
             <br />
             Why isn&apos;t it tested?
           </h1>
-          <p className="mb-8 max-w-[480px] text-base leading-[1.6] text-foreground/80 sm:text-lg">
+          <p className="mb-10 max-w-[440px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
             We gave Claude one CLAUDE.md rule. It broke it in{" "}
             <a
               href={`${REPO}/blob/main/examples/evals/repo-root.eval.ts`}
@@ -143,29 +125,13 @@ export function Hero() {
             </a>
             , and nothing warned us.
           </p>
-          <dl className="mb-10 grid max-w-[480px] grid-cols-[auto_1fr] items-baseline gap-x-5 gap-y-3 text-[15px]">
-            {STEPS.map(([verb, what, href]) => (
-              <div key={verb} className="contents">
-                <dt className="font-mono text-muted-foreground">{verb}</dt>
-                <dd>
-                  <a
-                    href={href}
-                    className="text-foreground/80 no-underline transition-colors hover:text-foreground hover:underline hover:underline-offset-4"
-                  >
-                    {what}
-                  </a>
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mb-2 text-sm font-medium">Start with an audit:</p>
           <CommandBlock command="npx testbud audit" />
-          <p className="mt-3 text-sm text-muted-foreground">
-            Runs on your machine. No API key, nothing uploaded.
+          <p className="mt-3 text-[13px] text-muted-foreground">
+            Runs locally. No API key, nothing uploaded.
           </p>
         </div>
 
-        <div className="min-w-0 text-left">
+        <div className="hidden min-w-0 text-left min-[1000px]:block">
           <Term title="~/my-app" className="term-cli">
             {AUDIT_OUTPUT.split("\n").map((line, n) => (
               <pre key={n}>

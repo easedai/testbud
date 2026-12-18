@@ -10,12 +10,18 @@ import { cn } from "@/lib/utils";
 export function Section({
   id,
   tint = false,
+  blue = false,
+  verb,
   title,
   lead,
   children,
 }: {
   id: string;
   tint?: boolean;
+  /** The real-model band: only the Evals section, so blue means "a model runs here". */
+  blue?: boolean;
+  /** The command this section is about, shown in mono before the title, as the hero once listed it. */
+  verb?: string;
   title: string;
   lead?: ReactNode;
   children: ReactNode;
@@ -23,10 +29,20 @@ export function Section({
   return (
     <section
       id={id}
-      className={cn("scroll-mt-4", tint ? "bg-zinc-50" : "bg-white")}
+      className={cn(
+        "scroll-mt-4",
+        blue ? "band-blue" : tint ? "bg-zinc-50" : "bg-white",
+      )}
     >
       <div className="mx-auto w-full max-w-[1180px] px-6 py-16 sm:py-24">
-        <h2 className="section-title">{title}</h2>
+        <h2 className="section-title">
+          {verb === undefined ? null : (
+            <span className="mr-[0.4em] font-mono font-normal text-muted-foreground">
+              {verb}
+            </span>
+          )}
+          {title}
+        </h2>
         {lead === undefined ? null : (
           <p className="mt-4 max-w-[42rem] text-[17px] leading-[1.6] text-foreground/80 sm:text-lg">
             {lead}

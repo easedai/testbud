@@ -1,23 +1,27 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Hero } from "@/components/sections/Hero";
 import { DemoAudit } from "@/components/sections/DemoAudit";
+import { Lint } from "@/components/sections/Lint";
 import { Tests } from "@/components/sections/Tests";
 import { Evals } from "@/components/sections/Evals";
 import { Start } from "@/components/sections/Start";
 import { Footer } from "@/components/Footer";
 
 /**
- * The landing page, top to bottom: five sections in one pattern (the `Section`
- * component), on bands that alternate white and zinc-50, light only.
+ * The landing page, top to bottom: six sections in one pattern (the `Section`
+ * component), each section headed by its command (test, eval, lint, audit), on
+ * bands that alternate white and zinc-50; Evals alone is blue.
  *
- *   Hero       — the problem and `npx testbud audit`; its audit/test/eval list
- *                is the page's table of contents, in this order. Right: the real
- *                terminal output the command prints on a small broken setup.
- *   DemoAudit  — `#try`: grade a public repo in the browser with the same
+ *   Hero       — three things: the headline, one sentence, `npx testbud audit`.
+ *                Wide screens add, on the right, the real terminal output the
+ *                command prints on a small broken setup; a phone goes straight on.
+ *   Tests      — `#tests`: a deterministic hook test and its real failure.
+ *   Evals      — `#evals`: a real-model skill eval and its committed result, on
+ *                the page's one blue band (blue = a real model runs here).
+ *   Lint       — `#lint`: a rule your linter disabled, and a CLAUDE.md that grows.
+ *   DemoAudit  — `#try`, last before Start: grade a public repo in the browser with the same
  *                engine; the input shows from the start, the featured repos are
  *                baked real reports, and one line points at `testbud lint` in CI.
- *   Tests      — `#tests`: a deterministic hook test and its real failure.
- *   Evals      — `#evals`: a real-model skill eval and its committed result.
  *   Start      — `#start`: the hero's command again, one sentence for your
  *                agent, and the questions people ask before running it.
  *
@@ -30,9 +34,10 @@ export function App() {
     <>
       <main className="min-h-screen">
         <Hero />
-        <DemoAudit />
         <Tests />
         <Evals />
+        <Lint />
+        <DemoAudit />
         <Start />
       </main>
       <Footer />

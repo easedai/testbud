@@ -544,7 +544,8 @@ export function DemoAudit() {
     <Section
       id="try"
       tint
-      title="Grade a public repo right here."
+      verb="audit"
+      title="finds what is already broken."
       lead="The same checks as the CLI, run in your browser. Type any public GitHub repo, or pick an example."
     >
       {/* Phone: input, examples, the result right under them, then the notes.
