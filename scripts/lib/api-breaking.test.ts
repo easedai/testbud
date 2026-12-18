@@ -266,6 +266,22 @@ describe("breakingChanges: what fails", () => {
   });
 });
 
+describe("breakingChanges: release tags", () => {
+  it("fails a stable export or member demoted to @beta, @alpha or @internal", () => {
+    // Guards: withdrawing the promise is the break; without it the next pull
+    // request could remove the export with no finding.
+    for (const tag of ["@beta", "@alpha", "@internal"])
+      expect(kinds(diff(OPTS, OPTS.replace("@public", tag)))).toEqual([
+        "Opts:demoted",
+      ]);
+    const member = OPTS.replace(
+      "    readonly a: string;",
+      "    // @beta\n    readonly a: string;",
+    );
+    expect(kinds(diff(OPTS, member))).toEqual(["Opts:member-demoted"]);
+  });
+});
+
 describe("the real api-surface", () => {
   const disk = new Map(
     readdirSync(join(ROOT, "api-surface"))

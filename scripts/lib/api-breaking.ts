@@ -21,7 +21,10 @@
  *     or changed, or a required member added;
  *   - a function, method or constructor whose parameter list changed other than
  *     by appending optional parameters, or whose return type changed;
- *   - an overload removed or changed.
+ *   - an overload removed or changed;
+ *   - a stable declaration or member DEMOTED to `@beta`, `@alpha` or
+ *     `@internal`: withdrawing the promise is the break, since a later pull
+ *     request may then change or remove it with no finding.
  * Anything else that changes a stable declaration's text is reported as breaking
  * too: a union widened or narrowed, a generic constraint moved. The direction of
  * a type's use (input or output) is not in the report, so the gate cannot tell a
@@ -45,6 +48,12 @@ export type Reason =
   | { readonly kind: "member-optional"; readonly member: string }
   | { readonly kind: "member-added-required"; readonly member: string }
   | { readonly kind: "member-changed"; readonly member: string }
+  | {
+      readonly kind: "member-demoted";
+      readonly member: string;
+      readonly tag: string;
+    }
+  | { readonly kind: "demoted"; readonly tag: string }
   | { readonly kind: "signature-changed" }
   | { readonly kind: "changed" };
 
@@ -59,6 +68,8 @@ export interface Finding {
 interface Decl {
   readonly name: string;
   readonly stable: boolean;
+  /** The release tags of every statement of it. */
+  readonly tags: ReadonlySet<string>;
   readonly nodes: readonly ts.Statement[];
   readonly source: ts.SourceFile;
 }
@@ -89,6 +100,13 @@ function tagsOf(node: ts.Node, source: ts.SourceFile): Set<string> {
   );
   return new Set(words.filter((w) => w.startsWith("@")));
 }
+
+/** The tags that withdraw a stability promise; `@deprecated` announces a removal instead. */
+const DEMOTING = ["@beta", "@alpha", "@internal"] as const;
+
+/** The first tag that withdraws the promise, if any. */
+const demotion = (tags: ReadonlySet<string>): string | undefined =>
+  DEMOTING.find((t) => tags.has(t));
 
 /** Not `@beta`/`@alpha`/`@deprecated`, and no `experimental_` name. */
 function isStable(name: string, tags: ReadonlySet<string>): boolean {
@@ -141,11 +159,12 @@ export function parseReport(markdown: string): Map<string, Decl> {
       const name = alias.get(local) ?? local;
       const prev = out.get(name);
       // A merged or overloaded name is stable only if every statement of it is.
-      const stable =
-        isStable(name, tagsOf(stmt, source)) && (prev?.stable ?? true);
+      const tags = tagsOf(stmt, source);
+      const stable = isStable(name, tags) && (prev?.stable ?? true);
       out.set(name, {
         name,
         stable,
+        tags: new Set([...(prev?.tags ?? []), ...tags]),
         source,
         nodes: [...(prev?.nodes ?? []), stmt],
       });
@@ -359,6 +378,8 @@ function memberReason(
 ): Reason | undefined {
   if (!b.every((m) => memberStable(m, bs))) return undefined;
   if (!h) return { kind: "member-removed", member: key };
+  const tag = demotion(new Set(h.flatMap((m) => [...tagsOf(m, hs)])));
+  if (tag) return { kind: "member-demoted", member: key, tag };
   if (nodesCompatible(b, bs, h, hs)) return undefined;
   const [bm] = b;
   const [hm] = h;
@@ -480,8 +501,10 @@ export function breakingChanges(
       .filter((d) => d.stable)
       .flatMap((d) => {
         const now = after.get(d.name);
+        const tag = now && demotion(now.tags);
+        const demoted: Reason[] = tag ? [{ kind: "demoted", tag }] : [];
         const reasons: Reason[] = now
-          ? changeReasons(d, now)
+          ? [...demoted, ...changeReasons(d, now)]
           : [{ kind: "removed" }];
         return reasons.map((reason) => ({ file, name: d.name, reason }));
       });
@@ -504,6 +527,10 @@ export function formatFinding(f: Finding): string {
       return `${at} — required member \`${f.reason.member}\` added`;
     case "member-changed":
       return `${at} — member \`${f.reason.member}\` changed`;
+    case "member-demoted":
+      return `${at} — member \`${f.reason.member}\` demoted to ${f.reason.tag}`;
+    case "demoted":
+      return `${at} — stable export demoted to ${f.reason.tag}`;
     case "signature-changed":
       return `${at} — parameters or return type changed (only appending optional parameters is additive)`;
     case "changed":
