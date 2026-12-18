@@ -58,7 +58,13 @@ export type Aggregator<V, R, C = unknown> = ((
   readonly meta?: ParsedMeta;
 };
 
-/** The eval, as declared. */
+/**
+ * The eval, as declared: every field `defineEval` takes in the six-concept
+ * form. Read it to see what a description may hold; each field is a promise,
+ * so the add-only gate compares this declaration like any other.
+ *
+ * @public
+ */
 export interface EvalDef<C, V, R> {
   /** Names the lock file. */
   readonly name?: string;

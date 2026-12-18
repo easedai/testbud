@@ -55,5 +55,9 @@ export type GateView<R> =
         ? GateRecordView<R>
         : never;
 
-/** What `assert` returns: one claim, or a NON-EMPTY list of them. */
+/**
+ * What `assert` returns: one claim, or a NON-EMPTY list of them.
+ *
+ * @public
+ */
 export type Claims = Claim | readonly [Claim, ...Claim[]];

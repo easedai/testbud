@@ -381,7 +381,12 @@ export type {
   RunRequest,
   ShResult,
 } from "../core/eval-kit/run.js";
-export type { Aggregator, ScoreContext, Scorer } from "../core/eval-kit/def.js";
+export type {
+  Aggregator,
+  EvalDef,
+  ScoreContext,
+  Scorer,
+} from "../core/eval-kit/def.js";
 export type { Bill, UsageSummary } from "../core/eval-kit/bill.js";
 export type { CannotTell, Scored } from "../core/eval-kit/cannot-tell.js";
 export type { Coverage } from "../core/eval-kit/stat-store.js";
@@ -403,6 +408,7 @@ export type {
 export type { Stat } from "../core/eval-kit/stat.js";
 export type { Joint } from "../core/eval-kit/stat.js";
 export type { Claim, ClaimOptions } from "../core/eval-kit/claim.js";
+export type { Claims } from "../core/eval-kit/gate-types.js";
 export type { CoverageCounts } from "../core/eval-kit/stat-store.js";
 export type { DropReason, RunLoss } from "../core/eval-kit/samples.js";
 export type { StatFn } from "../core/eval-kit/stat-build.js";

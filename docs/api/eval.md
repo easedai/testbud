@@ -146,6 +146,8 @@ file. See [checking output styles](../checking/output-styles.md).
 
 ### `defineEval` fields
 
+The fields are the type `EvalDef`.
+
 | Field             | Required | What it is                                                                                                                                                                                                                                                                                                                                                          |
 | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cases`           | yes      | `(io) => C[]`: the inputs, one per case                                                                                                                                                                                                                                                                                                                             |
@@ -319,10 +321,11 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Types
 
+- The description: `EvalDef`, every field `defineEval` takes.
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`.
 - The run: `Run`, `RunRequest`, `ShResult`, `RunFile`, `AgentText`.
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
-- The verdict: `Stat`, `Joint`, `Claim`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
+- The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.
 - The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.

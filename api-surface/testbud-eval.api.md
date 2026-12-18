@@ -162,6 +162,9 @@ export interface ClaimOptions {
     readonly excluded?: number;
 }
 
+// @public
+export type Claims = Claim | readonly [Claim, ...Claim[]];
+
 // @public @deprecated
 export const compare: {
     (report: EvalReport, baseline: string, arm: string, opts?: {
@@ -226,6 +229,55 @@ export type Dropped<C> = {
 
 // @public
 export type DropReason = "cannot-tell" | "errored" | "excluded";
+
+// @public
+export interface EvalDef<C, V, R> {
+    // Warning: (ae-forgotten-export) The symbol "GateView" needs to be exported by the entry point eval.d.ts
+    readonly assert?: (report: GateView<R>) => Claims;
+    // (undocumented)
+    readonly cases: (io: InputReader) => readonly C[];
+    // (undocumented)
+    readonly concurrency?: number;
+    readonly defaultModel?: string;
+    // (undocumented)
+    readonly effort?: string | number;
+    readonly env?: {
+        readonly kind: "local";
+        readonly inherit: "none";
+        readonly home?: {
+            readonly kind: "files";
+            readonly files: {
+                readonly [path: string]: string;
+            };
+        };
+    } | {
+        readonly kind: "local";
+        readonly inherit: "all";
+        readonly reason: string;
+    };
+    readonly lock?: {
+        readonly env?: readonly string[];
+    };
+    // (undocumented)
+    readonly maxCostUsd?: number;
+    readonly missing?: number;
+    readonly model?: string;
+    readonly name?: string;
+    // (undocumented)
+    readonly report: Aggregator<V, R, C>;
+    // Warning: (ae-forgotten-export) The symbol "SandboxOption" needs to be exported by the entry point eval.d.ts
+    readonly sandbox?: SandboxOption;
+    // (undocumented)
+    readonly score: Scorer<V, C>;
+    // (undocumented)
+    readonly skipIf?: () => string | undefined;
+    // (undocumented)
+    readonly task: (c: C, io: InputReader) => RunRequest;
+    readonly trials: number;
+    readonly unconfinedSh?: {
+        readonly reason: string;
+    };
+}
 
 // @public
 export type EvalOutcome<R = AnyReport> = {
