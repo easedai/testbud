@@ -42,6 +42,48 @@ checks cheapest first, from `testbud lint` to a real model:
 [instruction files](checking/instruction-files.md) ·
 [output styles](checking/output-styles.md).
 
+## Test or eval?
+
+One question decides it: **can you write the right answer down before you run it?**
+
+```
+                What do you want to know?
+                           │
+        Can you write the right answer down first?
+                 │                        │
+                yes                       no, the model decides
+                 │                        │
+               TEST                      EVAL
+     pass or fail, no model       a rate over many runs, real model
+     free, on every commit        your subscription, when you choose
+     fails CI when it breaks      compare two rates, never trust one run
+```
+
+"This hook blocks `git push --force`" has an answer you can write down, so it is
+a test. "Claude picks my TDD skill when asked for test-first work" does not:
+the model decides, and it decides differently from run to run, so it is an eval.
+
+**Most features need both, for different questions.** The test proves the part
+you built works; the eval measures whether the model uses it:
+
+| You built        | Test: the answer is known                                          | Eval: the model decides                                  |
+| ---------------- | ------------------------------------------------------------------ | -------------------------------------------------------- |
+| a hook           | it blocks `git push --force` and allows `git push`                 | rarely needed: a hook runs whatever the model does       |
+| a skill          | it loads, has a usable description, runs when called               | Claude picks it for the right prompts and not for others |
+| a CLAUDE.md rule | the files, commands and linter rules it names exist                | Claude follows the rule, and how often                   |
+| a subagent       | it stays inside its declared tools, its result has the right shape | the main agent hands it the work it was made for         |
+| an output style  | it reaches the model                                               | the replies follow it                                    |
+
+**"Fires" means two things.** In a test, a scripted fake model calls the skill
+on purpose, and the test checks that the call runs (`runHarnessTest`). In an
+eval, a real model chooses, and testbud counts how often it picks the skill
+(`triggerRate`). A skill can pass the first and fail the second: it works, but
+Claude never reaches for it.
+
+**Start with tests.** They are free and exact, so they can gate every commit.
+Add an eval when the question is about the model's choice, run it on purpose,
+and judge the rate, never one run.
+
 ## What's covered today
 
 What a test and an eval can check today, by surface. This table is the one home for it, and the README and testbud.dev link here. Claude Code is the reference adapter. The last row is Codex.
@@ -71,25 +113,6 @@ Notes on the partial cells, by tier:
 - The **subagent tool-contract rail** (`hook-runtime agent`) makes the `agents/` Hook-unit cell green: the generated `PreToolUse` hook that enforces an agent's declared `tools:` is `runHook`-testable like any other hook, and the declared list and the enforced rail are compiled from one source (proven by a round-trip test). The deterministic cell stays partial for an honest reason: Claude Code does not surface the active subagent to hooks, so arming the rail in a live session (`.testbud/active-agent.json`) is still unsolved. The logic is proven at the unit tier, not yet end-to-end in a real dispatch.
 
 The file that proves each use case of the API is in [CONTRIBUTING.md](../CONTRIBUTING.md#where-each-testing-api-use-case-is-proven).
-
-## Test or eval?
-
-Two different questions, answered by two different tiers:
-
-|          | asks                                | answer                                | model                    | runs                                |
-| -------- | ----------------------------------- | ------------------------------------- | ------------------------ | ----------------------------------- |
-| **test** | does it work as built?              | pass / fail                           | none, or a scripted fake | every commit, free                  |
-| **eval** | does it change what the model does? | a rate across trials, with error bars | a real model             | on demand, on your own subscription |
-
-The rule: **if you can write the expected answer down, it is a test. If only a
-model can tell you, it is an eval.** "This hook blocks `git push -f`" has an
-answer you can write down, so test it. "This skill fires on these ten prompts"
-does not: whether a model picks a skill is decided by the model. Skill trigger
-rate is therefore an **eval-tier** measurement, even though it has a section on
-this page ([`triggerRate`](#eval-measure-a-skill-fires-triggerrate)).
-
-A test result is exact, so a test can gate a commit. An eval result is a
-measurement with noise, so run it on purpose and judge the rate, never one run.
 
 ## macOS and Linux
 
@@ -153,17 +176,17 @@ no key) and `npx testbud eval` (real model) discover and run `*.harness.mjs` /
 
 Start here. Pick the row that matches your question, each links to its section.
 
-| I want to check…                                                                            | Use                                                                                                                      | Needs                   |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
-| my **helper script** does what it claims                                                    | [`runScript`](#test-a-plain-program-runscript)                                                                           | nothing                 |
-| my **[hook](checking/hooks.md)** blocks/allows an event                                     | [`runHook`](#test-a-hook-in-isolation-runhook)                                                                           | nothing                 |
-| my **[safety hook](checking/hooks.md)** really blocks `rm -rf`, force-push, `curl \| sh`    | [`runGuardrail`](#prove-a-guard-actually-blocks-the-disaster-battery)                                                    | nothing                 |
-| my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and actually fires | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                                           | harness CLI, no key     |
-| my **[output style](checking/output-styles.md)** loads, and what each reply printed         | [`runHarnessTest(adapter, { outputStyle })`](checking/output-styles.md#harness-tier-runharnesstestadapter--outputstyle-) | harness CLI, no key     |
-| my **[subagent](checking/subagents.md)** returned a valid typed outcome                     | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)                                        | nothing, or harness CLI |
-| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_  | [`triggerRate`](#eval-measure-a-skill-fires-triggerrate)                                                                 | a real model            |
-| a change **moves the agent's behaviour** (A/B, with stats), _eval_                          | [`abTest`](#eval-measure-a-change-moves-behaviour-abtest)                                                                | a real model            |
-| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real             | [`testbud lint`](verifying-instruction-files.md)                                                                         | nothing                 |
+| I want to check…                                                                              | Use                                                                                                                      | Needs                   |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| my **helper script** does what it claims                                                      | [`runScript`](#test-a-plain-program-runscript)                                                                           | nothing                 |
+| my **[hook](checking/hooks.md)** blocks/allows an event                                       | [`runHook`](#test-a-hook-in-isolation-runhook)                                                                           | nothing                 |
+| my **[safety hook](checking/hooks.md)** really blocks `rm -rf`, force-push, `curl \| sh`      | [`runGuardrail`](#prove-a-guard-actually-blocks-the-disaster-battery)                                                    | nothing                 |
+| my [hook](checking/hooks.md)/[skill](checking/skills.md) is **wired in** and runs when called | [`runHarnessTest`](#test-the-assembled-machine-runharnesstest)                                                           | harness CLI, no key     |
+| my **[output style](checking/output-styles.md)** loads, and what each reply printed           | [`runHarnessTest(adapter, { outputStyle })`](checking/output-styles.md#harness-tier-runharnesstestadapter--outputstyle-) | harness CLI, no key     |
+| my **[subagent](checking/subagents.md)** returned a valid typed outcome                       | [`experimental_assertAgentOk`](#assert-a-subagents-typed-outcome-railway--result)                                        | nothing, or harness CLI |
+| my **[skill](checking/skills.md) fires** on the right prompts (recall + precision), _eval_    | [`triggerRate`](#eval-measure-a-skill-fires-triggerrate)                                                                 | a real model            |
+| a change **moves the agent's behaviour** (A/B, with stats), _eval_                            | [`abTest`](#eval-measure-a-change-moves-behaviour-abtest)                                                                | a real model            |
+| the **references** my [CLAUDE.md](checking/instruction-files.md) cites are real               | [`testbud lint`](verifying-instruction-files.md)                                                                         | nothing                 |
 
 Every row above the two marked _eval_ is **deterministic**, assert pass/fail, run on every commit,
 free. The model tiers **measure** (a rate ± error across trials), run them

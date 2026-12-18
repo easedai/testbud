@@ -8,6 +8,7 @@ import skillLock from "./__fixtures__/tdd-trigger-rate.json";
 
 const REPO = "https://github.com/zernie/testbud/blob/main";
 const COVERAGE = `${REPO}/docs/harness-testing.md#whats-covered-today`;
+const CHOOSE = `${REPO}/docs/harness-testing.md#test-or-eval`;
 
 // The failure line is the message `check.hook(..., { blocked: true })` builds in
 // src/check.ts (`firedAlone`); `assertChecks` prefixes "  ✗ ", and the summary
@@ -224,6 +225,18 @@ function Half({
 export function TestsEvals() {
   return (
     <section id="tests" className="border-t border-zinc-200">
+      <p className="mx-auto max-w-[1180px] px-6 py-6 text-[15px] text-muted-foreground">
+        <span className="text-foreground">Test or eval?</span> If you can write
+        the right answer down, test it. If the model decides, eval it.{" "}
+        <a
+          href={CHOOSE}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="whitespace-nowrap font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+        >
+          How to choose →
+        </a>
+      </p>
       <div className="grid grid-cols-[minmax(0,1fr)] min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Half
           kicker="01 · Deterministic"
