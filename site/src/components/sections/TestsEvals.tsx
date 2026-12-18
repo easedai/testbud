@@ -313,7 +313,7 @@ export function TestsEvals() {
       <nav aria-label="Guides" className="border-t border-zinc-200 bg-white">
         <div className="mx-auto grid max-w-[1180px] gap-8 px-6 py-12 text-[15px] sm:grid-cols-3">
           <LinkColumn
-            label="Check one part"
+            label="By feature"
             links={GUIDES.map((g) => ({
               href: `${REPO}/${g.doc}`,
               text: g.text,
