@@ -28,6 +28,8 @@ const CODEX_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/harnesses.md#what-works-on-codex";
 const ADAPTER_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/authoring-an-adapter.md";
+const HOOKS_DOC =
+  "https://github.com/zernie/testbud/blob/main/docs/compiled-hooks.md";
 const NEW_ISSUE = "https://github.com/zernie/testbud/issues/new";
 
 export function Start() {
@@ -130,6 +132,19 @@ export function Start() {
           </details>
         </div>
       </div>
+      <p className="mt-14 text-[15px] text-muted-foreground">
+        Experimental:{" "}
+        <a
+          href={HOOKS_DOC}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+        >
+          compiled hooks
+        </a>
+        . You write a hook as a typed function, and testbud writes the exit
+        codes for it.
+      </p>
     </section>
   );
 }

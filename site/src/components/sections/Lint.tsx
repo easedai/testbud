@@ -119,19 +119,6 @@ export function Lint() {
           </DocLink>
         </div>
       </div>
-      <p className="mt-14 text-[15px] text-muted-foreground">
-        Experimental:{" "}
-        <a
-          href={`${DOCS}/compiled-hooks.md`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-        >
-          compiled hooks
-        </a>
-        . You write a hook as a typed function, and testbud writes the exit
-        codes for it.
-      </p>
     </section>
   );
 }
