@@ -75,6 +75,7 @@ export interface EvalDef<C, V, R> {
    * be guessed.
    */
   readonly lock?: { readonly env?: readonly string[] };
+  /** The cases to run, built from the declared inputs `io` reads; each runs `trials` times. */
   readonly cases: (io: InputReader) => readonly C[];
   /** Repetitions per case: required, a whole number >= 1. */
   readonly trials: number;
@@ -88,6 +89,7 @@ export interface EvalDef<C, V, R> {
    */
   readonly defaultModel?: string;
   readonly effort?: string | number;
+  /** The run to make for one case: a request the harness executes as written. */
   readonly task: (c: C, io: InputReader) => RunRequest;
   readonly score: Scorer<V, C>;
   readonly report: Aggregator<V, R, C>;
@@ -95,9 +97,10 @@ export interface EvalDef<C, V, R> {
   readonly assert?: (report: GateView<R>) => Claims;
   /**
    * The share of planned runs PER CASE that may leave no evidence before the
-   * eval fails. Default 0: a lost run fails the eval loudly.
+   * eval ends incomplete (exit 3). Default 0: any lost run makes it incomplete.
    */
   readonly missing?: number;
+  /** Returns a reason to skip the whole eval (shown, never silent), or `undefined` to run it. */
   readonly skipIf?: () => string | undefined;
   readonly concurrency?: number;
   readonly maxCostUsd?: number;

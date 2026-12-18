@@ -53,11 +53,14 @@ test("a score outside 0..1 is no verdict, never clamped into a grade", () => {
 
 test("judgeWith throws CannotTellError on an out-of-range score", () => {
   const spawn: JudgeSpawn = () =>
-    res({ stdout: JSON.stringify({ result: '{"score": 85, "reason": "good"}' }) });
+    res({
+      stdout: JSON.stringify({ result: '{"score": 85, "reason": "good"}' }),
+    });
   // Guards (P1): the run is lost, as with no verdict, never passed at 1.
   assert.throws(
     () => judgeWith(spawn, { output: "x", rubric: "r" }),
-    (e: unknown) => e instanceof CannotTellError && /outside 0\.\.1/.test(e.message),
+    (e: unknown) =>
+      e instanceof CannotTellError && /outside 0\.\.1/.test(e.message),
   );
 });
 

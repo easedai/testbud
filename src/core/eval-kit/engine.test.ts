@@ -110,7 +110,9 @@ describe("runKitEval and a claim with no signal", () => {
     // Guards (P1): no signal is UNKNOWN, so no claim was judged: incomplete
     // (exit 3), never the "the harness got worse" failure (exit 1).
     expect(outcome.kind).toBe("incomplete");
-    expect(outcome.kind === "incomplete" ? outcome.why : "").toMatch(/no signal/);
+    expect(outcome.kind === "incomplete" ? outcome.why : "").toMatch(
+      /no signal/,
+    );
   });
 });
 

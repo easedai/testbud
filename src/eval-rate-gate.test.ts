@@ -124,7 +124,10 @@ test("assertRates judges no rate over a report with lost runs or trials", () => 
   const withLoss: EvalReport = {
     ...lostTrial,
     arms: {
-      default: { ...arm, lost: [{ trial: 2, why: "the timeout killed the run" }] },
+      default: {
+        ...arm,
+        lost: [{ trial: 2, why: "the timeout killed the run" }],
+      },
     },
   };
   // Guards (P0): an arm with a lost trial is "cannot tell", even at 100%.
