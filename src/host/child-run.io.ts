@@ -6,13 +6,21 @@
  * event and never an exit code.
  *
  * The deadline and the kill come from Effect: the child is an
- * `acquireUseRelease` resource whose release kills it if it still runs, so an
+ * `acquireUseRelease` resource whose release kills what is left of it, so an
  * interrupted run never leaves it behind, and the wait for `close` runs under
  * `timeoutOrElse`, whose fallback kills the child and waits for its `close`.
+ *
+ * The child leads its own process group (`detached`), and every kill goes to
+ * the whole group: `close` waits for every holder of the child's pipes, so a
+ * grandchild that keeps stdout open would otherwise keep a timed-out run
+ * pending (testbud#1190). A grandchild that left the group still holds the
+ * pipes, so past the deadline `close` gets a grace, then our ends of the pipes
+ * are cut. Out of the terminal's group, the child would miss a Ctrl-C, so
+ * while it runs SIGINT, SIGTERM and SIGHUP to this process kill its group
+ * first (`stopOnSignal`, the confined path's relay).
  */
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
-import { text } from "node:stream/consumers";
 
 import {
   terminationOfClose,
@@ -21,9 +29,13 @@ import {
   type ChildRun,
 } from "../core/child-run.js";
 import { runEffect } from "../core/effect-run.js";
+import { stopOnSignal } from "./srt-launch.io.js";
 
 /** The signal testbud's timer sends: the one a child cannot catch. */
 const KILL_SIGNAL = "SIGKILL";
+
+/** How long `close` may lag the kill before our ends of the pipes are cut. */
+const CLOSE_GRACE_MS = 1000;
 
 type Child = ChildProcessByStdio<null, Readable, Readable>;
 
@@ -50,6 +62,8 @@ interface Started {
   readonly settled: Promise<Settled>;
   readonly stdout: Promise<string>;
   readonly stderr: Promise<string>;
+  /** Stop relaying this process's signals to the child's group. */
+  readonly unrelay: () => void;
 }
 
 /** The facts the run ended with, before they are read into a {@link ChildRun}. */
@@ -72,6 +86,7 @@ export async function runChild(req: ChildRequest): Promise<ChildRun> {
       (started) =>
         Effect.sync(() => {
           stop(started.child);
+          started.unrelay();
         }),
     ),
   );
@@ -94,7 +109,7 @@ function watched(
   );
 }
 
-/** At the deadline: kill the child if it still runs, then wait for its end. */
+/** At the deadline: kill the child's group, then wait (bounded) for its end. */
 function pastDeadline(
   Effect: Readonly<EffectApi>,
   started: Started,
@@ -102,7 +117,7 @@ function pastDeadline(
 ): Readonly<Effect<Ended>> {
   return Effect.sync(() => stop(started.child)).pipe(
     Effect.flatMap((killed) =>
-      settled.pipe(
+      graced(Effect, started.child, settled).pipe(
         Effect.map(
           (s): Ended => ({
             started,
@@ -115,28 +130,67 @@ function pastDeadline(
   );
 }
 
-/** Spawn the child and start reading its end and its streams. */
+/**
+ * The child's end once its group is killed. A grandchild that left the group
+ * can still hold the pipes; past the grace our ends are cut, which lets
+ * `close` come (the child itself is dead by then).
+ */
+function graced(
+  Effect: Readonly<EffectApi>,
+  child: Readonly<Child>,
+  settled: Readonly<Effect<Settled>>,
+): Readonly<Effect<Settled>> {
+  return settled.pipe(
+    Effect.timeoutOrElse({
+      duration: CLOSE_GRACE_MS,
+      orElse: () =>
+        Effect.sync(() => {
+          child.stdout.destroy();
+          child.stderr.destroy();
+        }).pipe(Effect.flatMap(() => settled)),
+    }),
+  );
+}
+
+/** Spawn the child as the leader of its own group and start reading its end and its streams. */
 function start(req: ChildRequest): Started {
   const child = spawn(req.binary, [...req.args], {
     cwd: req.cwd,
     env: req.env,
     stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
   });
   return {
     child,
     settled: settledOf(child),
     stdout: textOf(child.stdout),
     stderr: textOf(child.stderr),
+    unrelay: stopOnSignal(() => {
+      killGroup(child.pid);
+    }),
   };
 }
 
 /**
- * All of a stream's text, or "" when the stream errors. A stream read early
- * and awaited only on some paths must never reject unhandled: that would end
- * the process, the crash this module exists to prevent.
+ * The text a stream gave before it ended, broke or was cut, never a
+ * rejection: a stream read early and awaited only on some paths must never
+ * reject unhandled, since that would end the process, the crash this module
+ * exists to prevent. A run cut at its deadline keeps what it printed.
  */
 export function textOf(stream: Readonly<Readable>): Promise<string> {
-  return text(stream).catch(() => "");
+  // eslint-disable-next-line functional/prefer-immutable-types -- a capture buffer accumulates by nature.
+  const chunks: Buffer[] = [];
+  return new Promise((resolve) => {
+    stream.on("data", (chunk: Buffer | string) => {
+      // eslint-disable-next-line functional/immutable-data -- the read's own buffer, local to this call.
+      chunks.push(Buffer.from(chunk));
+    });
+    // `close` follows an error, so the error itself needs only a listener.
+    stream.on("error", () => undefined);
+    stream.on("close", () => {
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+  });
 }
 
 /**
@@ -161,14 +215,26 @@ function settledOf(child: Readonly<Child>): Promise<Settled> {
 }
 
 /**
- * Kill the child if it has not exited; true only when this call sent the
- * kill, so a child that died before the deadline is never read as timed out.
- * TODO(#1190): this kills only the child, not its process group: a grandchild
- * that holds stdout open keeps `close` from coming after the kill.
+ * Kill the child's whole group, the child itself first if it has not exited;
+ * true only when this call killed the child, so a child that died before the
+ * deadline is never read as timed out. The group goes even when the child is
+ * gone: its grandchildren may still hold the pipes.
  */
 function stop(child: Readonly<Child>): boolean {
-  if (child.exitCode !== null || child.signalCode !== null) return false;
-  return child.kill(KILL_SIGNAL);
+  const running = child.exitCode === null && child.signalCode === null;
+  const killed = running && child.kill(KILL_SIGNAL);
+  killGroup(child.pid);
+  return killed;
+}
+
+/** SIGKILL the process group `pid` leads; a group already gone is fine. */
+function killGroup(pid: number | undefined): void {
+  if (pid === undefined) return;
+  try {
+    process.kill(-pid, KILL_SIGNAL);
+  } catch {
+    // ESRCH: every process of the group has exited.
+  }
 }
 
 /** The run's result, once both streams are read. */
