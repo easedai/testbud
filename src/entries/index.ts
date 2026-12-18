@@ -359,8 +359,6 @@ export type {
 } from "../eval.js";
 // Named in RunUsage and ParsedModelRun: a fact the harness may not report.
 export type { Reported } from "../core/reported.js";
-// Wraps every public union that may gain arms in a minor release.
-export type { Open } from "../core/open.js";
 // Named in EvalSpec.interceptTools, EvalSpec.cache and EvalSpec.lock.
 export type { ToolIntercept } from "../tool-intercept.js";
 export type { CacheMode } from "../eval-cache.js";

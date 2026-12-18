@@ -9,7 +9,6 @@ import {
   type AnyReport,
 } from "./eval-entry.js";
 import { CannotTellError } from "./core/cannot-tell-error.js";
-import type { Open } from "./core/open.js";
 
 /**
  * The exit code of an `incomplete` eval: its evidence is missing (runs were
@@ -36,7 +35,7 @@ export const INCOMPLETE_EXIT_CODE = 3;
  *
  * @public
  */
-export type EvalOutcome<R = AnyReport> = Open<
+export type EvalOutcome<R = AnyReport> =
   | { readonly kind: "passed"; readonly report: R }
   | { readonly kind: "measured"; readonly report: R }
   | {
@@ -47,8 +46,7 @@ export type EvalOutcome<R = AnyReport> = Open<
     }
   | { readonly kind: "incomplete"; readonly message: string }
   | { readonly kind: "skipped"; readonly reason: string }
-  | { readonly kind: "refused"; readonly message: string }
->;
+  | { readonly kind: "refused"; readonly message: string };
 
 /** The exit code `testbud eval` gives each outcome. Pure. */
 export function exitCodeOf(outcome: EvalOutcome<unknown>): number {

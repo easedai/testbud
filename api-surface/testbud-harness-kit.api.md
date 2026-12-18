@@ -936,16 +936,14 @@ export interface RunEnvPolicy {
     readonly sessionIdentity: readonly string[];
 }
 
-// Warning: (ae-forgotten-export) The symbol "Open" needs to be exported by the entry point kit.d.ts
-//
 // @public
-export type RunModelDefault = Open<{
+export type RunModelDefault = {
     readonly kind: "passed";
     readonly model: string;
 } | {
     readonly kind: "harness-picks";
     readonly why: string;
-}>;
+};
 
 // @public
 export interface RunOut {
@@ -1035,12 +1033,12 @@ export interface SkillFileOnDisk {
 }
 
 // @public
-export type SkillFiringSignal = Open<{
+export type SkillFiringSignal = {
     readonly kind: "event";
 } | {
     readonly kind: "inferred";
     readonly caveat: string;
-}>;
+};
 
 // @public
 export interface SkillListingBudget {

@@ -13,7 +13,6 @@ import type { Facts, SkillFacts, ToolCall } from "../harness-driver.js";
 import type { ConfineResult } from "../confine.js";
 import type { Reported } from "../reported.js";
 import * as Schema from "effect/Schema";
-import type { Open } from "../open.js";
 
 declare const agentBrand: unique symbol;
 
@@ -142,7 +141,7 @@ export interface RunRequest {
  *
  * @public
  */
-export type ShResult = Open<
+export type ShResult =
   | {
       readonly state: "exited";
       readonly exitCode: number;
@@ -150,8 +149,7 @@ export type ShResult = Open<
     }
   | { readonly state: "timed-out"; readonly afterMs: number }
   | { readonly state: "killed"; readonly signal: string }
-  | { readonly state: "not-started"; readonly why: string }
->;
+  | { readonly state: "not-started"; readonly why: string };
 
 /**
  * What `run.file` read: the file's text, no file there, or a file it could
@@ -160,11 +158,10 @@ export type ShResult = Open<
  *
  * @public
  */
-export type RunFile = Open<
+export type RunFile =
   | { readonly state: "present"; readonly text: AgentText }
   | { readonly state: "absent" }
-  | { readonly state: "unreadable"; readonly why: string }
->;
+  | { readonly state: "unreadable"; readonly why: string };
 
 /**
  * What one finished run carries. Only a run that COMPLETED reaches a scorer

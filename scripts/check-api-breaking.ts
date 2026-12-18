@@ -22,9 +22,9 @@ import { Schema } from "effect";
 import {
   breakingChanges,
   formatFinding,
-  openMarkerProblem,
-  type Opened,
+  openRegistryProblems,
 } from "./lib/api-breaking.ts";
+import type { OpenRegistry } from "./lib/api-open.ts";
 import { analyzerOptions, judge } from "./check-pr-title.ts";
 
 const DIR = "api-surface";
@@ -54,20 +54,31 @@ function reportsOnDisk(root: string): Map<string, string> {
 }
 
 /**
- * `api-surface/opened.json`: the unions a pull request may wrap in `Open<…>`
- * without a "!" title, by report file. A name belongs here only when its docs
- * already promised new arms; the entry is inert once the base carries `Open`.
+ * `api-surface/open.json`: the stable unions that may gain arms in a minor
+ * release, by report file (`scripts/lib/api-open.ts`). An absent file lists
+ * none.
  */
-const OpenedFile = Schema.Struct({
+const OpenFile = Schema.Struct({
   $comment: Schema.String,
-  opened: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  open: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 });
 
-function openedOnDisk(root: string): Opened {
-  const path = join(root, DIR, "opened.json");
-  if (!existsSync(path)) return {};
-  const text = readFileSync(path, "utf8");
-  return Schema.decodeUnknownSync(OpenedFile)(JSON.parse(text)).opened;
+const OPEN = `${DIR}/open.json`;
+
+const parseOpen = (text: string): OpenRegistry =>
+  Schema.decodeUnknownSync(OpenFile)(JSON.parse(text)).open;
+
+function openOnDisk(root: string): OpenRegistry {
+  const path = join(root, OPEN);
+  return existsSync(path) ? parseOpen(readFileSync(path, "utf8")) : {};
+}
+
+/** The list at a commit: what a pull request is judged against, never its own copy. */
+function openAt(commit: string): OpenRegistry {
+  const names = git("ls-tree", "--name-only", `${commit}:${DIR}`).split("\n");
+  return names.includes("open.json")
+    ? parseOpen(git("show", `${commit}:${OPEN}`))
+    : {};
 }
 
 /**
@@ -100,16 +111,11 @@ async function main(): Promise<number> {
     return 2;
   }
   const head = reportsOnDisk(process.cwd());
-  const marker = openMarkerProblem(head);
-  if (marker !== undefined) {
-    console.error(`✗ api-breaking: ${marker} (src/core/open.ts)`);
-    return 2;
-  }
-  const findings = breakingChanges(
-    reportsAt(mergeBase),
-    head,
-    openedOnDisk(process.cwd()),
-  );
+  const open = { base: openAt(mergeBase), head: openOnDisk(process.cwd()) };
+  const problems = openRegistryProblems(head, open.head);
+  for (const p of problems) console.error(`✗ api-breaking: ${p}`);
+  if (problems.length > 0) return 2;
+  const findings = breakingChanges(reportsAt(mergeBase), head, open);
   const at = `${values.base} (${mergeBase.slice(0, 7)})`;
   if (findings.length === 0) {
     console.log(

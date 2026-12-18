@@ -21,7 +21,6 @@
  */
 import type { EvalDriver, Trace } from "./eval-driver.js";
 import type { SkillFacts } from "./harness-driver.js";
-import type { Open } from "./open.js";
 
 /**
  * Whether a REAL model is reachable for the executing tiers, and on whose bill.
@@ -72,10 +71,9 @@ export type ModelAccess =
  *
  * @public
  */
-export type SkillFiringSignal = Open<
+export type SkillFiringSignal =
   | { readonly kind: "event" }
-  | { readonly kind: "inferred"; readonly caveat: string }
->;
+  | { readonly kind: "inferred"; readonly caveat: string };
 
 /**
  * The executing tiers' driver for one harness.
@@ -169,10 +167,9 @@ export interface HarnessLiveDriver {
  *
  * @public
  */
-export type RunModelDefault = Open<
+export type RunModelDefault =
   | { readonly kind: "passed"; readonly model: string }
-  | { readonly kind: "harness-picks"; readonly why: string }
->;
+  | { readonly kind: "harness-picks"; readonly why: string };
 
 /**
  * What a run gets when neither its request nor its eval names it. The adapter
