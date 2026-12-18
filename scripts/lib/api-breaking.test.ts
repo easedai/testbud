@@ -266,7 +266,61 @@ describe("breakingChanges: what fails", () => {
   });
 });
 
-describe("breakingChanges: release tags", () => {
+const CLASS = `// @public
+export class Store {
+    constructor(dir: string);
+    read(key: string): string;
+}`;
+
+describe("breakingChanges: classes, overload order and release tags", () => {
+  it("fails a required instance member added to a stable class", () => {
+    // Guards: TypeScript compares classes by structure, so a literal typed as
+    // the class, or a class that \`implements\` it, stops compiling.
+    const head = CLASS.replace("}", "    write(key: string): void;\n}");
+    expect(kinds(diff(CLASS, head))).toEqual(["Store:member-added-required"]);
+  });
+
+  it("passes an optional or static member, and a constructor overload, added to a class", () => {
+    // Guards: none of the three is on the instance type a caller builds.
+    for (const added of [
+      "    size?: number;",
+      "    static open(dir: string): Store;",
+      "    constructor(dir: string, mode: number);",
+    ])
+      expect(diff(CLASS, CLASS.replace("}", `${added}\n}`))).toEqual([]);
+  });
+
+  it("fails a class member removed or changed", () => {
+    // Guards: class members are compared like an interface's.
+    expect(
+      kinds(diff(CLASS, CLASS.replace("    read(key: string): string;\n", ""))),
+    ).toEqual(["Store:member-removed"]);
+    expect(
+      kinds(
+        diff(CLASS, CLASS.replace("read(key: string)", "read(key: number)")),
+      ),
+    ).toEqual(["Store:member-changed"]);
+  });
+
+  it("fails overloads reordered, at the top level and on a member", () => {
+    const a = "// @public\nexport function f(a: string): string;";
+    const b = "// @public\nexport function f(a: unknown): number;";
+    // Guards: a call resolves to the first overload that fits, so swapping two
+    // changes what an existing call returns.
+    expect(kinds(diff(`${a}\n\n${b}`, `${b}\n\n${a}`))).toEqual([
+      "f:overloads-reordered",
+    ]);
+    const two = CLASS.replace(
+      "    read(key: string): string;",
+      "    read(key: string): string;\n    read(key: unknown): number;",
+    );
+    const swapped = CLASS.replace(
+      "    read(key: string): string;",
+      "    read(key: unknown): number;\n    read(key: string): string;",
+    );
+    expect(kinds(diff(two, swapped))).toEqual(["Store:overloads-reordered"]);
+  });
+
   it("fails a stable export or member demoted to @beta, @alpha or @internal", () => {
     // Guards: withdrawing the promise is the break; without it the next pull
     // request could remove the export with no finding.

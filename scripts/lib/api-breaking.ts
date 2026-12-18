@@ -19,9 +19,14 @@
  *     the import path a user wrote stops resolving);
  *   - an interface or object-type member removed, made required, made optional,
  *     or changed, or a required member added;
+ *   - a class member removed or changed, or a required instance member added
+ *     (TypeScript compares classes by structure, so an object literal or an
+ *     `implements` clause written against the class stops compiling);
  *   - a function, method or constructor whose parameter list changed other than
  *     by appending optional parameters, or whose return type changed;
- *   - an overload removed or changed;
+ *   - an overload removed or changed, or the overloads reordered (a call
+ *     resolves to the first overload that fits, so the order is part of the
+ *     signature);
  *   - a stable declaration or member DEMOTED to `@beta`, `@alpha` or
  *     `@internal`: withdrawing the promise is the break, since a later pull
  *     request may then change or remove it with no finding.
@@ -33,7 +38,8 @@
  * NOT FINDINGS: an added declaration, an added optional member, an appended
  * optional parameter, an optional member added to an inline object type (a
  * parameter's options bag, a type alias's body, or one arm of a union whose
- * arms are otherwise unchanged), a new overload, a member or declaration that was `@beta`,
+ * arms are otherwise unchanged), an optional or static member or a constructor
+ * added to a class, a new overload, a member or declaration that was `@beta`,
  * `@alpha`, `@deprecated` or `experimental_` at the base, a doc-comment or
  * warning-comment change, and deprecating a stable declaration in place.
  */
@@ -53,6 +59,7 @@ export type Reason =
       readonly member: string;
       readonly tag: string;
     }
+  | { readonly kind: "overloads-reordered"; readonly member?: string }
   | { readonly kind: "demoted"; readonly tag: string }
   | { readonly kind: "signature-changed" }
   | { readonly kind: "changed" };
@@ -335,8 +342,11 @@ function aliasCompatible(
 
 /**
  * Base nodes against head nodes of one name (overloads included): every base
- * node must survive in the head, unchanged or grown additively. A head node
- * no base node maps to is a new overload, which breaks no existing call.
+ * node must survive in the head, unchanged or grown additively, and in the
+ * same order, since a call resolves to the first overload that fits. A head
+ * node no base node maps to is a new overload, which breaks no existing call.
+ * Each base node takes the earliest head node after the previous one's, which
+ * finds an in-order match whenever one exists.
  */
 function nodesCompatible(
   base: readonly ts.Node[],
@@ -344,8 +354,22 @@ function nodesCompatible(
   head: readonly ts.Node[],
   hs: ts.SourceFile,
 ): boolean {
-  return base.every((b) => head.some((h) => nodeCompatible(b, bs, h, hs)));
+  let at = 0;
+  for (const b of base) {
+    const i = head.findIndex((h, j) => j >= at && nodeCompatible(b, bs, h, hs));
+    if (i < 0) return false;
+    at = i + 1;
+  }
+  return true;
 }
+
+/** Every base node survives, in some order: with `nodesCompatible` false, a reorder. */
+const nodesSurvive = (
+  base: readonly ts.Node[],
+  bs: ts.SourceFile,
+  head: readonly ts.Node[],
+  hs: ts.SourceFile,
+): boolean => base.every((b) => head.some((h) => nodeCompatible(b, bs, h, hs)));
 
 const memberStable = (m: Member, s: ts.SourceFile): boolean =>
   isStable(memberKey(m, s), tagsOf(m, s));
@@ -381,6 +405,8 @@ function memberReason(
   const tag = demotion(new Set(h.flatMap((m) => [...tagsOf(m, hs)])));
   if (tag) return { kind: "member-demoted", member: key, tag };
   if (nodesCompatible(b, bs, h, hs)) return undefined;
+  if (nodesSurvive(b, bs, h, hs))
+    return { kind: "overloads-reordered", member: key };
   const [bm] = b;
   const [hm] = h;
   if (b.length === 1 && h.length === 1 && bm && hm) {
@@ -407,18 +433,26 @@ function memberReasons(
     const r = memberReason(key, ms, bs, h.get(key), hs);
     return r ? [r] : [];
   });
-  // A class is built by its constructor, never by an object literal, so a new
-  // class member breaks nobody; a new required interface member breaks every
-  // caller that builds the object.
-  const added = isClass
-    ? []
-    : [...h]
-        .filter(([key, ms]) => !b.has(key) && !ms.every(isOptionalMember))
-        .map(
-          ([key]): Reason => ({ kind: "member-added-required", member: key }),
-        );
+  // A new required member breaks every caller that builds the object: an
+  // object literal typed as an interface, and, as TypeScript compares classes
+  // by structure, one typed as a class or a class that `implements` it. A
+  // class's constructor and static members are not on its instances' type.
+  const added = [...h]
+    .filter(([key, ms]) => !b.has(key) && !ms.every(isOptionalMember))
+    .filter(([, ms]) => !isClass || ms.some(isInstanceMember))
+    .map(([key]): Reason => ({ kind: "member-added-required", member: key }));
   return [...changed, ...added];
 }
+
+/** A class member on its instances' type: not the constructor, not static. */
+const isInstanceMember = (m: Member): boolean =>
+  !ts.isConstructorDeclaration(m) &&
+  !(
+    ts.canHaveModifiers(m) &&
+    (ts.getModifiers(m) ?? []).some(
+      (k) => k.kind === ts.SyntaxKind.StaticKeyword,
+    )
+  );
 
 /** The members of a declaration whose shape is a member list, if it is one. */
 function membersOf(n: ts.Statement):
@@ -480,6 +514,8 @@ function changeReasons(base: Decl, head: Decl): Reason[] {
   }
   if (nodesCompatible(base.nodes, base.source, head.nodes, head.source))
     return [];
+  if (nodesSurvive(base.nodes, base.source, head.nodes, head.source))
+    return [{ kind: "overloads-reordered" }];
   const fn = base.nodes.every(isSignature) && head.nodes.every(isSignature);
   return [fn ? { kind: "signature-changed" } : { kind: "changed" }];
 }
@@ -529,6 +565,10 @@ export function formatFinding(f: Finding): string {
       return `${at} — member \`${f.reason.member}\` changed`;
     case "member-demoted":
       return `${at} — member \`${f.reason.member}\` demoted to ${f.reason.tag}`;
+    case "overloads-reordered":
+      return f.reason.member === undefined
+        ? `${at} — overloads reordered (a call resolves to the first that fits)`
+        : `${at} — overloads of member \`${f.reason.member}\` reordered (a call resolves to the first that fits)`;
     case "demoted":
       return `${at} — stable export demoted to ${f.reason.tag}`;
     case "signature-changed":
