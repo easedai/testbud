@@ -11,7 +11,7 @@
  *     "1 if the plan lists concrete, ordered steps; else 0." }).pass
  *
  * A judge that gives NO verdict (it could not start, timed out, exited
- * non-zero, reported an API error, or replied without a numeric score) is not
+ * non-zero, reported an API error, or replied without a score in 0..1) is not
  * a 0 and not a fail: `judge` throws {@link CannotTellError}, whose `why` names
  * the cause. Every runner counts that run as lost, never as a failing sample.
  *
@@ -25,7 +25,7 @@ import { refuseUnderForeignRunner } from "./core/foreign-runner.js";
 import { refuseOutsideRunner } from "./core/eval-load-phase.js";
 
 /**
- * The verdict `paid_judge` returns: a clamped score, whether it cleared the
+ * The verdict `paid_judge` returns: a score in [0, 1], whether it cleared the
  * threshold, and the model's one-line reason. Only ever a real verdict: a
  * judge that gave none throws `CannotTellError` instead. Fields may be added
  * in a minor release.
@@ -33,7 +33,7 @@ import { refuseOutsideRunner } from "./core/eval-load-phase.js";
  * @public
  */
 export interface JudgeResult {
-  /** Score in [0, 1] (clamped). */
+  /** Score in [0, 1]; a reply outside it is no verdict. */
   readonly score: number;
   /** score ≥ threshold (default 0.5). */
   readonly pass: boolean;
@@ -72,8 +72,6 @@ export type JudgeSpawn = (
 
 /** A `why` is one line, short enough for a report row. */
 const WHY_CAP = 200;
-
-const clamp01 = (n: number): number => Math.max(0, Math.min(1, n));
 
 const oneLine = (s: string): string => {
   const flat = s.replace(/\s+/g, " ").trim();
@@ -224,8 +222,9 @@ function wrapperError(stdout: string): string | undefined {
  * Read a verdict out of the grader's stdout — pure, so the reading is testable
  * without a model. Handles `claude --output-format json` (text wrapped in a
  * `result` field, or `is_error` on an API error), bare/prose-wrapped JSON,
- * clamping, and the pass threshold. A reply without a numeric score is no
- * verdict, never a 0.
+ * and the pass threshold. A reply without a numeric score, or with one
+ * outside 0..1 (a judge answering on a 0-100 scale), is no verdict: never a
+ * 0, and never clamped into a top grade.
  */
 export function readJudgeReply(stdout: string, threshold = 0.5): JudgeReading {
   if (stdout.trim() === "") return noVerdict("the judge returned no output");
@@ -240,7 +239,7 @@ export function readJudgeReply(stdout: string, threshold = 0.5): JudgeReading {
   );
 }
 
-/** The `{score, reason}` in the model's text, or no verdict without a finite score. */
+/** The `{score, reason}` in the model's text, or no verdict without a score in 0..1. */
 function readVerdict(text: string, threshold: number): JudgeReading {
   const verdict = firstJsonObject(text);
   const score = verdict?.score;
@@ -248,12 +247,15 @@ function readVerdict(text: string, threshold: number): JudgeReading {
     return noVerdict(
       `the judge's reply has no numeric score: ${oneLine(text)}`,
     );
-  const clamped = clamp01(score);
+  if (score < 0 || score > 1)
+    return noVerdict(
+      `the judge's score ${String(score)} is outside 0..1, so it cannot be read as a grade: ${oneLine(text)}`,
+    );
   return {
     kind: "verdict",
     result: {
-      score: clamped,
-      pass: clamped >= threshold,
+      score,
+      pass: score >= threshold,
       reason: typeof verdict?.reason === "string" ? verdict.reason : "",
     },
   };

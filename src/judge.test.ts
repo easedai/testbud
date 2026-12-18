@@ -33,12 +33,32 @@ test("parses a bare / prose-wrapped JSON verdict", () => {
   assert.deepEqual(v, { score: 0.3, pass: false, reason: "thin" });
 });
 
-test("respects a custom threshold and clamps the score into [0,1]", () => {
-  // Guards: pass is score ≥ threshold, and an out-of-range score is clamped.
+test("respects a custom threshold, and reads the ends of [0,1] as grades", () => {
+  // Guards: pass is score ≥ threshold.
   assert.equal(verdictOf('{"score":0.3}', 0.2).pass, true);
   assert.equal(verdictOf('{"score":0.3}', 0.5).pass, false);
-  assert.equal(verdictOf('{"score": 1.7}').score, 1);
-  assert.equal(verdictOf('{"score": -2}').score, 0);
+  // Guards: 0 and 1 are inside the scale, so they stay verdicts.
+  assert.equal(verdictOf('{"score": 1}').score, 1);
+  assert.equal(verdictOf('{"score": 0}').score, 0);
+});
+
+test("a score outside 0..1 is no verdict, never clamped into a grade", () => {
+  for (const stdout of ['{"score": 85}', '{"score": 1.7}', '{"score": -2}']) {
+    const r = readJudgeReply(stdout);
+    // Guards (P1): a judge answering on a 0-100 scale is not a top grade.
+    assert.equal(r.kind, "no-verdict", stdout);
+    assert.match(r.kind === "no-verdict" ? r.why : "", /outside 0\.\.1/);
+  }
+});
+
+test("judgeWith throws CannotTellError on an out-of-range score", () => {
+  const spawn: JudgeSpawn = () =>
+    res({ stdout: JSON.stringify({ result: '{"score": 85, "reason": "good"}' }) });
+  // Guards (P1): the run is lost, as with no verdict, never passed at 1.
+  assert.throws(
+    () => judgeWith(spawn, { output: "x", rubric: "r" }),
+    (e: unknown) => e instanceof CannotTellError && /outside 0\.\.1/.test(e.message),
+  );
 });
 
 test("a reply without a numeric score is no verdict, never a 0", () => {
