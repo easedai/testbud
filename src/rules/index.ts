@@ -536,7 +536,8 @@ export const RULES = [
     summary:
       "An instruction spec doesn't use the deprecated keyFiles (always-loaded file map).",
     detector: "findDeprecatedKeyFiles",
-    upstreamPrevention: "the @deprecated keyFiles field is removed in a future major",
+    upstreamPrevention:
+      "the @deprecated keyFiles field is removed in a future major",
   }),
 ] as const satisfies readonly (RuleSpec & { readonly group: RuleGroupName })[];
 

@@ -104,9 +104,6 @@ const promptOf = (opts: JudgeOptions): string =>
   `RUBRIC:\n${opts.rubric}\n\nOUTPUT:\n${opts.output}`;
 
 /* v8 ignore start -- the real process call; judgeWith holds the logic */
-const realSpawn: JudgeSpawn = (args, timeoutMs) =>
-  spawnSync("claude", [...args], { encoding: "utf-8", timeout: timeoutMs });
-
 /**
  * Grade `output` against `rubric` with a model. Synchronous (for a scorer or
  * `measure`). Throws {@link CannotTellError} when the judge gives no verdict,
@@ -116,9 +113,14 @@ const realSpawn: JudgeSpawn = (args, timeoutMs) =>
  */
 export function judge(opts: JudgeOptions): JudgeResult {
   // BEFORE the call: a refusal is the caller's mistake, never "no verdict".
+  // The spawn sits in this function so the guard is visibly beside it.
   refuseUnderForeignRunner("grading with `claude`");
   refuseOutsideRunner("grading with `claude`");
-  return judgeWith(realSpawn, opts);
+  return judgeWith(
+    (args, timeoutMs) =>
+      spawnSync("claude", [...args], { encoding: "utf-8", timeout: timeoutMs }),
+    opts,
+  );
 }
 /* v8 ignore stop */
 

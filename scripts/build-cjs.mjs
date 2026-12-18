@@ -112,29 +112,29 @@ const moduleRelativeMeta = (outfile) => ({
 });
 
 /**
- * The ES-module-only dependencies a module of testbud imports STATICALLY. Jest
- * would `require` them from the bundle and fail, so each is inlined; every
- * other package stays external. Only subpaths (`effect/Result`, and
- * `effect/Schema` for the eval lock's parsers): `effect` itself is loaded by
- * dynamic `import()` (`src/core/effect-run.ts` says why), and inlining it would
- * put the whole library into every bundle.
+ * The ES-module-only dependencies a module of testbud imports STATICALLY: every
+ * `effect/<subpath>`. Jest would `require` them from the bundle and fail, so
+ * each is inlined; every other package stays external. A prefix, not a list: a
+ * listed set went stale the day a module imported `effect/Cause`, and Jest
+ * caught it only after the build. `effect` itself is loaded by dynamic
+ * `import()` (`src/core/effect-run.ts` says why) and is not matched here, since
+ * inlining it would put the whole library into every bundle.
  */
-const INLINED = ["effect/Result", "effect/Schema"];
+const INLINED_PREFIX = /^effect\/./;
 
 /**
- * Inline {@link INLINED} into the bundle. A plugin's resolution wins over
- * `packages: "external"`, so every other package stays external.
+ * Inline every {@link INLINED_PREFIX} import into the bundle. A plugin's
+ * resolution wins over `packages: "external"`, so every other package stays
+ * external.
  *
  * @returns {import("esbuild").Plugin}
  */
 const inlineEsmOnly = () => ({
   name: "inline-esm-only",
   setup(b) {
-    b.onResolve({ filter: /^effect\// }, (args) =>
-      INLINED.includes(args.path)
-        ? { path: fileURLToPath(import.meta.resolve(args.path)) }
-        : undefined,
-    );
+    b.onResolve({ filter: INLINED_PREFIX }, (args) => ({
+      path: fileURLToPath(import.meta.resolve(args.path)),
+    }));
   },
 });
 

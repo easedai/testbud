@@ -113,9 +113,10 @@ throws: it would carry no coverage beside it.
 tool call, no skill fired, every usage fact unreported, no file), with the
 fields you give instead. Build a test's run with it rather than a literal:
 `Run` gains fields in minor releases, and `fakeRun` gives each a default.
-`fakeContext(case)` is the context a scorer gets beside the run, and
-`fakeIo({ plugin, skills, skillIds, files })` is the declared inputs your
-`cases(io)` and `task(case, io)` read.
+Its argument type is `FakeRunInput`: any `Run` field, with `output` as a
+plain string. `fakeContext(case)` is the context a scorer gets beside the
+run, and `fakeIo({ plugin, skills, skillIds, files })` (a `FakeIoInput`) is
+the declared inputs your `cases(io)` and `task(case, io)` read.
 
 ```ts
 import { experimental_skillFired } from "testbud/eval/score";
