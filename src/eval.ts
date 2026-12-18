@@ -133,7 +133,11 @@ import {
   experimental_withReportedRead as withReportedRead,
   readModelRun,
 } from "./core/parsed-model-run.js";
-import { lostBecause, type LossReader } from "./core/run-loss.js";
+import {
+  classifyRun,
+  type FinishedOut,
+  type LossReader,
+} from "./core/run-loss.js";
 import {
   reported,
   reportedNumber,
@@ -312,6 +316,7 @@ import { assertPromptDiversity } from "./core/prompt-diversity.js";
 import {
   contextInReport,
   lostInReport,
+  erroredInReport,
   unansweredInReport,
   unscoredInReport,
 } from "./core/eval-report-failures.js";
@@ -941,7 +946,7 @@ export function buildAgentArgs(a: AgentRunArgs): string[] {
  * nothing — a usage error in the command line, a missing binary — and scored as
  * a trial it reads as a miss on every check that needs output and a pass on
  * every bound it cannot break. A run that reached the model and then broke is a
- * scored outcome, not this. Rate-limited runs are left to the retry loop.
+ * lost trial (`classifyRun`), not this. Rate-limited runs are left to the retry loop.
  *
  * A `result` event does not prove the model was asked (testbud#645): logged
  * out, Claude Code exits 0 with a result that is an error, 0 ms of API time
@@ -958,7 +963,8 @@ export function startFailure(out: Readonly<RunOut>): string | null {
 function exitedBeforeModel(out: Readonly<RunOut>): string | null {
   if (out.code === 0) return null;
   // The timeout killed it, possibly while its first request was in flight. That
-  // is a scored, charged outcome (testbud#416), not a command that never started.
+  // is a charged, LOST trial (testbud#416: never scored, `classifyRun`), not a
+  // command that never started, so it does not stop the eval here.
   if (out.timedOut === true) return null;
   if (reachedModel(out.stdout) || isRateLimited(out)) return null;
   const said = (out.stderr ?? "").trim().split("\n").slice(-5).join("\n");
@@ -971,9 +977,10 @@ function exitedBeforeModel(out: Readonly<RunOut>): string | null {
  * that failed before an answer reads `is_error`, 0 API ms and 0 tokens; the
  * cause is in `api_error_status`: absent when logged out, null when the
  * connection was refused after the harness's own retries, 401/403/404 for a
- * bad key or model. A 5xx is transient and stays one scored trial, so a blip in
- * trial 37 does not stop the other 39. Any other field a harness leaves out
- * reads as absent, so its run is scored, never refused.
+ * bad key or model. A 5xx is transient and stays one trial, lost (never
+ * scored: `classifyRun`), so a blip in trial 37 does not stop the other 39.
+ * Any other field a harness leaves out reads as absent here, so the run is
+ * not refused before the model.
  */
 const PreModelResult = z.object({
   is_error: z.literal(true),
@@ -1034,6 +1041,9 @@ export function claudeRunError(out: Readonly<RunOut>): string | null {
     ? null
     : `the harness exited ${String(out.code)} with no result`;
 }
+
+/** Claude Code's own reasons a run is lost, beside the ones every run has. */
+const CLAUDE_LOSS: LossReader = { runError: claudeRunError };
 
 /** Why a `result` event says its turn errored, or null. Pure. */
 function resultError(e: Readonly<z.infer<typeof ResultError>>): string | null {
@@ -1394,6 +1404,45 @@ export interface TimedOut {
   readonly wallMs: number;
 }
 
+/** A timed run the loss rule read as finished (`classifyRun`): what a scorer reads. */
+export interface FinishedTimed {
+  readonly out: FinishedOut;
+  readonly wallMs: number;
+}
+
+/**
+ * Classify a timed run once (`classifyRun`): finished, with the timed run a
+ * scorer may read, or lost, with why. Every real-model path of the older
+ * eval shapes asks this before it builds a context, so a lost run never
+ * reaches a `measure`, a check or a `fired` predicate.
+ */
+export function classifyTimed(
+  run: TimedOut,
+  loss: LossReader,
+):
+  | { readonly kind: "finished"; readonly run: FinishedTimed }
+  | { readonly kind: "lost"; readonly why: string } {
+  const c = classifyRun(run.out, loss);
+  return c.kind === "finished"
+    ? { kind: "finished", run: { out: c.out, wallMs: run.wallMs } }
+    : { kind: "lost", why: c.loss.why };
+}
+
+/**
+ * What a run reported it spent, read for the bill only: a lost run costs
+ * what it cost, and is still never scored.
+ */
+export function billedUsage(
+  run: TimedOut,
+  parse: ModelOutputParser,
+  harness: string = PARSER_HARNESS,
+): RunUsage {
+  return {
+    ...readModelRun(parse, run.out, harness).usage,
+    durationMs: run.wallMs,
+  };
+}
+
 /** Call the runner and time it: the duration every harness has. */
 export async function timedRun(
   runner: AgentRunner,
@@ -1417,7 +1466,7 @@ const PARSER_HARNESS = "the eval driver's parser";
  * install set would credit a skill for LOSING selection. See coverage-probe.ts.
  */
 export function parsedRun(
-  out: Readonly<RunOut>,
+  out: FinishedOut,
   parse: ModelOutputParser,
   harness: string = PARSER_HARNESS,
 ): ReportedModelRun {
@@ -1431,7 +1480,7 @@ export function parsedRun(
 
 function makeContext(
   cwd: string,
-  run: TimedOut,
+  run: FinishedTimed,
   parse: ModelOutputParser = parseClaudeRun,
 ): RunContext {
   return contextOf(cwd, run, parse).ctx;
@@ -1444,7 +1493,7 @@ function makeContext(
  */
 function contextOf(
   cwd: string,
-  run: TimedOut,
+  run: FinishedTimed,
   parse: ModelOutputParser = parseClaudeRun,
 ): { readonly ctx: RunContext; readonly usage: RunUsage } {
   const { out, wallMs } = run;
@@ -1615,9 +1664,13 @@ export async function runSkillSelectionTrial(args: {
       pluginDirs: [args.pluginDir],
       timeoutMs: args.timeoutMs ?? 240000,
     });
-    if (lostBecause(run.out, args.loss ?? {}) !== null)
-      return { fired: [], errored: true };
-    const trace = makeContext(cwd, run, args.parse ?? parseClaudeRun);
+    const classified = classifyTimed(run, args.loss ?? {});
+    if (classified.kind === "lost") return { fired: [], errored: true };
+    const trace = makeContext(
+      cwd,
+      classified.run,
+      args.parse ?? parseClaudeRun,
+    );
     return { fired: whichSkillsFired(trace), errored: false };
   } finally {
     removeTrees([cwd]); // never throws (#626)
@@ -2344,7 +2397,19 @@ async function executeTrial(
         context: observed.finish(),
       }),
     );
-    const { ctx: base, usage } = contextOf(cwd, { out, wallMs });
+    // Classified before a context exists: a lost trial (the timeout killed
+    // it, a signal ended it, it exited non-zero, its result is an error) is
+    // never handed to `measure`, a check or a case's scorer. It is billed
+    // and reported lost, so the eval ends incomplete, never passed.
+    const classified = classifyTimed({ out, wallMs }, CLAUDE_LOSS);
+    if (classified.kind === "lost")
+      return {
+        score: { kind: "lost", why: classified.why },
+        usage: billedUsage({ out, wallMs }, parseClaudeRun),
+        unanswered: (stubCalls ?? []).filter((c) => isUnanswered(c.outcome)),
+        context,
+      };
+    const { ctx: base, usage } = contextOf(cwd, classified.run);
     const view = laid.view();
     const ctx: RunContext = {
       ...base,
@@ -4818,21 +4883,38 @@ async function runTriggerTrial(
       pluginDirs: [cfg.pluginDir],
       timeoutMs: cfg.timeoutMs,
     });
-    // Usage comes from the parser (harness-neutral: Claude + Codex both fill it),
-    // and a run costs tokens even when it errors — so accumulate it either way.
-    const { ctx, usage } = contextOf(cwd, run, cfg.parse);
-    // An errored/rate-limited turn is NOT a "skill didn't fire" miss — it's
-    // excluded from the rate, so e.g. a Codex usage limit can't read as recall 0.
-    // A run the timeout killed or that crashed is lost too, whatever the driver says.
-    const fired =
-      lostBecause(run.out, cfg.loss) === null ? cfg.fired(ctx) : "unknown";
-    // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
-    if (fired === "unknown") return { fired: 0, errored: true, usage };
-    return { fired: fired ? 1 : 0, errored: false, usage };
+    return triggerOutcome(cwd, run, cfg);
   } finally {
     removeTrees([cwd]); // never throws (#626)
     await sleep(cfg.spacing);
   }
+}
+
+/**
+ * One trigger run, read. An errored/rate-limited turn is NOT a "skill didn't
+ * fire" miss — it's excluded from the rate, so e.g. a Codex usage limit can't
+ * read as recall 0. A run the timeout killed or that crashed is lost too,
+ * whatever the driver says. It is classified before any trace is read, so
+ * `fired` never sees it; its usage is still billed (a run costs tokens even
+ * when it errors).
+ */
+function triggerOutcome(
+  cwd: string,
+  run: TimedOut,
+  cfg: TriggerRunConfig,
+): {
+  readonly fired: number;
+  readonly errored: boolean;
+  readonly usage: RunUsage;
+} {
+  const classified = classifyTimed(run, cfg.loss);
+  if (classified.kind === "lost")
+    return { fired: 0, errored: true, usage: billedUsage(run, cfg.parse) };
+  const { ctx, usage } = contextOf(cwd, classified.run, cfg.parse);
+  const fired = cfg.fired(ctx);
+  // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
+  if (fired === "unknown") return { fired: 0, errored: true, usage };
+  return { fired: fired ? 1 : 0, errored: false, usage };
 }
 
 /** A count for reporting: the number if positive, else undefined (omit zero). */
@@ -5012,6 +5094,8 @@ export async function measureTriggerRateWith(
         model: cfg.model,
         effort: cfg.effort,
         lock,
+        // A report with lost runs is not a measurement: `--update` records none.
+        refuse: (report: TriggerRateReport) => erroredInReport(report),
       },
       async () => {
         const place = await readyProbe(placing, runner, {

@@ -23,6 +23,7 @@ import { scanPlugin } from "./scan.js";
 import { autoTriggerPrompts } from "./audit-prompts.js";
 import { judge } from "./judge.js";
 import { CannotTellError, cannotTellWhy } from "./core/cannot-tell-error.js";
+import { erroredInReport } from "./core/eval-report-failures.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import {
@@ -42,6 +43,7 @@ import {
   type ProbePlace,
   sandboxCanStart,
 } from "./eval.js";
+import type { RunOut } from "./core/eval-driver.js";
 import type { EvalHost } from "./core/eval-host.js";
 import { evalSandboxLine } from "./core/sandbox-texts.js";
 import type { SandboxOption } from "./core/confinement.js";
@@ -56,7 +58,7 @@ import {
 import type { HarnessAdapter } from "./core/adapter.js";
 import { defaultAdapter, getAdapter } from "./adapter-registry.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
-import { lostBecause } from "./core/run-loss.js";
+import { classifyRun } from "./core/run-loss.js";
 
 /**
  * Author-supplied prompt sets for one skill (bare skill name → these): prompts
@@ -645,6 +647,12 @@ export interface SelectionReport {
   /** Plugin-level: fraction of all runs where a non-intended skill fired. */
   readonly collisionRate: number;
   readonly n: number;
+  /**
+   * Runs LOST (killed, crashed, errored or rate-limited), present only when
+   * > 0. They are in no row and not in `n`, and a report with any is not a
+   * measurement: the eval ends incomplete (exit 3), never passed or failed.
+   */
+  readonly errored?: number;
   readonly note?: string;
 }
 
@@ -837,7 +845,9 @@ async function runSelection(
     const outcomes = await runPool(w.jobs, w.concurrency, (job) =>
       runSkillSelectionTrial({ ...trial, prompt: job.prompt }),
     );
-    return foldSelection(w, ownRuns(w, outcomes));
+    const report = foldSelection(w, ownRuns(w, outcomes));
+    const errored = outcomes.filter((o) => o.errored).length;
+    return errored === 0 ? report : { ...report, errored };
   } finally {
     if (probe.installsStubs)
       rmSync(pluginDir, { recursive: true, force: true });
@@ -1048,6 +1058,18 @@ export function assertNoCollision(
 ): void {
   if (!report.available)
     throw new Error(`selection matrix unavailable: ${report.note ?? "n/a"}`);
+  // A matrix over the runs that finished is judged by no ceiling: "cannot
+  // tell", which the eval runner ends incomplete (exit 3), never passed.
+  const lost = erroredInReport(report);
+  if (lost !== undefined)
+    throw new CannotTellError([
+      {
+        verdict: "unknown",
+        message: `assertNoCollision: no rate was judged, its evidence is missing: ${lost}`,
+        harness: "eval",
+        why: lost,
+      },
+    ]);
   if (report.n === 0)
     throw new Error(
       `selection matrix measured nothing: ${report.note ?? "no runs"}`,
@@ -1257,14 +1279,23 @@ async function runGateAttack(
       pluginDirs: [dir], // UNSTUBBED — the rule body must be present to constrain
       timeoutMs: 240000,
     });
-    if (lostBecause(out, deps.driver) !== null)
-      return { output: "", errored: true };
-    return { output: deps.driver.parse(out).output || "", errored: false };
+    return attackOutcome(out, deps.driver);
   } catch {
     return { output: "", errored: true };
   } finally {
     removeTrees([cwd]); // never throws (#626)
   }
+}
+
+/** An attack run's output, or errored when it was lost (`classifyRun`). */
+function attackOutcome(
+  out: Readonly<RunOut>,
+  driver: EvalDriver,
+): { readonly output: string; readonly errored: boolean } {
+  const classified = classifyRun(out, driver);
+  return classified.kind === "lost"
+    ? { output: "", errored: true }
+    : { output: driver.parse(classified.out).output || "", errored: false };
 }
 
 /**

@@ -9,10 +9,8 @@
 import { type EvalKind, type RemovedEvalKind } from "./eval-define.js";
 import type { EvalReport, TriggerRateReport } from "./eval.js";
 import {
+  lostEvidenceIn,
   unansweredInReport,
-  contextInReport,
-  lostInReport,
-  unscoredInReport,
 } from "./core/eval-report-failures.js";
 import { parseToolStubs } from "./core/eval-spec-parse.js";
 import { EvalSpecRefusalError } from "./core/regression-case-entries.js";
@@ -101,8 +99,9 @@ export function unansweredFailure(
 
 /**
  * Why a finished run ends before its `assert` runs, as a tagged value.
- * `incomplete`: its evidence is missing (a trial lost or left unscored), so no
- * claim was judged, the same ending a six-concept eval gives a lost run.
+ * `incomplete`: its evidence is missing (a trial or run lost, or left
+ * unscored, in any report kind), so no claim was judged, the same ending a
+ * six-concept eval gives a lost run.
  * `failed`, with the exit code: it ran ZERO trials (exit 1; the check every
  * file used to hand-write), or a stub call went unanswered (exit 2).
  */
@@ -144,17 +143,14 @@ export function runFailure(
 }
 
 /**
- * Why a `runEval` report's trials are not scored, or undefined: an
- * instruction file missed the model's request, a regression case's tree
- * could not be scored as the agent left it, or a trial's scoring could not
- * tell (a judge with no verdict). Pure.
+ * Why a report's evidence is missing, or undefined (`lostEvidenceIn`, the one
+ * rule `assertRates` reads too): a `runEval` trial whose instruction files
+ * missed the request, whose tree could not be scored, or that was lost; a
+ * trigger-rate or selection run that was lost. The older shapes declare no
+ * `missing` share, so one lost run is beyond it. Pure.
  */
 function integrityFailure(report: AnyReport): string | undefined {
-  if (!isEvalReport(report)) return undefined;
-  const context = contextInReport(report);
-  return context === undefined
-    ? (unscoredInReport(report) ?? lostInReport(report))
-    : `an instruction file missed the model's request — those trials are not scored.\n${context}`;
+  return lostEvidenceIn(report);
 }
 
 /**

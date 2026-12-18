@@ -1,15 +1,19 @@
 /**
  * Tests for `src/eval-outcome.ts`: the note `testbud eval` prints for files
- * whose evidence was lost, named apart from a failed claim.
+ * whose evidence was lost, named apart from a failed claim, and how a thrown
+ * `assert` ends a run.
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import {
+  exitCodeOf,
   failingEnd,
   incompleteNote,
   INCOMPLETE_EXIT_CODE,
+  thrownOutcome,
 } from "./eval-outcome.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
 
 test("incompleteNote names only the files that exited incomplete", () => {
   const note = incompleteNote([
@@ -65,4 +69,21 @@ test("failingEnd: nothing failing is none, a skip included", () => {
     ]),
     "none",
   );
+});
+
+test("an `assert` that cannot tell ends incomplete, exit 3, not a failed claim", () => {
+  const cannotTell = new CannotTellError([
+    { verdict: "unknown", message: "no verdict", harness: "judge", why: "x" },
+  ]);
+  const end = thrownOutcome(cannotTell, "t.eval.mjs", undefined);
+  // Guards (P1): "cannot tell" judged no claim: exit 3, never the exit 1 of a false one.
+  assert.equal(end.kind, "incomplete");
+  assert.equal(exitCodeOf(end), INCOMPLETE_EXIT_CODE);
+});
+
+test("an `assert` that throws anything else is a failed claim, exit 1", () => {
+  const end = thrownOutcome(new Error("rate too low"), "t.eval.mjs", undefined);
+  // Guards: an ordinary throw stays a failed claim, never softened to incomplete.
+  assert.equal(end.kind, "failed");
+  assert.equal(exitCodeOf(end), 1);
 });

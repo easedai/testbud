@@ -64,9 +64,9 @@ export function unscoredInReport(
 }
 
 /**
- * The author-facing failure for a report where a trial's scoring could not
- * tell (a judge that gave no verdict, a check the run carries no evidence
- * for), or undefined. Such a trial is in no rate, so the report is not a
+ * The author-facing failure for a report where a trial was lost: its run did
+ * not finish (`classifyRun`), or its scoring could not tell (a judge that
+ * gave no verdict, a check the run carries no evidence for), or undefined. Such a trial is in no rate, so the report is not a
  * measurement: the lock's refusal and `testbud eval` read this, like
  * {@link unscoredInReport}.
  */
@@ -80,5 +80,42 @@ export function lostInReport(
   );
   return lines.length === 0
     ? undefined
-    : `a trial's scoring could not tell, so it is in no rate:\n${lines.join("\n")}\n  Those trials are not scored: no lock is written, and the eval fails.`;
+    : `a trial was lost (its run did not finish, or its scoring could not tell), so it is in no rate:\n${lines.join("\n")}\n  Those trials are not scored: no lock is written, and the eval is incomplete.`;
+}
+
+/**
+ * The author-facing failure for a trigger-rate or selection report whose
+ * runs were lost (`errored`), or undefined. The older measurements declare no
+ * `missing` share, so one lost run is beyond it: the rate is over the runs
+ * that finished, and reading it as a pass or a fail would judge the runs
+ * nobody saw. Like {@link lostInReport}, the lock's refusal and
+ * `testbud eval` read this.
+ */
+export function erroredInReport(report: {
+  readonly errored?: number;
+}): string | undefined {
+  const errored = report.errored ?? 0;
+  return errored === 0
+    ? undefined
+    : `${String(errored)} run(s) were lost (killed, crashed, errored or rate-limited, or the check could not tell), so the rate is over the runs that finished.\n  Those runs are not scored: no lock is written, and the eval is incomplete.`;
+}
+
+/**
+ * Why a report's evidence is missing, so no claim over it may be judged, or
+ * undefined: an A/B report's instruction file that missed the request, its
+ * unscored case trials or its lost trials, or a trigger-rate or selection
+ * report's lost runs. THE one reading of lost evidence: `testbud eval`'s
+ * `runFailure` and `assertRates` both ask it, so a report cannot be
+ * incomplete to one and passing to the other.
+ */
+export function lostEvidenceIn(
+  report:
+    | Pick<EvalReport, "arms" | "experimental_regressionCases">
+    | { readonly errored?: number },
+): string | undefined {
+  if (!("arms" in report)) return erroredInReport(report);
+  const context = contextInReport(report);
+  return context === undefined
+    ? (unscoredInReport(report) ?? lostInReport(report))
+    : `an instruction file missed the model's request — those trials are not scored.\n${context}`;
 }

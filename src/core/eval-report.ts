@@ -349,10 +349,10 @@ export interface TriggerRateReport {
    */
   readonly namespace?: string;
   /**
-   * Runs EXCLUDED because the turn errored / was rate-limited (detected by the
-   * driver's `runError`), present only when > 0. These are NOT counted in `n` or
-   * as misses — so `rate` reflects only valid runs. A large `errored` relative to
-   * `n` means the measurement is thin (e.g. a Codex usage limit was hit); re-run.
+   * Runs LOST (the timeout killed them, they crashed, the turn errored or was
+   * rate-limited, or `fired` could not tell), present only when > 0. They are
+   * NOT counted in `n` or as misses, and a report with any is not a
+   * measurement: the eval ends incomplete (exit 3), never passed or failed.
    */
   readonly errored?: number;
   /** Cost / tokens SPENT across all runs (relevant + irrelevant) — feeds the cost summary. */

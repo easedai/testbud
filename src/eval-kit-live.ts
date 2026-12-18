@@ -33,7 +33,7 @@ import {
   type RunDefaults,
 } from "./core/live-driver.js";
 import { readModelRun } from "./core/parsed-model-run.js";
-import { lossOf } from "./core/run-loss.js";
+import { classifyRun } from "./core/run-loss.js";
 import {
   fileIn,
   installedDirs,
@@ -50,6 +50,7 @@ import {
   probePlan,
   readyProbe,
   timedRun,
+  type FinishedTimed,
   type ProbePlace,
   type TimedOut,
 } from "./eval.js";
@@ -129,7 +130,7 @@ function started(
 /** The `Run` the scorer reads: what the harness reported, and the live tree. */
 function runOf(
   o: LivePortOptions,
-  timed: TimedOut,
+  timed: FinishedTimed,
   at: Slot & { readonly timeoutMs: number },
 ): Run {
   const p = parsedRun(timed.out, o.live.evalDriver.parse, o.harness);
@@ -155,7 +156,7 @@ function runOf(
 
 /**
  * Run `request` in `at`; a lost run (killed, crashed, or a turn the harness
- * says errored: `lossOf`) is never scored, and billed what it reported.
+ * says errored: `classifyRun`) is never scored, and billed what it reported.
  * It is not retried: the eval's `missing` share is the declared room for a
  * lost run, and a rate-limited one left out of it makes the eval incomplete,
  * never passed.
@@ -166,18 +167,19 @@ async function runIn(
   at: Slot,
 ): Promise<Run> {
   const timed = await started(o, request, at);
-  const loss = lossOf(timed.out, o.live.evalDriver);
-  if (loss !== null)
+  const classified = classifyRun(timed.out, o.live.evalDriver);
+  if (classified.kind === "lost")
     throw new LostRun(
-      `the ${o.harness} run was lost: ${loss.why}`,
+      `the ${o.harness} run was lost: ${classified.loss.why}`,
       {
         ...readModelRun(o.live.evalDriver.parse, timed.out, o.harness).usage,
         durationMs: timed.wallMs,
       },
-      loss.cause,
+      classified.loss.cause,
     );
   const timeoutMs = request.timeoutMs ?? runDefaultsOf(o.live).timeoutMs;
-  return runOf(o, timed, { ...at, timeoutMs });
+  const finished = { out: classified.out, wallMs: timed.wallMs };
+  return runOf(o, finished, { ...at, timeoutMs });
 }
 
 /** Lay out `request`'s tree under `base`: its project and its settings file. */

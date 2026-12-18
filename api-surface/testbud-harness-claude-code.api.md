@@ -197,6 +197,7 @@ export interface SelectionOptions {
 export interface SelectionReport {
     readonly available: boolean;
     readonly collisionRate: number;
+    readonly errored?: number;
     readonly matrix: readonly (readonly number[])[];
     // (undocumented)
     readonly n: number;

@@ -8,6 +8,7 @@ import {
   UNANSWERED_STUB_VERB_EXIT,
   type AnyReport,
 } from "./eval-entry.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
 
 /**
  * The exit code of an `incomplete` eval: its evidence is missing (runs were
@@ -111,4 +112,33 @@ export function failingEnd(
   const failing = results.filter((r) => r.status === "fail");
   if (failing.some((r) => r.code !== INCOMPLETE_EXIT_CODE)) return "claim";
   return failing.length > 0 ? "incomplete" : "none";
+}
+
+/** An error as the text a person reads: its stack when it has one. Pure. */
+export function errorText(err: unknown): string {
+  return err instanceof Error ? (err.stack ?? err.message) : String(err);
+}
+
+/**
+ * How a description's `assert` that threw ends the run: `failed`, exit 1,
+ * except a `CannotTellError` (a claim with no evidence: `assertRates` over
+ * lost runs, a check that could not tell), which is `incomplete`, exit 3, as
+ * no claim was judged. Pure.
+ */
+export function thrownOutcome<R>(
+  err: unknown,
+  label: string,
+  report: R,
+): Extract<EvalOutcome<R>, { readonly kind: "failed" | "incomplete" }> {
+  return err instanceof CannotTellError
+    ? {
+        kind: "incomplete",
+        message: `✗ ${label}: incomplete, no claim judged — ${err.message}`,
+      }
+    : {
+        kind: "failed",
+        code: 1,
+        message: `✗ ${label}: assert failed — ${errorText(err)}`,
+        report,
+      };
 }

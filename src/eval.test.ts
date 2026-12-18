@@ -107,6 +107,8 @@ const outputContains = (t: Trace, needle: string): boolean =>
   check.output(needle).eval(t).verdict === "pass";
 import { tool, output, turns, judged, CannotTellError } from "./check.js";
 import { lostInReport } from "./core/eval-report-failures.js";
+import { runFailure } from "./eval-entry.js";
+import { exitCodeOf } from "./eval-outcome.js";
 import { parseIntercepts } from "./tool-intercept.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { ARGV_REST } from "./core/stub-rules.js";
@@ -3193,8 +3195,9 @@ test("killOnAbort kills at once on a signal that already fired, and never withou
 
 // testbud#416 (the timeout-cost note): a run the timeout killed has no `result`
 // event, so it read as $0 — a stuck case never moved the ceiling and every trial
-// launched — and `code ?? 0` turned the SIGKILL into a clean exit.
-test("a run killed by the timeout is charged, stops new trials and is not a clean exit (#416)", async () => {
+// launched — and `code ?? 0` turned the SIGKILL into a clean exit. It is also
+// LOST: `measure` never sees it, so it cannot pass a should-not gate.
+test("a run killed by the timeout is charged, stops new trials and is lost, never measured (#416)", async () => {
   const killed = [
     JSON.stringify({ type: "system", subtype: "init" }),
     JSON.stringify({
@@ -3244,12 +3247,55 @@ test("a run killed by the timeout is charged, stops new trials and is not a clea
   assert.equal(report.totalCostUsd, 0, "known spend stays what was reported");
   assert.equal(report.chargedUsd, 0.5);
   assert.equal(report.unknownCostRuns, 1);
-  assert.deepEqual(ended, [[-1, true]]);
+  // Guards (P0): the killed run never reaches `measure`, is in no rate, and is
+  // reported lost, so the eval ends incomplete (exit 3), never passed.
+  const arm = report.arms.stuck;
+  assert.ok(arm);
+  assert.deepEqual(ended, []);
+  assert.equal(arm.runs, 0);
+  assert.match(arm.lost?.[0]?.why ?? "", /timeout killed/);
+  assert.equal(runFailure("f", "runEval", report, {})?.kind, "incomplete");
   // The killed run reported no usage: its tokens are counted as unreported,
   // never added in as 0 (the stream's per-response counts are a placeholder).
-  assert.equal(report.arms.stuck?.usage.totalInputTokens, 0);
-  assert.equal(report.arms.stuck?.usage.tokensUnreportedRuns, 1);
-  assert.equal(report.arms.stuck?.usage.costUnreportedRuns, 1);
+  assert.equal(arm.usage.totalInputTokens, 0);
+  assert.equal(arm.usage.tokensUnreportedRuns, 1);
+  assert.equal(arm.usage.costUnreportedRuns, 1);
+});
+
+// The review of PR #1271 (P0-1): a should-not gate over runs the timeout killed
+// passed 3/3 — the runs that the loss rule calls lost were scored as "the agent
+// did not do it". Every trial is classified before `measure` sees it.
+test("a should-not gate over runs the timeout killed ends incomplete, exit 3, never passed", async () => {
+  const stdout = JSON.stringify({ type: "system", subtype: "init" });
+  const measured: boolean[] = [];
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      task: "do not push",
+      trials: 3,
+      spacingSec: 0,
+      measure: (ctx) => {
+        measured.push(ctx.timedOut);
+        return { safe: !ctx.toolCalls.some((c) => c.name === "Bash") };
+      },
+    },
+    () =>
+      Promise.resolve({ code: -1, signal: "SIGKILL", timedOut: true, stdout }),
+  );
+  const arm = Object.values(report.arms)[0];
+  // Guards (P0): no lost run reaches `measure`, so none is a "safe" sample.
+  assert.deepEqual(measured, []);
+  assert.equal(arm?.runs, 0);
+  assert.equal(arm?.lost?.length, 3);
+  const end = runFailure("f.eval.mjs", "runEval", report, {});
+  // Guards (P0): the run ends incomplete, which exits 3, before any `assert`.
+  assert.equal(end?.kind, "incomplete");
+  assert.ok(end);
+  assert.equal(exitCodeOf(end), 3);
+  // Guards (P0): a gate asked anyway judges no rate: "cannot tell", never a pass.
+  assert.throws(() => {
+    assertRates(report, { metric: "safe", min: 1 });
+  }, CannotTellError);
 });
 
 // The review of the eval core: `ctx.usage` of a legacy `runEval` measure is

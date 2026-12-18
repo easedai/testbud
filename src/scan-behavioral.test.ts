@@ -486,6 +486,37 @@ test("measureSelectionMatrixWith auto-derives prompts from descriptions (no --pr
   cleanupTmpDir(dir);
 });
 
+test("a selection matrix counts its lost runs, and its gate judges none of it", async () => {
+  // Every run whose prompt names baz exits non-zero: it is lost, never a row.
+  const lossy: EventFiringDriver = {
+    ...multiProbe,
+    evalDriver: {
+      runner: (a) =>
+        a.task.includes("baz")
+          ? Promise.resolve({ code: 1, stdout: "" })
+          : multiRunner(a),
+      parse: parseClaudeRun,
+    },
+  };
+  const dir = plugin();
+  const r = await fakeSelection(
+    diskView(dir),
+    {
+      foo: { prompts: ["just the foo", "the foo alone"] },
+      baz: { prompts: ["only the baz here", "baz alone"] },
+    },
+    lossy,
+  );
+  cleanupTmpDir(dir);
+  // Guards (P0): the lost runs are counted, never dropped in silence.
+  assert.equal(r.errored, 2);
+  assert.equal(r.n, 2);
+  // Guards (P0): the gate over a matrix with lost runs is "cannot tell".
+  assert.throws(() => {
+    assertNoCollision(r);
+  }, CannotTellError);
+});
+
 test("assertNoCollision passes a clean matrix, fails a hijack (naming the collider)", () => {
   const clean = buildSelectionReport(
     ["foo", "baz"],

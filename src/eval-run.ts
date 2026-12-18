@@ -22,8 +22,9 @@
  *      and ends `incomplete` (exit 3, no claim judged) one that missed its
  *      context, left a case trial unscored or lost a trial (`runFailure` in
  *      `./eval-entry.ts`);
- *   8. calls `assert(report)`; a throw is a failed run. With no `assert` the
- *      run ends `measured`, never `passed` (testbud#422).
+ *   8. calls `assert(report)`; a throw is a failed run, a `CannotTellError`
+ *      an incomplete one. With no `assert` the run ends `measured`, never
+ *      `passed` (testbud#422).
  */
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
@@ -66,7 +67,8 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalDef } from "./core/eval-kit/def.js";
 import type { KitRunMachine } from "./eval-kit-live.js";
 import { isKitForm, runKitForm } from "./eval-kit-run.js";
-import { exitCodeOf, type EvalOutcome } from "./eval-outcome.js";
+import { errorText, exitCodeOf, thrownOutcome } from "./eval-outcome.js";
+import type { EvalOutcome } from "./eval-outcome.js";
 
 export {
   exitCodeOf,
@@ -109,11 +111,6 @@ async function runDeclared(run: DeclaredRun): Promise<AnyReport> {
         { ...run, host },
       );
   }
-}
-
-/** An error as the text a person reads: its stack when it has one. */
-function errorText(err: unknown): string {
-  return err instanceof Error ? (err.stack ?? err.message) : String(err);
 }
 
 /** What {@link runDefinition} needs besides the description. */
@@ -190,8 +187,9 @@ async function runReady(
   say(reportText(report, spec, o.paint));
   const failure = runFailure(o.label, kind, report, spec);
   if (failure === undefined) return asserted(def, report, o.label);
-  warn(failure.message);
-  return failure.kind === "incomplete" ? failure : { ...failure, report };
+  return warned(
+    failure.kind === "incomplete" ? failure : { ...failure, report },
+  );
 }
 
 /** A description that passed every check made before a cent is spent. */
@@ -269,9 +267,11 @@ function skipped(def: EvalDefinition): EvalOutcome | undefined {
 }
 
 /**
- * Run the description's own `assert`; a throw is a failed run, exit 1. With no
- * `assert` the run is `measured`: said under the report, and told to the
- * runner so its summary does not count it as passed (testbud#422).
+ * Run the description's own `assert`; a throw ends the run as
+ * `thrownOutcome` says (`failed`, or `incomplete` when it could not tell).
+ * With no `assert` the run is `measured`: said under the report,
+ * and told to the runner so its summary does not count it as passed
+ * (testbud#422).
  */
 async function asserted(
   def: EvalDefinition,
@@ -289,7 +289,7 @@ async function asserted(
   try {
     await assert(report);
   } catch (err) {
-    return failed(1, `✗ ${label}: assert failed — ${errorText(err)}`, report);
+    return warned(thrownOutcome(err, label, report));
   }
   return { kind: "passed", report };
 }
@@ -303,9 +303,7 @@ async function runKit(
   lines.forEach(say);
   warnings.forEach(warn);
   if (end.kind === "measured") recordUngated();
-  if (end.kind === "refused" || end.kind === "incomplete") warn(end.message);
-  if (end.kind !== "failed") return end;
-  return failed(end.code, end.message, end.report);
+  return "message" in end ? warned(end) : end;
 }
 
 /** One line of the run's own output, on stdout. */
@@ -318,9 +316,14 @@ function warn(line: string): void {
   console.error(line);
 }
 
+/** Say an ending's message on stderr, and end with it. */
+function warned<const E extends { readonly message: string }>(end: E): E {
+  warn(end.message);
+  return end;
+}
+
 function refused(message: string): EvalOutcome<never> {
-  warn(message);
-  return { kind: "refused", message };
+  return warned({ kind: "refused", message });
 }
 
 function failed<R>(
@@ -328,8 +331,7 @@ function failed<R>(
   message: string,
   report: R | undefined,
 ): EvalOutcome<R> {
-  warn(message);
-  return { kind: "failed", code, message, report };
+  return warned({ kind: "failed", code, message, report });
 }
 
 /**

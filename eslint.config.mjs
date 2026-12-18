@@ -618,7 +618,7 @@ const ONE_EXIT_DOOR = ["exit", "exitCode"].map((property) => ({
 const ONE_LOSS_DOOR = {
   property: "runError",
   message:
-    "Ask lostBecause(out, driver) (src/core/run-loss.ts): a driver's runError only adds reasons, and a timeout kill or a non-zero exit is lost whatever it says.",
+    "Ask classifyRun(out, driver) (src/core/run-loss.ts): a driver's runError only adds reasons, and a timeout kill or a non-zero exit is lost whatever it says.",
 };
 
 export default [
@@ -1187,7 +1187,7 @@ export default [
   // processes with an exit protocol of their own (a hook's 2 is a block, a
   // harness skip is 77), not CLI verbs.
   //
-  // One loss door: whether a run was lost is `lostBecause` (src/core/run-loss.ts),
+  // One loss door: whether a run was lost is `classifyRun` (src/core/run-loss.ts),
   // which counts a timeout kill or a non-zero exit before a driver's `runError`,
   // so no caller can let a driver call a crashed run clean. Flat config replaces
   // the rule's options per block, so each block below restates what still holds

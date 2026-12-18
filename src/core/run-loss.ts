@@ -1,8 +1,17 @@
 /**
  * RUN LOSS: whether a real-model run is evidence a scorer may read, or a run
  * that was lost. The one rule every path that scores or counts a real run
- * decides by: the six-concept eval's run port, `measureTriggerRate`, the
- * selection runs, the audit's gate eval and its reference draft.
+ * decides by: `runEval`'s trials, the six-concept eval's run port,
+ * `measureTriggerRate`, the selection runs, the audit's gate eval and its
+ * reference draft.
+ *
+ * ONE SEAM, BEFORE ANY SCORER: {@link classifyRun} turns a raw run into a
+ * tagged value, finished or lost, and only its finished branch carries a
+ * {@link FinishedOut}. The trace reader every scorer reads through takes a
+ * `FinishedOut`, never a raw `RunOut`, so a path that would score a lost run
+ * does not type-check: loss is decided by the type of the input, not by a
+ * check each caller has to remember (three rounds of review found a shape
+ * that forgot it).
  *
  * WHY HERE AND NOT IN A DRIVER: loss used to be decided by each driver's
  * optional `runError` alone, and a driver can only name the failures it knows
@@ -23,6 +32,8 @@
  *
  * Pure.
  */
+import type { Opaque } from "ts-essentials";
+
 import type { EvalDriver, RunOut } from "./eval-driver.js";
 
 /** The part of a driver that can add a reason a run is lost. */
@@ -79,10 +90,33 @@ export function lossOf(out: Readonly<RunOut>, driver: LossReader): Loss | null {
   return processLoss(out) ?? harness();
 }
 
-/** Why `out` is a lost run, or null when it is evidence ({@link lossOf}'s sentence). */
-export function lostBecause(
+/**
+ * A run the loss rule read as finished: the only run a trace reader, a
+ * measure or a scorer takes. Made by {@link classifyRun} alone.
+ */
+export type FinishedOut = Opaque<Readonly<RunOut>, "FinishedOut">;
+
+/**
+ * A raw run, classified once: `finished`, evidence a scorer may read, or
+ * `lost`, with what ended it. A lost run keeps its raw output for what it
+ * billed, which is never a score.
+ */
+export type ClassifiedRun =
+  | { readonly kind: "finished"; readonly out: FinishedOut }
+  | {
+      readonly kind: "lost";
+      readonly loss: Loss;
+      readonly out: Readonly<RunOut>;
+    };
+
+/** Classify `out` by {@link lossOf}: the one door to a {@link FinishedOut}. */
+export function classifyRun(
   out: Readonly<RunOut>,
   driver: LossReader,
-): string | null {
-  return lossOf(out, driver)?.why ?? null;
+): ClassifiedRun {
+  const loss = lossOf(out, driver);
+  return loss === null
+    ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the brand's one door: `lossOf` just found this run finished.
+      { kind: "finished", out: out as FinishedOut }
+    : { kind: "lost", loss, out };
 }

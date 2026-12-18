@@ -52,6 +52,20 @@ import {
 import { measureSelectionMatrixLocked } from "./eval-selection-lock.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
 
+/** Run `def` as `testbud eval <label>` would, with `more` options on top. */
+const runAs = (
+  def: object,
+  label = "t.eval.mjs",
+  more: Partial<Parameters<typeof runDefinition>[1]> = {},
+) =>
+  runDefinition(def, {
+    label,
+    trials: undefined,
+    host: undefined,
+    viewOf: diskView,
+    ...more,
+  });
+
 const failedWith = (code: number): EvalOutcome => ({
   kind: "failed",
   code,
@@ -91,63 +105,70 @@ test("a malformed case list is refused before skipIf runs", async () => {
       return "no agent binary here";
     },
   };
-  const outcome = await runDefinition(definition, {
-    label: "cases.eval.mjs",
-    trials: undefined,
-    host: undefined,
-    viewOf: diskView,
-  });
+  const outcome = await runAs(definition, "cases.eval.mjs");
   // Guards: a file that skips on this machine still shows its broken case list.
   assert.equal(outcome.kind, "refused");
   assert.deepEqual(skips, []);
 });
 
+/** A finished fake run: one turn, nothing fired, no usage reported. */
+const FAKE_RUN = {
+  turns: { state: "reported", value: 1 },
+  output: "",
+  replies: { observable: true, items: [] },
+  toolCalls: [],
+  hooks: { observable: true, declared: [], fired: [] },
+  subagents: [],
+  usage: {
+    costUsd: { state: "unreported", harness: "fake", why: "a fake run" },
+    tokens: { state: "unreported", harness: "fake", why: "a fake run" },
+    cacheTokens: { state: "unreported", harness: "fake", why: "a fake run" },
+  },
+} as const;
+
+/** A trigger-rate description on a fake runner whose runs exit with `code()`. */
+const triggerDefinition = (
+  o: { trials: number; code: () => number },
+  assert?: () => void,
+) => ({
+  [EVAL_DEFINITION]: true,
+  measureTriggerRate: {
+    pluginDir: "/p",
+    stubSkillBodies: false,
+    prompts: ["x one"],
+    minPrompts: 1,
+    minDistance: 0,
+    fired: () => false,
+    trials: o.trials,
+    spacingSec: 0,
+    sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
+  },
+  evalDriver: {
+    runner: () => Promise.resolve({ code: o.code(), stdout: "" }),
+    parse: () => FAKE_RUN,
+  },
+  ...(assert === undefined ? {} : { assert }),
+});
+
 test("a description with no `assert` ends `measured`, not `passed`, exit 0", async () => {
-  const fired = {
-    turns: { state: "reported", value: 1 },
-    output: "",
-    replies: { observable: true, items: [] },
-    toolCalls: [],
-    hooks: { observable: true, declared: [], fired: [] },
-    subagents: [],
-    usage: {
-      costUsd: { state: "unreported", harness: "fake", why: "a fake run" },
-      tokens: { state: "unreported", harness: "fake", why: "a fake run" },
-      cacheTokens: { state: "unreported", harness: "fake", why: "a fake run" },
-    },
-  } as const;
-  const definition = (assert?: () => void) => ({
-    [EVAL_DEFINITION]: true,
-    measureTriggerRate: {
-      pluginDir: "/p",
-      stubSkillBodies: false,
-      prompts: ["x one"],
-      minPrompts: 1,
-      minDistance: 0,
-      fired: () => false,
-      trials: 1,
-      spacingSec: 0,
-      sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" },
-    },
-    evalDriver: {
-      runner: () => Promise.resolve({ code: 0, stdout: "" }),
-      parse: () => fired,
-    },
-    ...(assert === undefined ? {} : { assert }),
-  });
-  const run = (def: object) =>
-    runDefinition(def, {
-      label: "t.eval.mjs",
-      trials: undefined,
-      host: undefined,
-      viewOf: diskView,
-    });
+  const definition = (assert?: () => void) =>
+    triggerDefinition({ trials: 1, code: () => 0 }, assert);
   // Guards: #422 — an eval that cannot fail is not reported as one that passed.
-  const ungated = await run(definition());
+  const ungated = await runAs(definition());
   assert.equal(ungated.kind, "measured");
   assert.equal(exitCodeOf(ungated), 0);
   // The quiet half: with an `assert` that holds, it passed.
-  assert.equal((await run(definition(() => undefined))).kind, "passed");
+  assert.equal((await runAs(definition(() => undefined))).kind, "passed");
+});
+
+test("a trigger-rate run with lost runs ends incomplete, exit 3, never passed", async () => {
+  let call = 0;
+  // Every other run is lost: it exited non-zero.
+  const lossy = { trials: 4, code: () => call++ % 2 };
+  const outcome = await runAs(triggerDefinition(lossy, () => undefined));
+  // Guards (P0): a rate over the half that finished is never judged: exit 3.
+  assert.equal(outcome.kind, "incomplete");
+  assert.equal(exitCodeOf(outcome), 3);
 });
 
 /** `base`, its live runner and parser replaced: every run says `reply`. */
@@ -206,11 +227,8 @@ const kitRunner =
     reply: string,
     o: { readonly trials?: number; readonly seen?: AgentRunArgs[] } = {},
   ) =>
-    runDefinition(definition, {
-      label: "kit.eval.mjs",
+    runAs(definition, "kit.eval.mjs", {
       trials: o.trials,
-      host: undefined,
-      viewOf: diskView,
       adapter: await fakeHarness(adapter, reply, o.seen),
       machine: evalKitMachine,
     });
@@ -312,11 +330,7 @@ const MinKey = Schema.Struct({ min: Schema.Number });
 const kitLocked =
   (adapter: HarnessAdapter) =>
   async (definition: object, seen: AgentRunArgs[]) =>
-    runDefinition(definition, {
-      label: "evals/kit.eval.mjs",
-      trials: undefined,
-      host: undefined,
-      viewOf: diskView,
+    runAs(definition, "evals/kit.eval.mjs", {
       lockName: "evals/kit.eval.mjs",
       adapter: await fakeHarness(adapter, "yes", seen),
       machine: evalKitMachine,
@@ -517,13 +531,10 @@ const DECLARED = {
 } as const;
 
 const runIn = (kind: keyof typeof DECLARED, lockName?: string) =>
-  runDefinition(
+  runAs(
     { [EVAL_DEFINITION]: true, [kind]: DECLARED[kind] },
+    `${kind}.eval.mjs`,
     {
-      label: `${kind}.eval.mjs`,
-      trials: undefined,
-      host: undefined,
-      viewOf: diskView,
       lockName,
     },
   );

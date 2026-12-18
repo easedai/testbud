@@ -25,7 +25,9 @@ import {
   UNANSWERED_STUB_EXIT_CODE,
 } from "./eval-entry.js";
 import { EVAL_KINDS } from "./eval-define.js";
-import type { EvalReport } from "./eval.js";
+import type { EvalReport, TriggerRateReport } from "./eval.js";
+import type { SelectionReport } from "./scan-behavioral.js";
+import { exitCodeOf } from "./eval-outcome.js";
 import { ContainerRefusalError } from "./eval-container.js";
 import { aggregateUsage } from "./core/eval-aggregate.js";
 import { ARGV_REST, type StubCall } from "./core/stub-rules.js";
@@ -514,4 +516,47 @@ test("runFailure fails a run that lost a trial to a judge with no verdict", () =
   };
   // Guards: a run with a lost trial is not a measurement: it ends incomplete (exit 3), not a false claim.
   assert.equal(runFailure("f", "runEval", report, {})?.kind, "incomplete");
+});
+
+// The review of PR #1271 (P0-2): 18 of 20 trigger runs lost to a rate limit,
+// and the rate over the 2 that finished passed `min: 0.8` with exit 0.
+const thinTrigger: TriggerRateReport = {
+  rate: 1,
+  n: 1,
+  errored: 18,
+  competitors: 0,
+  namespace: "p",
+  perPrompt: [{ prompt: "x", fired: 1, trials: 1, rate: 1 }],
+  falsePositiveRate: 0,
+  precision: 1,
+  perIrrelevant: [{ prompt: "y", fired: 0, trials: 1, rate: 0 }],
+  usage: aggregateUsage([]),
+};
+
+test("runFailure ends a trigger-rate run with lost runs incomplete, exit 3", () => {
+  const end = runFailure("f.eval.mjs", "measureTriggerRate", thinTrigger, {});
+  // Guards (P0): a rate over the runs that finished is not judged: incomplete.
+  assert.equal(end?.kind, "incomplete");
+  assert.ok(end);
+  assert.equal(exitCodeOf(end), 3);
+  // Guards: a trigger-rate report with no lost run is not stopped here.
+  const whole = { ...thinTrigger, errored: undefined };
+  assert.equal(runFailure("f", "measureTriggerRate", whole, {}), undefined);
+});
+
+test("runFailure ends a selection run with lost runs incomplete", () => {
+  const selection: SelectionReport = {
+    available: true,
+    skills: ["a"],
+    matrix: [[1]],
+    perSkill: [],
+    collisionRate: 0,
+    n: 1,
+    errored: 2,
+  };
+  // Guards (P0): a matrix over the runs that finished is not judged: incomplete.
+  assert.equal(
+    runFailure("f", "measureSelectionMatrix", selection, {})?.kind,
+    "incomplete",
+  );
 });

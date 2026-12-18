@@ -15,6 +15,7 @@ import type { EvalHost } from "./core/eval-host.js";
 import type { ViewOf } from "./core/file-view.js";
 import type { EvalLockOptions } from "./eval-lock.js";
 import { resolveLock, withEvalLock } from "./eval.js";
+import { erroredInReport } from "./core/eval-report-failures.js";
 import type { SelectionMatrixSpec } from "./eval-define.js";
 import { SELECTION_MATRIX_LOCK_SPEC } from "./eval-spec-lock.js";
 import { hashDir } from "./eval-cache.js";
@@ -66,7 +67,7 @@ const migrateHint = (name: string | undefined): string | undefined =>
 /** Why a report is not a measurement, so `--update` writes no lock for it. */
 const unmeasured = (report: SelectionReport): string | undefined =>
   report.available
-    ? undefined
+    ? erroredInReport(report)
     : `the harness could not run here (${report.note ?? "unavailable"}), so nothing was measured.`;
 
 /** The matrix spec as the lock hashes it: a plugin dir by its contents. */
