@@ -401,6 +401,24 @@ Supporting JavaScript callers does not mean re-writing the TypeScript types as h
 
 **Scope.** An internal function called only from TypeScript gets no runtime check at all: the compiler already checked it. This rule is for public entry points that JavaScript calls, where a bad input costs money or silently changes a result.
 
+## public-api-wraps-cleanly
+
+A public function returns its outcome as data (a tagged union), throws only a tagged error class for a mistake in its input, takes callbacks that may return a Promise, and names no framework type (Effect, RxJS) in its signature.
+
+**Why.** Users will want testbud inside their own style: an Effect program, neverthrow, RxJS, plain promises. Each of those needs the same three things from the API: a result it can map, an error it can tell apart from other errors, and callbacks it can make async. When the API gives them, a wrapper for any framework is a new entry added on top. When a function signals a failed gate by throwing a plain `Error`, the wrapper can only catch `unknown`, and fixing that later changes what callers see.
+
+```ts
+// wraps cleanly
+export function runEval(def): Promise<EvalOutcome>   // the outcome is data
+throw new EvalSpecRefusalError(…)                    // a mistake has a class
+score: (run) => Scored | Promise<Scored>             // async allowed
+
+// blocks a wrapper
+export function gate(report): void  // throws new Error("rate 0.4 < 0.9") on a fail
+```
+
+The framework's own type stays out of the main entries' signatures; a wrapper for it is its own entry. Today this rule is prose; the plain-throw lint and the report check are #1282.
+
 ## analogical-transfer
 
 The way to find a non-obvious check in the (young, ad-hoc) agent-harness space is ANALOGICAL TRANSFER: take a mature CS principle and map it onto the harness — even when it looks crazy at first, because the looks-crazy transfers are where the useful checks turn out to be. The organizing thesis they roll up into: MINIMIZE THE HARNESS STATE-SPACE / make invalid states UNREACHABLE — via four instruments (construct=spec/types so invalid states can't be expressed; verify=lint so they're detected+rejected; gate=hooks so they can't be entered in-loop; test=evals so the remaining valid space is proven). The agent-world adaptation: when the author is a model, 'make invalid states UNREPRESENTABLE' (type-system, edit-time, human audience) becomes 'make invalid states UNREACHABLE IN THE LOOP' (gating hook, loop-time, format-agnostic) — which is why the leverage is in the HARNESS, not in the authoring format. FILTER every transfer by don't-cry-wolf: keep only ones that yield a DETERMINISTIC, high-signal check or gate that shrinks the state space; if it needs a model or emits a fuzzy score, it's a cute analogy, not a check. Worked examples: object-capabilities + taint → the lethal-trifecta forbidden-state check; effect systems → declared-vs-observed effects; totality → every hook decides every event; MDL → derivable-content-is-redundant.

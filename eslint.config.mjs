@@ -742,6 +742,8 @@ export default [
       "sonarjs/nested-control-flow": ["error", { maximumNestingLevel: 3 }],
     },
   },
+  // TODO(#1282): refuse a plain `throw new Error(...)` in eval code (the
+  // public-api-wraps-cleanly rule), grandfathering today's throws.
   // A path-frame brand is minted in src/core/frame.ts and nowhere else (#281).
   // `RepoPath` makes a bundle-relative or absolute path fail to compile where a
   // repo-relative one is wanted; an `as RepoPath` would make it compile again with
