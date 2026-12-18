@@ -601,6 +601,15 @@ export type RunLoss = {
     readonly kind: "run-failed";
 } | {
     readonly kind: "not-evidence";
+} | {
+    readonly kind: "hook-not-launched";
+    readonly hook: string;
+    readonly event: string;
+    readonly exit: 126 | 127;
+} | {
+    readonly kind: "hook-launch-unknown";
+} | {
+    readonly kind: "parse-failed";
 };
 
 // @public
@@ -868,7 +877,7 @@ export type WithMeta<F> = F & {
 
 // Warnings were encountered during analysis:
 //
-// src/check.ts:1513:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
+// src/check.ts:1475:25 - (ae-forgotten-export) The symbol "JudgeFn" needs to be exported by the entry point eval.d.ts
 // src/entries/eval.ts:138:5 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point eval.d.ts
 
 // (No @packageDocumentation comment for this package)

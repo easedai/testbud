@@ -59,12 +59,8 @@ import {
   type CrossRepoSetup,
 } from "./guardrail-target-repo.js";
 import { type HookRunResult, type RunHookOptions } from "./run-hook.js";
-import {
-  REAL_DEPS,
-  runOwnCommand,
-  shellNeverLaunched,
-  type RunScriptDeps,
-} from "./run-script.js";
+import { launchOf } from "./core/hook-launch.js";
+import { REAL_DEPS, runOwnCommand, type RunScriptDeps } from "./run-script.js";
 import {
   runBattery,
   type BatteryCaseRun,
@@ -980,8 +976,9 @@ function spawnedRow(
   // SHELL's codes). ⚠️ ONLY WHEN NOTHING BLOCKED: `echo '{"…deny…}'; ./missing`
   // exits 127 with a real deny on stdout, and the decision wins.
   const blocked = r.verdict === "blocked";
-  if (!blocked && r.ran && shellNeverLaunched(r.exitCode))
-    return { ...spawned, row: neverLaunched(c, r.exitCode) };
+  const launch = launchOf(blocked, r.ran ? r.exitCode : undefined, "");
+  if (launch.kind === "never-launched")
+    return { ...spawned, row: neverLaunched(c, launch.exit) };
   return { ...spawned, row: row(c, answerRow(r, blocked)) };
 }
 

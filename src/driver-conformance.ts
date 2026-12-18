@@ -192,6 +192,8 @@ async function kitPortProblems(
     },
     host: undefined,
     machine,
+    // The conformance run lays an empty project: it registers no hook.
+    declaredHooks: () => [],
   });
   await port.begin?.(1);
   return port.run({ prompt: "conformance" }, (run) =>
@@ -227,6 +229,8 @@ function portReturning(
     },
     host: undefined,
     machine: memoryMachine(),
+    // The conformance run lays an empty project: it registers no hook.
+    declaredHooks: () => [],
   });
 }
 

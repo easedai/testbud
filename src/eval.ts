@@ -47,7 +47,8 @@ import {
   inTestbudRunner,
   refuseOutsideRunner,
 } from "./core/eval-load-phase.js";
-import { spawn, execSync, type ChildProcess } from "node:child_process";
+import { execSync } from "node:child_process";
+import type { ChildRun } from "./core/child-run.js";
 import {
   mkdirSync,
   writeFileSync,
@@ -130,13 +131,18 @@ import type {
   RunUsage,
 } from "./core/eval-driver.js";
 import {
+  billedUsageOf,
   experimental_withReportedRead as withReportedRead,
   readModelRun,
 } from "./core/parsed-model-run.js";
 import {
   classifyRun,
+  NO_HOOKS,
+  stopsItsWorld,
   type FinishedOut,
+  type LossCause,
   type LossReader,
+  type RunWorld,
 } from "./core/run-loss.js";
 import {
   reported,
@@ -181,7 +187,6 @@ export type {
 import {
   parseToolCalls,
   parseResultEvent,
-  parseHooks,
   streamHookFacts,
   HOOK_EVENTS_FLAG,
   replyFacts,
@@ -1042,8 +1047,15 @@ export function claudeRunError(out: Readonly<RunOut>): string | null {
     : `the harness exited ${String(out.code)} with no result`;
 }
 
-/** Claude Code's own reasons a run is lost, beside the ones every run has. */
-const CLAUDE_LOSS: LossReader = { runError: claudeRunError };
+/**
+ * Claude Code's run reader: its parser, and its own reasons a run is lost
+ * beside the ones every run has. One object, so the loss rule and the scorer
+ * read the same parse.
+ */
+const CLAUDE_READER: LossReader = {
+  parse: parseClaudeRun,
+  runError: claudeRunError,
+};
 
 /** Why a `result` event says its turn errored, or null. Pure. */
 function resultError(e: Readonly<z.infer<typeof ResultError>>): string | null {
@@ -1082,56 +1094,32 @@ export const spawnAgent: AgentRunner = withEffortGuard(
   withStartGuard(spawnAgentRaw),
 );
 
-/**
- * Kill `child` when `signal` fires: the eval no longer needs the run, because
- * another trial failed (#527). Returns whether it fired, so a cancelled run is
- * not read as a timeout and charged its whole budget cap (#416).
- */
-export function killOnAbort(
-  child: Readonly<Pick<ChildProcess, "kill">>,
-  signal: Readonly<AbortSignal> | undefined,
-): () => boolean {
-  if (signal === undefined) return () => false;
-  const kill = (): void => {
-    child.kill("SIGKILL");
-  };
-  if (signal.aborted) kill();
-  else signal.addEventListener("abort", kill, { once: true });
-  return () => signal.aborted;
-}
-
-// Moves with #552: this subprocess group (resolveSpawnEnv … closedRun) spells
+// Moves with #552: this subprocess (resolveSpawnEnv … runOutOfChild) spells
 // the `claude` CLI and belongs in src/adapters/claude-code/; the pipeline below
-// needs only the AgentRunner port. After the move, the timeout kill becomes an
-// Effect finalizer (acquireRelease + Effect.timeout), the last item of #527.
+// needs only the AgentRunner port.
 /* v8 ignore start -- real claude subprocess; exercised by bench/, not the unit gate */
-/** The unguarded spawn itself; wrapped by {@link spawnAgent}, never bound raw. */
+/**
+ * The unguarded spawn itself; wrapped by {@link spawnAgent}, never bound raw.
+ * The host's `runChild` starts it: past the deadline or on an abort it kills
+ * the child's whole group and cuts the pipes a grandchild still holds, so the
+ * trial ends (testbud#1285). Not `async`: the two refusals throw at the call,
+ * before any promise exists.
+ */
 function spawnAgentRaw(a: AgentRunArgs): Promise<RunOut> {
   refuseUnderForeignRunner("spawning `claude`");
   refuseOutsideRunner("spawning `claude`");
-  return new Promise((resolvePromise) => {
-    const args = buildAgentArgs(a);
-    const child = spawn(EVAL_RUNTIME.agentBinary, args, {
+  return worldHost
+    .runChild({
+      binary: EVAL_RUNTIME.agentBinary,
+      args: buildAgentArgs(a),
       cwd: a.cwd,
       // The security-critical env resolution (overlay vs. scrubbed replacement)
       // lives in the tested `resolveSpawnEnv` seam above, not inline here.
-      env: resolveSpawnEnv(a),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
-    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
-    const timer = setTimeout(() => child.kill("SIGKILL"), a.timeoutMs);
-    const cancelled = killOnAbort(child, a.signal);
-    child.on("close", (code, signal) => {
-      clearTimeout(timer);
-      // Two kills: the timer's and a cancel's, so a kill is a timeout only
-      // when the run was not cancelled.
-      const timedOut = child.killed && !cancelled();
-      resolvePromise(closedRun({ code, signal, timedOut, stdout, stderr }));
-    });
-  });
+      env: definedEnv(resolveSpawnEnv(a)),
+      timeoutMs: a.timeoutMs,
+      ...(a.signal === undefined ? {} : { signal: a.signal }),
+    })
+    .then(runOutOfChild);
 }
 /* v8 ignore stop */
 
@@ -1154,6 +1142,34 @@ export function closedRun(c: {
     ...(c.signal === null ? {} : { signal: c.signal }),
     ...(c.timedOut ? { timedOut: true } : {}),
   };
+}
+
+/**
+ * The {@link RunOut} of an agent run the host's `runChild` started. A run
+ * that never started has no output to score: it throws, naming the binary
+ * and the spawn's code, as a start failure does.
+ */
+export function runOutOfChild(run: ChildRun): Readonly<RunOut> {
+  if (run.kind === "not-started")
+    throw new Error(
+      `the agent binary ${run.binary} could not start (${run.code}): ${run.message}`,
+    );
+  const { termination: t, stdout, stderr } = run;
+  const ended = { stdout, stderr, timedOut: false };
+  switch (t.kind) {
+    case "exited":
+      return closedRun({ ...ended, code: t.code, signal: null });
+    case "signalled":
+      return closedRun({ ...ended, code: null, signal: t.signal });
+    case "timed-out":
+      // runChild's deadline kill is SIGKILL.
+      return closedRun({
+        ...ended,
+        code: null,
+        signal: "SIGKILL",
+        timedOut: true,
+      });
+  }
 }
 /* v8 ignore start -- the rest of the real-model runtime, as above */
 
@@ -1418,14 +1434,15 @@ export interface FinishedTimed {
  */
 export function classifyTimed(
   run: TimedOut,
-  loss: LossReader,
+  reader: LossReader,
+  world: RunWorld,
 ):
   | { readonly kind: "finished"; readonly run: FinishedTimed }
-  | { readonly kind: "lost"; readonly why: string } {
-  const c = classifyRun(run.out, loss);
+  | { readonly kind: "lost"; readonly why: string; readonly cause: LossCause } {
+  const c = classifyRun(run.out, reader, world);
   return c.kind === "finished"
     ? { kind: "finished", run: { out: c.out, wallMs: run.wallMs } }
-    : { kind: "lost", why: c.loss.why };
+    : { kind: "lost", why: c.loss.why, cause: c.loss.cause };
 }
 
 /**
@@ -1438,7 +1455,7 @@ export function billedUsage(
   harness: string = PARSER_HARNESS,
 ): RunUsage {
   return {
-    ...readModelRun(parse, run.out, harness).usage,
+    ...billedUsageOf(parse, run.out, harness),
     durationMs: run.wallMs,
   };
 }
@@ -1643,14 +1660,17 @@ export async function runSkillSelectionTrial(args: {
   readonly prompt: string;
   readonly pluginDir: string;
   readonly runner: AgentRunner;
-  readonly parse?: ModelOutputParser;
+  /**
+   * The driver's parser and its own reasons a run is lost, beside the ones
+   * every run has (default Claude Code's): one object, so the loss rule and
+   * the fired set read the same parse.
+   */
+  readonly reader?: LossReader;
   readonly model: string;
   readonly effort?: string | number;
   readonly tools?: readonly string[];
   readonly timeoutMs?: number;
   readonly fixture?: Record<string, string>;
-  /** The driver's own reasons a run is lost, beside the ones every run has. */
-  readonly loss?: LossReader;
 }): Promise<SelectionTrialResult> {
   const cwd = makeTmpDir("selection");
   try {
@@ -1664,13 +1684,12 @@ export async function runSkillSelectionTrial(args: {
       pluginDirs: [args.pluginDir],
       timeoutMs: args.timeoutMs ?? 240000,
     });
-    const classified = classifyTimed(run, args.loss ?? {});
+    const reader = args.reader ?? CLAUDE_READER;
+    // TODO(#651): the plugin's own hooks are not read into the world here, so
+    // a run whose harness reports no hooks is scored as before.
+    const classified = classifyTimed(run, reader, NO_HOOKS);
     if (classified.kind === "lost") return { fired: [], errored: true };
-    const trace = makeContext(
-      cwd,
-      classified.run,
-      args.parse ?? parseClaudeRun,
-    );
+    const trace = makeContext(cwd, classified.run, reader.parse);
     return { fired: whichSkillsFired(trace), errored: false };
   } finally {
     removeTrees([cwd]); // never throws (#626)
@@ -2275,6 +2294,12 @@ interface TrialOutcome {
   readonly unanswered: readonly StubCall[];
   /** Did the instruction files reach the model? `missing` → not scored. */
   readonly context: ContextEvidence;
+  /**
+   * Set when the trial was lost to a fact of its world (`stopsItsWorld`): a
+   * hook that never launched. Every other trial of the arm would be lost the
+   * same way, so none of them starts.
+   */
+  readonly stopsArm?: true;
 }
 
 /** Execute one trial in a fresh world; returns its metric row + usage. */
@@ -2401,15 +2426,20 @@ async function executeTrial(
     // it, a signal ended it, it exited non-zero, its result is an error) is
     // never handed to `measure`, a check or a case's scorer. It is billed
     // and reported lost, so the eval ends incomplete, never passed.
-    const classified = classifyTimed({ out, wallMs }, CLAUDE_LOSS);
+    const classified = classifyTimed({ out, wallMs }, CLAUDE_READER, world);
     if (classified.kind === "lost")
       return {
         score: { kind: "lost", why: classified.why },
-        usage: billedUsage({ out, wallMs }, parseClaudeRun),
+        usage: billedUsage({ out, wallMs }, CLAUDE_READER.parse),
         unanswered: (stubCalls ?? []).filter((c) => isUnanswered(c.outcome)),
         context,
+        ...(stopsItsWorld(classified.cause) ? { stopsArm: true } : {}),
       };
-    const { ctx: base, usage } = contextOf(cwd, classified.run);
+    const { ctx: base, usage } = contextOf(
+      cwd,
+      classified.run,
+      CLAUDE_READER.parse,
+    );
     const view = laid.view();
     const ctx: RunContext = {
       ...base,
@@ -3649,7 +3679,6 @@ const CONFINED_PARTS = {
 const CONTAINER_PARTS = {
   argv: buildAgentArgs,
   env: spawnEnvOf,
-  hooks: (out: Readonly<RunOut>) => parseHooks(out.stdout),
 };
 
 /** An env with its unset entries dropped: what a container is started with. */
@@ -4045,18 +4074,25 @@ async function runResolvedEval(
   // budget as its cap, so together they can pass the ceiling by up to
   // `concurrency` caps. Reserving each cap at start would hold the line but
   // serialize the pool behind the first trial; needs its own design.
-  let stopped: "budget" | "unanswered" | undefined;
+  // ...and the arms a trial lost to a fact of their world (a hook that never
+  // launched): their later trials would be lost the same way, so they do not
+  // start. The lost trial already refuses the report: the eval is incomplete.
+  let stopped: {
+    readonly pool?: "budget" | "unanswered";
+    readonly arms: ReadonlySet<string>;
+  } = { arms: new Set() };
   const worker = async (
     unit: Unit,
     signal: Readonly<AbortSignal>,
     ex: TrialExecution,
   ): Promise<UnitResult> => {
-    if (stopped !== undefined) return { armName: unit.armName, skipped: true };
+    if (stopped.pool !== undefined || stopped.arms.has(unit.armName))
+      return { armName: unit.armName, skipped: true };
     // The run's own cap: the budget not yet charged. Past it the CLI ends the
     // turn and reports its cost; a run killed first is charged the cap.
     const cap =
       spec.maxCostUsd === undefined ? undefined : spec.maxCostUsd - charged;
-    const { score, usage, unanswered, context } = await executeTrial(
+    const { score, usage, unanswered, context, stopsArm } = await executeTrial(
       spec,
       unit.arm,
       {
@@ -4071,9 +4107,12 @@ async function runResolvedEval(
     );
     charged +=
       usage.costUsd.state === "reported" ? usage.costUsd.value : (cap ?? 0);
+    if (stopsArm === true)
+      stopped = { ...stopped, arms: new Set([...stopped.arms, unit.armName]) };
     if (spec.maxCostUsd !== undefined && charged >= spec.maxCostUsd)
-      stopped = "budget";
-    else if (unanswered.length > 0) stopped = stopped ?? "unanswered";
+      stopped = { ...stopped, pool: "budget" };
+    else if (unanswered.length > 0)
+      stopped = { ...stopped, pool: stopped.pool ?? "unanswered" };
     if (spacing > 0) await sleep(spacing);
     return {
       armName: unit.armName,
@@ -4133,7 +4172,7 @@ async function runResolvedEval(
         return evalReport(spec, {
           trials,
           charged,
-          aborted: stopped === "budget",
+          aborted: stopped.pool === "budget",
           cases,
           results,
           execution: ex,
@@ -4858,10 +4897,12 @@ interface TriggerRunConfig {
   readonly fixture?: Record<string, string>;
   /** Parallel runs across the prompts × trials grid (default 1). */
   readonly concurrency: number;
-  /** How to parse the runner's stdout into a trace (default Claude stream-json). */
-  readonly parse: ModelOutputParser;
-  /** The driver's reasons a turn is lost (excluded from the rate, not a miss). */
-  readonly loss: LossReader;
+  /**
+   * The driver's parser (default Claude stream-json) and its reasons a turn is
+   * lost (excluded from the rate, not a miss): one object, so the loss rule
+   * and `fired` read the same parse.
+   */
+  readonly reader: LossReader;
 }
 
 /** Run one prompt set × trials through `runner`, aggregating fired counts. */
@@ -4907,10 +4948,16 @@ function triggerOutcome(
   readonly errored: boolean;
   readonly usage: RunUsage;
 } {
-  const classified = classifyTimed(run, cfg.loss);
+  // TODO(#651): the plugin's own hooks are not read into the world here, so
+  // a run whose harness reports no hooks is scored as before.
+  const classified = classifyTimed(run, cfg.reader, NO_HOOKS);
   if (classified.kind === "lost")
-    return { fired: 0, errored: true, usage: billedUsage(run, cfg.parse) };
-  const { ctx, usage } = contextOf(cwd, classified.run, cfg.parse);
+    return {
+      fired: 0,
+      errored: true,
+      usage: billedUsage(run, cfg.reader.parse),
+    };
+  const { ctx, usage } = contextOf(cwd, classified.run, cfg.reader.parse);
   const fired = cfg.fired(ctx);
   // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
   if (fired === "unknown") return { fired: 0, errored: true, usage };
@@ -5003,16 +5050,11 @@ function assertTriggerDiversity(spec: TriggerRateSpec): void {
   }
 }
 
-/** The driver's own loss reasons, whether passed as a driver or as its `runError`. */
-const lossReaderOf = (loss: LossReader | LossReader["runError"]): LossReader =>
-  typeof loss === "function" ? { runError: loss } : (loss ?? {});
-
 export async function measureTriggerRateWith(
   spec: TriggerRateSpec,
   runner: AgentRunner,
-  parse: ModelOutputParser = parseClaudeRun,
-  /** The driver (or its `runError`): its own reasons a run is lost. */
-  loss: LossReader | LossReader["runError"] = {},
+  /** The driver's parser and its own reasons a run is lost (default Claude Code's). */
+  reader: LossReader = CLAUDE_READER,
   harness = "claude-code",
   /** The machine's sandbox port; the `testbud/eval` entry and the audit wire it. */
   host?: EvalHost,
@@ -5057,8 +5099,7 @@ export async function measureTriggerRateWith(
     fired: firedPredicate(spec.fired),
     fixture: spec.fixture,
     concurrency: Math.max(1, spec.concurrency ?? 1),
-    parse,
-    loss: lossReaderOf(loss),
+    reader,
   };
 
   const lock = resolveLock(spec.lock);
@@ -5160,7 +5201,6 @@ export async function measureTriggerRate(
   const measured = await measureTriggerRateWith(
     spec,
     d.runner,
-    d.parse,
     d,
     d.harness ?? "claude-code",
     opts.host,

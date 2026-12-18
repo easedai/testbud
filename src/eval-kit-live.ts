@@ -14,7 +14,7 @@
  *
  * The run's tree and `run.sh` are `./eval-kit-tree.ts`.
  */
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalHost } from "./core/eval-host.js";
@@ -33,8 +33,11 @@ import {
   type HarnessLiveDriver,
   type RunDefaults,
 } from "./core/live-driver.js";
-import { readModelRun } from "./core/parsed-model-run.js";
+import { billedUsageOf } from "./core/parsed-model-run.js";
 import { classifyRun } from "./core/run-loss.js";
+import type { DeclaredHook } from "./core/harness-driver.js";
+import { projectHooks } from "./hook-inventory.js";
+import { kitInputReader } from "./eval-kit-inputs.js";
 import {
   fileIn,
   installedDirs,
@@ -47,7 +50,6 @@ import {
 import {
   parsedRun,
   placedRunner,
-  pluginSkills,
   probePlan,
   readyProbe,
   timedRun,
@@ -92,6 +94,8 @@ export interface LivePortOptions {
   readonly host: EvalHost | undefined;
   /** The machine each run's tree lives on. */
   readonly machine: KitRunMachine;
+  /** The hooks a laid project registers: what `classifyRun` checks a run against. */
+  readonly declaredHooks: (projectDir: string) => readonly DeclaredHook[];
 }
 
 /** Where one run happens. */
@@ -170,12 +174,13 @@ async function runIn(
   at: Slot,
 ): Promise<Run> {
   const timed = await started(o, request, at);
-  const classified = classifyRun(timed.out, o.live.evalDriver);
+  const world = { declared: o.declaredHooks(at.cwd) };
+  const classified = classifyRun(timed.out, o.live.evalDriver, world);
   if (classified.kind === "lost")
     throw new LostRun(
       `the ${o.harness} run was lost: ${classified.loss.why}`,
       {
-        ...readModelRun(o.live.evalDriver.parse, timed.out, o.harness).usage,
+        ...billedUsageOf(o.live.evalDriver.parse, timed.out, o.harness),
         durationMs: timed.wallMs,
       },
       classified.loss.cause,
@@ -301,33 +306,9 @@ export async function kitRun<C, V, R>(
       ? {}
       : { unconfinedSh: def.unconfinedSh }),
     services: def.experimental_services?.endpoints,
+    declaredHooks: (dir) =>
+      projectHooks(dir, adapter.layout, wiring.machine.hookReads(dir)).declared,
     ...wiring,
   });
   return { port, io: kitInputReader(wiring.machine, live) };
-}
-
-/**
- * The declared inputs, read off `machine`: a plugin's skills as an install
- * reads them, each id spelled by `live` as its harness's fires carry it.
- */
-export function kitInputReader(
-  machine: KitRunMachine,
-  live: Pick<HarnessLiveDriver, "skillId">,
-): InputReader {
-  return {
-    skillNames: (pluginDir) => pluginSkills(resolve(pluginDir)).skills,
-    pluginName: (pluginDir) => pluginSkills(resolve(pluginDir)).namespace,
-    skillIds: (pluginDir) => {
-      const { namespace, skills } = pluginSkills(resolve(pluginDir));
-      return skills.map(
-        (skill) => live.skillId?.(skill, { name: namespace }) ?? skill,
-      );
-    },
-    read: (path) => {
-      const read = machine.readFile(resolve(path));
-      if (read.state === "present") return read.text;
-      const why = read.state === "absent" ? "no file" : read.why;
-      throw new Error(`${KIT_CALLER}: ${JSON.stringify(path)}: ${why}`);
-    },
-  };
 }

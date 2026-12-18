@@ -23,11 +23,8 @@ import { fakeIo } from "./core/eval-kit/fake-run.test-support.js";
 import { plan } from "./core/eval-kit/plan.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
-import {
-  kitInputReader,
-  liveRunPort,
-  type LivePortOptions,
-} from "./eval-kit-live.js";
+import { kitInputReader } from "./eval-kit-inputs.js";
+import { liveRunPort, type LivePortOptions } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
@@ -51,6 +48,7 @@ async function portOf(
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
     host: undefined,
     machine: evalKitMachine,
+    declaredHooks: () => [],
     ...patch,
   });
 }

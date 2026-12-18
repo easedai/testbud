@@ -11,6 +11,8 @@ import { makeTmpDir, removeTrees } from "../core/tmp-root.js";
 import type { KitRunMachine, MachineFile } from "../core/eval-kit/machine.js";
 import type { SpawnOutcome } from "../core/eval-kit/run.js";
 import { snapshotProject } from "./snapshot.io.js";
+import { hookDiskOf } from "../core/file-view.js";
+import { diskView } from "./disk-view.io.js";
 
 /** What a spawn ended with, as the run's `sh` reads it. */
 function outcomeOf(r: Readonly<SpawnSyncReturns<string>>): SpawnOutcome {
@@ -60,6 +62,7 @@ export const evalKitMachine: KitRunMachine = {
     writeFileSync(path, text);
   },
   readFile,
+  hookReads: (dir) => hookDiskOf(diskView(dir)),
   remove: (paths) => {
     removeTrees(paths); // never throws (#626)
   },

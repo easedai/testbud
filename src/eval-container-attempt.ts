@@ -16,7 +16,6 @@ import {
 import type { AgentRunArgs, AgentRunner, RunOut } from "./core/eval-driver.js";
 import type { EvalReport } from "./core/eval-report.js";
 import { evalSandboxReportLines } from "./core/eval-sandbox.js";
-import type { HookFire } from "./core/harness-driver.js";
 import {
   CONTAINER,
   oneLine,
@@ -78,46 +77,19 @@ export function interceptCommand(launcher: StubLauncher): string {
   return `"${launcher.node}" "${launcher.cli}" hook-runtime intercept-tool`;
 }
 
-/** A fire's exit code, when the harness reported one. */
-const exitCodeOf = (h: HookFire): number | undefined =>
-  h.exit.reported ? h.exit.code : undefined;
-
-/** 126 (not executable) or 127 (not found): the command is not in the image. */
-const notRunnable = (code: number | undefined): boolean =>
-  code === 126 || code === 127;
-
-/**
- * Why a container attempt cannot be scored because a hook could not run:
- * exit 126 (not executable) or 127 (not found) means the hook's command is not
- * in the image, so the attempt measured a harness without that hook.
- */
-export function hookCouldNotRun(
-  hooks: readonly HookFire[],
-): string | undefined {
-  const broken = hooks.find((h) => notRunnable(exitCodeOf(h)));
-  if (broken === undefined) return undefined;
-  const said = oneLine(broken.output).slice(0, 200);
-  const tail = said === "" ? "" : `: ${said}`;
-  return (
-    `hook could not run (exit ${String(exitCodeOf(broken))}): its command is missing in the container image — ` +
-    `${broken.name || broken.event}${tail}. The attempt is not scored. ` +
-    `Use an image that has the command (env.image), or env: { kind: "local", inherit: "none" }.`
-  );
-}
-
-/** What a container runner needs from `./eval.ts`: the argv, the env, the hooks of a run. */
+/** What a container runner needs from `./eval.ts`: the argv and the env of a run. */
 export interface ContainerRunnerParts {
   readonly argv: (a: AgentRunArgs) => readonly string[];
   /** The complete env of the attempt (effort pinned, session identity gone). */
   readonly env: (a: AgentRunArgs) => Readonly<Record<string, string>>;
-  readonly hooks: (out: Readonly<RunOut>) => readonly HookFire[];
 }
 
 /**
  * The runner of one container attempt: one `ContainerHost.run` per call, which
  * resolves after the container is stopped. An attempt whose container could
- * not be confirmed stopped, or whose hook could not run, THROWS — it is never
- * scored, cached or locked, the same choice as the start guard.
+ * not be confirmed stopped THROWS — it is never scored, cached or locked, the
+ * same choice as the start guard. A hook its image could not run is the loss
+ * rule's to find (`classifyRun`), as on every other placement.
  */
 export function containerRunner(
   ex: Extract<TrialExecution, { readonly kind: "container" }>,
@@ -133,24 +105,18 @@ export function containerRunner(
         recipe: ex.recipe,
         options: ex.plan.options,
       })
-      .then((attempt) => scoredOut(attempt, parts));
+      .then(scoredOut);
 }
 
-function scoredOut(
-  attempt: Readonly<ContainerAttempt>,
-  parts: ContainerRunnerParts,
-): Readonly<RunOut> {
+function scoredOut(attempt: Readonly<ContainerAttempt>): Readonly<RunOut> {
   switch (attempt.kind) {
     case "stop-failed":
       throw new Error(
         `container attempt could not be confirmed stopped (${oneLine(attempt.detail)}): a process ` +
           "it started may still be writing, so the attempt is not scored, cached or locked.",
       );
-    case "ran": {
-      const broken = hookCouldNotRun(parts.hooks(attempt.out));
-      if (broken !== undefined) throw new Error(broken);
+    case "ran":
       return attempt.out;
-    }
   }
 }
 

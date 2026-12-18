@@ -133,3 +133,65 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
     expect(port.caps).toEqual([1, 0.75, 0.5]);
   });
 });
+
+const NEVER_LAUNCHED = {
+  kind: "hook-not-launched",
+  hook: "PreToolUse:Bash",
+  event: "PreToolUse",
+  exit: 127,
+} as const;
+const twoCases: Plan<null> = {
+  cases: [null, null],
+  requests: [{ prompt: "broken" }, { prompt: "fine" }],
+  trials: 3,
+};
+
+/** A port that loses every run of the "broken" case to `cause`, and counts what it started. */
+function losing(cause: ConstructorParameters<typeof LostRun>[2]) {
+  const started: string[] = [];
+  const port: RunPort = {
+    harness: "fake",
+    run(request, use) {
+      started.push(request.prompt);
+      if (request.prompt === "broken")
+        return Promise.reject(new LostRun("no jq", paidUsage(0.1), cause));
+      return use(fakeRun("yes", paidUsage(0.1)));
+    },
+  };
+  return { port, started };
+}
+
+describe("a run lost to its world stops its case's later trials (#651)", () => {
+  it("a hook that never launched: the case's later trials never start, the other case runs whole", async () => {
+    const { port, started } = losing(NEVER_LAUNCHED);
+    const out = await execute(
+      def({ cases: () => [null, null] }),
+      port,
+      twoCases,
+    );
+    // Guards: trials 2-3 of the broken case would be lost the same way, so they never spend.
+    expect(started).toEqual(["broken", "fine", "fine", "fine"]);
+    // Guards: the trials not started are errored with the same typed cause, and say so.
+    const broken = out.slice(0, 3);
+    expect(broken.map((o) => (o.kind === "errored" ? o.cause : o))).toEqual([
+      NEVER_LAUNCHED,
+      NEVER_LAUNCHED,
+      NEVER_LAUNCHED,
+    ]);
+    expect(
+      broken.map((o) => o.kind === "errored" && o.why.startsWith("not run:")),
+    ).toEqual([false, true, true]);
+    expect(out.slice(3).map((o) => o.kind)).toEqual([
+      "scored",
+      "scored",
+      "scored",
+    ]);
+  });
+
+  it("any other loss leaves the case's later trials to run", async () => {
+    const { port, started } = losing({ kind: "harness-error" });
+    await execute(def({ cases: () => [null, null] }), port, twoCases);
+    // Guards: foreign losses pass — only a fact of the world stops a case.
+    expect(started.filter((p) => p === "broken")).toHaveLength(3);
+  });
+});

@@ -20,6 +20,11 @@
  * first (`stopOnSignal`, the confined path's relay). A worker thread gets no
  * signals to relay, so there the child stays in the terminal's group: a
  * Ctrl-C still ends it, and past the deadline the pipe cut still ends the run.
+ *
+ * The same holds at the two other ends a run has. An abort (`req.signal`)
+ * stops the child as the deadline does, but the run reads `signalled`, never
+ * `timed-out` (testbud#1285). A child that exited on its own gets the grace
+ * for its `close`, then the pipes a grandchild still holds are cut.
  */
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
@@ -63,10 +68,14 @@ type Settled =
 interface Started {
   readonly child: Child;
   readonly settled: Promise<Settled>;
+  /** Resolves when the child itself exits, which can come before `close`. */
+  readonly exited: Promise<void>;
+  /** Resolves when the caller aborts the run; never, without a signal. */
+  readonly aborted: Promise<void>;
   readonly stdout: Promise<string>;
   readonly stderr: Promise<string>;
-  /** Stop relaying this process's signals to the child's group. */
-  readonly unrelay: () => void;
+  /** Stop relaying this process's signals to the child's group, and stop listening for the abort. */
+  readonly release: () => void;
 }
 
 /** The facts the run ended with, before they are read into a {@link ChildRun}. */
@@ -89,35 +98,70 @@ export async function runChild(req: ChildRequest): Promise<ChildRun> {
       (started) =>
         Effect.sync(() => {
           stop(started.child);
-          started.unrelay();
+          started.release();
         }),
     ),
   );
   return childRunOf(req, ended);
 }
 
-/** The child's end; past the deadline, the kill and then the end it caused. */
+/** One watched child: Effect, the child, and its end as an effect. */
+interface Watch {
+  readonly Effect: Readonly<EffectApi>;
+  readonly started: Started;
+  readonly settled: Readonly<Effect<Settled>>;
+}
+
+/**
+ * The child's end: its `close`, or the grace after its exit; past the
+ * deadline, the kill and then the end it caused. An abort only kills the
+ * group: the end still comes through `close` or the grace after the exit,
+ * so an aborted run never carries the timer's signal and reads `signalled`.
+ */
 function watched(
   Effect: Readonly<EffectApi>,
   req: ChildRequest,
   started: Started,
 ): Readonly<Effect<Ended>> {
-  const settled = Effect.promise(() => started.settled);
-  return settled.pipe(
+  const w: Watch = {
+    Effect,
+    started,
+    settled: Effect.promise(() => started.settled),
+  };
+  const timed = closed(w).pipe(
     Effect.map((s): Ended => ({ started, settled: s })),
     Effect.timeoutOrElse({
       duration: req.timeoutMs,
-      orElse: () => pastDeadline(Effect, started, settled),
+      orElse: () => pastDeadline(w),
     }),
+  );
+  const abort = Effect.promise(() => started.aborted).pipe(
+    Effect.flatMap(() => Effect.sync(() => stop(started.child))),
+    Effect.flatMap(() => Effect.never),
+  );
+  return Effect.raceFirst(timed, abort);
+}
+
+/** The child's `close`, or, once it exited on its own, at most the grace for it. */
+function closed({
+  Effect,
+  started,
+  settled,
+}: Watch): Readonly<Effect<Settled>> {
+  return Effect.raceFirst(
+    settled,
+    Effect.promise(() => started.exited).pipe(
+      Effect.flatMap(() => graced(Effect, started.child, settled)),
+    ),
   );
 }
 
 /** At the deadline: kill the child's group, then wait (bounded) for its end. */
-function pastDeadline(
-  Effect: Readonly<EffectApi>,
-  started: Started,
-  settled: Readonly<Effect<Settled>>,
-): Readonly<Effect<Ended>> {
+function pastDeadline({
+  Effect,
+  started,
+  settled,
+}: Watch): Readonly<Effect<Ended>> {
   return Effect.sync(() => stop(started.child)).pipe(
     Effect.flatMap((killed) =>
       graced(Effect, started.child, settled).pipe(
@@ -166,12 +210,55 @@ function start(req: ChildRequest): Started {
     stdio: ["ignore", "pipe", "pipe"],
     detached: isMainThread,
   });
+  const unrelay = stopOnSignal(killGroup.bind(undefined, child.pid));
+  const abort = abortOf(req.signal);
   return {
     child,
     settled: settledOf(child),
+    exited: exitOf(child),
+    aborted: abort.aborted,
     stdout: textOf(child.stdout),
     stderr: textOf(child.stderr),
-    unrelay: stopOnSignal(killGroup.bind(undefined, child.pid)),
+    release: () => {
+      unrelay();
+      abort.unlisten();
+    },
+  };
+}
+
+/** Resolves when the child exits, before its `close` when a grandchild holds its pipes. */
+const exitOf = (child: Readonly<Child>): Promise<void> =>
+  new Promise((resolve) => {
+    child.once("exit", () => {
+      resolve();
+    });
+  });
+
+/** A promise of `signal`'s abort, at once when it already fired, and how to stop listening. */
+function abortOf(signal: Readonly<AbortSignal> | undefined): {
+  readonly aborted: Promise<void>;
+  readonly unlisten: () => void;
+} {
+  if (signal === undefined)
+    return { aborted: new Promise(() => undefined), unlisten: () => undefined };
+  // Aborting `done` removes the listener, whether or not the signal fired.
+  const done = new AbortController();
+  const aborted = new Promise<void>((resolve) => {
+    if (signal.aborted) resolve();
+    else
+      signal.addEventListener(
+        "abort",
+        () => {
+          resolve();
+        },
+        { once: true, signal: done.signal },
+      );
+  });
+  return {
+    aborted,
+    unlisten: () => {
+      done.abort();
+    },
   };
 }
 

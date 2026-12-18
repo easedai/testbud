@@ -30,6 +30,7 @@ import { type EgressAttempt } from "./sandbox.js";
 import { recordCheck } from "./check-count.js";
 import { probeCommand } from "./coverage-probe.js";
 import { terminationOfReport } from "./core/child-run.js";
+import { shellNeverLaunched } from "./core/hook-launch.js";
 import type { Confiner } from "./core/confine.js";
 import type {
   Confinement,
@@ -270,65 +271,6 @@ export function hostOf(deps: RunScriptDeps): ScriptHost {
 export type SpawnedRunResult = ScriptRunResult &
   ConfinementFact &
   Required<Pick<ScriptRunResult, "termination">>;
-
-/**
- * True when the exit code is the shell's own report that it never reached the
- * program — so nothing of the harness ran and no surface may be credited.
- *
- * 🔴 THE NUMBERS ARE MEASURED, NOT CITED. 126/127 are POSIX *conventions*; what
- * matters is what `spawnSync(cmd, { shell: true })` actually returns here.
- * Measured 2026-08-12, `/bin/sh` → dash (Debian), each case a real file:
- *
- * ```
- *  126 | direct non-executable    | ./noexec.sh      | out=""    | Permission denied
- *  127 | direct missing           | ./missing.sh     | out=""    | not found
- *  127 | bare unknown command     | nosuchcmd-xyz    | out=""    | not found
- *  127 | bad shebang (exists+x)   | ./badshebang.sh  | out=""    | env: 'nosuchinterp'
- *  126 | is a directory           | ./               | out=""    | Permission denied
- *    3 | real hook, exit 3        | ./exit3.sh       | out="ran" |
- *    0 | real hook, exit 0        | ./ok.sh          | out="ran" |
- * ```
- *
- * The exposure this closes: a harness may legitimately assert that a hook is
- * NOT executable (`assert.equal(runHook("./hooks/a.sh").exitCode, 126)`). That
- * test passes, records a check — and the unconditional probe used to credit
- * `hooks/a.sh` with an execution-tier record although only `/bin/sh` ran. The
- * file exists and IS a discovered surface, so `resolveProbe` resolves it happily.
- *
- * ⚠️ TWO SHAPES ARE DELIBERATELY MISSED, both toward SILENCE (a missed probe
- * costs one coverage line; a false grant costs the claim). Measured, same run:
- *
- * ```
- *    2 | sh + missing             | sh ./missing.sh          | out=""    | cannot open
- *    0 | sh + non-executable      | sh ./noexec.sh           | out="ran" |
- *    0 | bash + non-executable    | bash ./noexec.sh         | out="ran" |
- *  127 | ran, THEN failed to launch| ./ok.sh && ./missing.sh | out="ran" |
- * ```
- *
- *  - `sh <missing>` exits **2** under dash, which is Claude Code's BLOCK code —
- *    indistinguishable from a gate legitimately denying, so it cannot be encoded.
- *    It is also mostly moot: a path that does not exist was never discovered as a
- *    surface, and `resolveProbe` matches only discovered surfaces.
- *  - `sh <file>` / `bash <file>` on a non-executable file exit **0 and print
- *    "ran"** — the interpreter reads the file as an argument, so the exec bit is
- *    irrelevant and the hook genuinely EXECUTED. Those must keep attributing, and
- *    do.
- *  - A compound whose last leaf fails to launch reports 126/127 for the whole
- *    line even though an earlier leaf ran. We abstain: silence, not a false grant.
- *
- * A hook that deliberately exits 126/127 itself is missed the same way, and the
- * same direction.
- *
- * @internal Exported so the guard sweep asks the SAME question rather than
- * re-deriving it (one-detector-no-drift). It reads these codes for the opposite
- * purpose — not "may I credit this file with coverage?" but "may I score this
- * guard at all?" — and the answer is the same fact: the shell never reached the
- * program, so nothing the exit code says is the program's opinion. Not part of
- * the public API.
- */
-export function shellNeverLaunched(status: number | null | undefined): boolean {
-  return status === 126 || status === 127;
-}
 
 /**
  * The run orchestration with injectable spawn seams: route the run

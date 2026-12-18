@@ -21,6 +21,7 @@ import type { EvalDef } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
 import type { RunLoss } from "./samples.js";
+import { rememberWorldLoss, worldStop } from "./world-stop.js";
 
 /** What one run may spend: its share of the budget neither charged nor held by a run in flight. */
 export interface RunLimits {
@@ -81,6 +82,8 @@ export type Outcome =
   | (Base & { readonly kind: "cannot-tell"; readonly why: string })
   /** A scorer that threw something other than "cannot tell": a bug in the eval. */
   | (Base & { readonly kind: "broken"; readonly why: string });
+
+type Errored = Extract<Outcome, { readonly kind: "errored" }>;
 
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
@@ -254,7 +257,7 @@ const errored = (
   at: Slot,
   loss: { readonly cause: RunLoss; readonly why: string },
   usage: RunUsage,
-): Outcome => ({
+): Errored => ({
   index: at.index,
   trial: at.trial,
   kind: "errored",
@@ -277,7 +280,7 @@ const scoredRun = <C, V, R>(
   port.run(at.request, (run) => scoreRun(def, run, at), limitsOf(at.hold));
 
 /** A run that threw: lost, billed what it reported, else `silent`. */
-const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Outcome =>
+const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Errored =>
   errored(
     at,
     {
@@ -287,7 +290,22 @@ const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Outcome =>
     e instanceof LostRun ? e.usage : silent,
   );
 
+/**
+ * Run `at`, unless a trial of its case was already lost to a fact of the
+ * case's world (`stopsItsWorld`: a hook that never launched): it would be
+ * lost the same way, so it is lost now, with the same cause and no spend.
+ */
 async function runOne<C, V, R>(
+  def: EvalDef<C, V, R>,
+  env: Env,
+  at: Planned<C>,
+): Promise<Outcome> {
+  const stop = worldStop(env.ledger, at.index);
+  if (stop === undefined) return startedRun(def, env, at);
+  return errored(at, stop, silentUsage(env.port.harness, 0));
+}
+
+async function startedRun<C, V, R>(
   def: EvalDef<C, V, R>,
   env: Env,
   at: Planned<C>,
@@ -304,9 +322,9 @@ async function runOne<C, V, R>(
     const o = await scoredRun(def, env.port, { ...at, hold: h });
     return settle(env.ledger, h, o);
   } catch (e) {
-    const ms = performance.now() - started;
-    const silent = silentUsage(env.port.harness, ms);
-    return settle(env.ledger, h, lostOutcome(at, e, silent));
+    const silent = silentUsage(env.port.harness, performance.now() - started);
+    const lost = lostOutcome(at, e, silent);
+    return settle(env.ledger, h, rememberWorldLoss(env.ledger, lost));
   }
 }
 

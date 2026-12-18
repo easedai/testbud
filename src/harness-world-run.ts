@@ -32,7 +32,7 @@ import {
   WorkspaceRefusalError,
   type WorkspaceRefusal,
 } from "./core/world-refusal.js";
-import { diskHookInventory, diskHookScan } from "./hook-inventory.js";
+import { diskHookScan, projectHooks } from "./hook-inventory.js";
 import { scanHookScripts } from "./scan-core.js";
 
 /**
@@ -178,11 +178,11 @@ function preflightHooks(
   { adapter, host }: WorldTools,
   dir: string,
 ): readonly DeclaredHook[] {
-  const reading = {
-    disk: host.hookReads(dir),
-    dependencies: "present" as const,
-  };
-  const inventory = diskHookInventory(dir, [adapter.layout], reading);
+  const { reading, inventory, declared } = projectHooks(
+    dir,
+    adapter.layout,
+    host.hookReads(dir),
+  );
   const { hooks } = scanHookScripts(
     inventory,
     diskHookScan(dir, adapter.layout, reading),
@@ -191,7 +191,7 @@ function preflightHooks(
     .filter((h) => h.status === "missing")
     .map((h) => h.script);
   if (missing.length > 0) refuse({ kind: "hook-file-missing", paths: missing });
-  return inventory.map((e) => ({ event: e.event, source: e.command }));
+  return declared;
 }
 
 /** Refuse an extension the copy enables that no snapshot delivers. */

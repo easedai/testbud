@@ -5034,7 +5034,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "src/eval-lock.test.ts": {
@@ -5155,7 +5155,7 @@
       "count": 6
     },
     "functional/no-let": {
-      "count": 10
+      "count": 8
     },
     "functional/no-loop-statements": {
       "count": 8

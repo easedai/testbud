@@ -27,6 +27,15 @@
  * a reason (a 429 inside a zero-exit run, a turn the harness marked failed);
  * it is never asked about a run already lost, so it cannot clear one.
  *
+ * A HOOK THAT NEVER LAUNCHED (testbud#651): a hook whose command the shell
+ * could not run (126/127) is non-blocking to the harness, so the run exits 0
+ * and looks finished, yet it measured a harness without that hook. The
+ * driver's own `parse` already reports each hook's exit, so the rule reads it
+ * here, after the driver's reason: one rule for every placement (host,
+ * sandbox, container) and every path. The reader is the driver whole, so the
+ * parser the loss rule reads is the one the scorer reads; a run whose
+ * hooks were not observable is lost only when its world registers hooks.
+ *
  * ESLint refuses a read of `runError` anywhere else in `src/`, so a new path
  * that scores runs cannot consult the driver's hook on its own again.
  *
@@ -34,20 +43,71 @@
  */
 import type { Opaque } from "ts-essentials";
 
-import type { EvalDriver, RunOut } from "./eval-driver.js";
+import type { EvalDriver, ParsedModelRun, RunOut } from "./eval-driver.js";
+import type { RunLoss } from "./eval-kit/samples.js";
+import type { DeclaredHook } from "./harness-driver.js";
+import { hookFactsOf, unlaunchedHook } from "./hook-launch.js";
 
-/** The part of a driver that can add a reason a run is lost. */
-export type LossReader = Pick<EvalDriver, "runError">;
+/**
+ * The part of a driver the loss rule reads: its own reason a run is lost, and
+ * its parser. One object, so the parser the rule reads is the scorer's too.
+ */
+export type LossReader = Pick<EvalDriver, "runError" | "parse">;
+
+/**
+ * What the run's world registers, read by the caller that built it: the hooks
+ * the harness was to load. A run whose hooks the harness did not report is
+ * lost only when this is not empty.
+ */
+export interface RunWorld {
+  readonly declared: readonly DeclaredHook[];
+}
+
+/** A world that registers no hook: a throwaway directory testbud made empty. */
+export const NO_HOOKS: RunWorld = { declared: [] };
 
 /**
  * What ended a lost run, as a type: the timeout, a non-zero exit, a signal,
- * or the harness saying the turn failed (a rate limit, an error event).
+ * the harness saying the turn failed (a rate limit, an error event), a hook
+ * the shell never launched, hooks whose launch the harness did not report, or
+ * output the driver's parser could not read.
  */
 export type LossCause =
   | { readonly kind: "timed-out" }
   | { readonly kind: "exited"; readonly code: number }
   | { readonly kind: "signal"; readonly signal: string | null }
-  | { readonly kind: "harness-error" };
+  | { readonly kind: "harness-error" }
+  | {
+      readonly kind: "hook-not-launched";
+      readonly hook: string;
+      readonly event: string;
+      readonly exit: 126 | 127;
+    }
+  | { readonly kind: "hook-launch-unknown" }
+  | { readonly kind: "parse-failed" };
+
+/**
+ * Whether a loss is a fact of the run's world rather than of this one run:
+ * every other run of the same world would be lost the same way, so the rest
+ * of its trials are not started (they would only spend). Read by both eval
+ * engines, over the public cause (a {@link LossCause} is one).
+ */
+export const stopsItsWorld = (cause: RunLoss): boolean =>
+  WORLD_LOSS[cause.kind];
+
+/** Each cause's answer: a new kind does not compile until it says. */
+const WORLD_LOSS: { readonly [K in RunLoss["kind"]]: boolean } = {
+  "hook-not-launched": true,
+  "hook-launch-unknown": true,
+  "timed-out": false,
+  exited: false,
+  signal: false,
+  "harness-error": false,
+  "parse-failed": false,
+  "over-budget": false,
+  "run-failed": false,
+  "not-evidence": false,
+};
 
 /** A lost run: what ended it, and the sentence that says so. */
 export interface Loss {
@@ -78,16 +138,87 @@ function processLoss(out: Readonly<RunOut>): Loss | null {
   };
 }
 
+/** The driver's own reason a completed run is lost, or null. */
+function harnessLoss(out: Readonly<RunOut>, driver: LossReader): Loss | null {
+  const why = driver.runError?.(out) ?? null;
+  return why === null ? null : { cause: { kind: "harness-error" }, why };
+}
+
+/** Why a completed run's hooks make it no evidence, or null. */
+function hookLoss(parsed: ParsedModelRun, world: RunWorld): Loss | null {
+  const launch = unlaunchedHook(hookFactsOf(parsed.hooks), world.declared);
+  switch (launch.kind) {
+    case "launched":
+    case "none-declared":
+      return null;
+    case "not-launched": {
+      const { hook, event, exit } = launch;
+      return {
+        cause: { kind: "hook-not-launched", hook, event, exit },
+        why: `${launch.why}. The run measured a harness without that hook`,
+      };
+    }
+    case "cannot-tell":
+      return { cause: { kind: "hook-launch-unknown" }, why: launch.why };
+  }
+}
+
+/** A run read by the driver's parser, or why the parser could not read it. */
+type Read =
+  | { readonly kind: "read"; readonly parsed: ParsedModelRun }
+  | { readonly kind: "lost"; readonly loss: Loss };
+
+function readRun(out: Readonly<RunOut>, driver: LossReader): Read {
+  try {
+    return { kind: "read", parsed: driver.parse(out) };
+  } catch (e) {
+    const said = e instanceof Error ? e.message : String(e);
+    return {
+      kind: "lost",
+      loss: {
+        cause: { kind: "parse-failed" },
+        why: `the driver's parser could not read the run: ${said}`,
+      },
+    };
+  }
+}
+
 /**
- * How `out` was lost, or null when it is evidence: the process facts first,
- * then the driver's own reason, if it has one.
+ * A raw run, classified once: `finished`, evidence a scorer may read, with
+ * what the driver's parser read of it, or `lost`, with what ended it. A lost
+ * run keeps its raw output for what it billed, which is never a score.
  */
-export function lossOf(out: Readonly<RunOut>, driver: LossReader): Loss | null {
-  const harness = (): Loss | null => {
-    const why = driver.runError?.(out) ?? null;
-    return why === null ? null : { cause: { kind: "harness-error" }, why };
-  };
-  return processLoss(out) ?? harness();
+export type ClassifiedRun =
+  | {
+      readonly kind: "finished";
+      readonly out: FinishedOut;
+      readonly parsed: ParsedModelRun;
+    }
+  | {
+      readonly kind: "lost";
+      readonly loss: Loss;
+      readonly out: Readonly<RunOut>;
+    };
+
+/**
+ * Classify `out`: the process facts first, then the driver's own reason, then
+ * what its parser reads of the run's hooks against what its `world`
+ * registers. The one door to a {@link FinishedOut}.
+ */
+export function classifyRun(
+  out: Readonly<RunOut>,
+  driver: LossReader,
+  world: RunWorld,
+): ClassifiedRun {
+  const early = processLoss(out) ?? harnessLoss(out, driver);
+  if (early !== null) return { kind: "lost", loss: early, out };
+  const read = readRun(out, driver);
+  if (read.kind === "lost") return { kind: "lost", loss: read.loss, out };
+  const hooks = hookLoss(read.parsed, world);
+  return hooks === null
+    ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the brand's one door: every loss above just found this run finished.
+      { kind: "finished", out: out as FinishedOut, parsed: read.parsed }
+    : { kind: "lost", loss: hooks, out };
 }
 
 /**
@@ -95,28 +226,3 @@ export function lossOf(out: Readonly<RunOut>, driver: LossReader): Loss | null {
  * measure or a scorer takes. Made by {@link classifyRun} alone.
  */
 export type FinishedOut = Opaque<Readonly<RunOut>, "FinishedOut">;
-
-/**
- * A raw run, classified once: `finished`, evidence a scorer may read, or
- * `lost`, with what ended it. A lost run keeps its raw output for what it
- * billed, which is never a score.
- */
-export type ClassifiedRun =
-  | { readonly kind: "finished"; readonly out: FinishedOut }
-  | {
-      readonly kind: "lost";
-      readonly loss: Loss;
-      readonly out: Readonly<RunOut>;
-    };
-
-/** Classify `out` by {@link lossOf}: the one door to a {@link FinishedOut}. */
-export function classifyRun(
-  out: Readonly<RunOut>,
-  driver: LossReader,
-): ClassifiedRun {
-  const loss = lossOf(out, driver);
-  return loss === null
-    ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the brand's one door: `lossOf` just found this run finished.
-      { kind: "finished", out: out as FinishedOut }
-    : { kind: "lost", loss, out };
-}
