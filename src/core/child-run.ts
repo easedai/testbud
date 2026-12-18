@@ -15,6 +15,11 @@ export interface ChildRequest {
   readonly env: Readonly<Record<string, string>>;
   /** testbud's own deadline: past it the child is killed and the run reads `timed-out`. */
   readonly timeoutMs: number;
+  /**
+   * The caller no longer needs the run: on abort the child's group is killed
+   * as at the deadline, and the run reads `signalled`, never `timed-out`.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /** What one child process run came to. */
