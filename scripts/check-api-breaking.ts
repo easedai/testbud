@@ -15,10 +15,16 @@
  * Exit: 0 no breaking change (or a breaking title), 1 a breaking change, 2 usage or git.
  */
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { breakingChanges, formatFinding } from "./lib/api-breaking.ts";
+import { Schema } from "effect";
+import {
+  breakingChanges,
+  formatFinding,
+  openRegistryProblems,
+} from "./lib/api-breaking.ts";
+import type { OpenRegistry } from "./lib/api-open.ts";
 import { analyzerOptions, judge } from "./check-pr-title.ts";
 
 const DIR = "api-surface";
@@ -45,6 +51,34 @@ function reportsOnDisk(root: string): Map<string, string> {
   return new Map(
     names.map((n) => [n, readFileSync(join(root, DIR, n), "utf8")]),
   );
+}
+
+/**
+ * `api-surface/open.json`: the stable unions that may gain arms in a minor
+ * release, by report file (`scripts/lib/api-open.ts`). An absent file lists
+ * none.
+ */
+const OpenFile = Schema.Struct({
+  $comment: Schema.String,
+  open: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+});
+
+const OPEN = `${DIR}/open.json`;
+
+const parseOpen = (text: string): OpenRegistry =>
+  Schema.decodeUnknownSync(OpenFile)(JSON.parse(text)).open;
+
+function openOnDisk(root: string): OpenRegistry {
+  const path = join(root, OPEN);
+  return existsSync(path) ? parseOpen(readFileSync(path, "utf8")) : {};
+}
+
+/** The list at a commit: what a pull request is judged against, never its own copy. */
+function openAt(commit: string): OpenRegistry {
+  const names = git("ls-tree", "--name-only", `${commit}:${DIR}`).split("\n");
+  return names.includes("open.json")
+    ? parseOpen(git("show", `${commit}:${OPEN}`))
+    : {};
 }
 
 /**
@@ -76,10 +110,12 @@ async function main(): Promise<number> {
     );
     return 2;
   }
-  const findings = breakingChanges(
-    reportsAt(mergeBase),
-    reportsOnDisk(process.cwd()),
-  );
+  const head = reportsOnDisk(process.cwd());
+  const open = { base: openAt(mergeBase), head: openOnDisk(process.cwd()) };
+  const problems = openRegistryProblems(head, open.head);
+  for (const p of problems) console.error(`✗ api-breaking: ${p}`);
+  if (problems.length > 0) return 2;
+  const findings = breakingChanges(reportsAt(mergeBase), head, open);
   const at = `${values.base} (${mergeBase.slice(0, 7)})`;
   if (findings.length === 0) {
     console.log(

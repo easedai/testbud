@@ -35,6 +35,12 @@
  * a type's use (input or output) is not in the report, so the gate cannot tell a
  * safe widening from an unsafe one; the honest escape is the `!` title.
  *
+ * OPEN UNIONS (`scripts/lib/api-open.ts`): a type alias listed in the BASE
+ * commit's `api-surface/open.json` promised new arms, so adding an arm with a
+ * new tag is additive; losing or changing an arm, or adding one that is not a
+ * new tag, is a finding. A name the head lists and the base does not is an
+ * "opened" finding (readers lose exhaustiveness), so opening is a `!` title.
+ *
  * NOT FINDINGS: an added declaration, an added optional member, an appended
  * optional parameter, an optional member added to an inline object type (a
  * parameter's options bag, a type alias's body, or one arm of a union whose
@@ -45,6 +51,7 @@
  */
 import MarkdownIt from "markdown-it";
 import ts from "typescript";
+import { unionGrown, type OpenRegistry } from "./api-open.ts";
 
 /** Why one stable declaration breaks its users. */
 export type Reason =
@@ -62,6 +69,7 @@ export type Reason =
   | { readonly kind: "overloads-reordered"; readonly member?: string }
   | { readonly kind: "demoted"; readonly tag: string }
   | { readonly kind: "signature-changed" }
+  | { readonly kind: "opened" }
   | { readonly kind: "changed" };
 
 /** One breaking change: which report, which declaration, why. */
@@ -520,6 +528,50 @@ function changeReasons(base: Decl, head: Decl): Reason[] {
   return [fn ? { kind: "signature-changed" } : { kind: "changed" }];
 }
 
+/** The open-union registry on each side, by report file (`api-surface/open.json`). */
+export interface OpenLists {
+  readonly base: OpenRegistry;
+  readonly head: OpenRegistry;
+}
+
+const listed = (r: OpenRegistry, file: string, name: string): boolean =>
+  (r[file] ?? []).includes(name);
+
+/** Did a listed alias only grow its union by new tags (`api-open.ts`)? */
+function grew(base: Decl, head: Decl): boolean {
+  const [b, ...bx] = base.nodes;
+  const [h, ...hx] = head.nodes;
+  if (!b || !h || bx.length > 0 || hx.length > 0) return false;
+  if (!ts.isTypeAliasDeclaration(b) || !ts.isTypeAliasDeclaration(h))
+    return false;
+  const params = (n: ts.TypeAliasDeclaration, s: ts.SourceFile) =>
+    (n.typeParameters ?? []).map((t) => print(t, s)).join(",");
+  return (
+    params(b, base.source) === params(h, head.source) &&
+    unionGrown(b.type, base.source, h.type, head.source, typesCompatible)
+  );
+}
+
+/** Why a stable declaration that still exists breaks its users. */
+function reasonsFor(
+  d: Decl,
+  now: Decl,
+  file: string,
+  open: OpenLists,
+): Reason[] {
+  const tag = demotion(now.tags);
+  const demoted: Reason[] = tag ? [{ kind: "demoted", tag }] : [];
+  const opened: Reason[] =
+    listed(open.head, file, d.name) && !listed(open.base, file, d.name)
+      ? [{ kind: "opened" }]
+      : [];
+  const changes =
+    listed(open.base, file, d.name) && grew(d, now)
+      ? []
+      : changeReasons(d, now);
+  return [...demoted, ...opened, ...changes];
+}
+
 /**
  * Every breaking change between two sets of reports, keyed by file name. A file
  * missing on the head side removes every declaration it held.
@@ -527,6 +579,7 @@ function changeReasons(base: Decl, head: Decl): Reason[] {
 export function breakingChanges(
   base: ReadonlyMap<string, string>,
   head: ReadonlyMap<string, string>,
+  open: OpenLists = { base: {}, head: {} },
 ): Finding[] {
   return [...base].flatMap(([file, baseText]) => {
     const before = parseReport(baseText);
@@ -537,10 +590,8 @@ export function breakingChanges(
       .filter((d) => d.stable)
       .flatMap((d) => {
         const now = after.get(d.name);
-        const tag = now && demotion(now.tags);
-        const demoted: Reason[] = tag ? [{ kind: "demoted", tag }] : [];
         const reasons: Reason[] = now
-          ? [...demoted, ...changeReasons(d, now)]
+          ? reasonsFor(d, now, file, open)
           : [{ kind: "removed" }];
         return reasons.map((reason) => ({ file, name: d.name, reason }));
       });
@@ -573,7 +624,35 @@ export function formatFinding(f: Finding): string {
       return `${at} — stable export demoted to ${f.reason.tag}`;
     case "signature-changed":
       return `${at} — parameters or return type changed (only appending optional parameters is additive)`;
+    case "opened":
+      return `${at} — added to api-surface/open.json (its readers lose exhaustiveness: a breaking change, so the title needs "!")`;
     case "changed":
       return `${at} — declaration changed`;
   }
+}
+
+/**
+ * Why the head's `api-surface/open.json` cannot be judged: each listed name
+ * must be a stable type alias in that report, or the list would promise
+ * growth the gate never checks. Empty when every entry is one.
+ */
+export function openRegistryProblems(
+  head: ReadonlyMap<string, string>,
+  open: OpenRegistry,
+): string[] {
+  return Object.entries(open).flatMap(([file, names]) => {
+    const text = head.get(file);
+    const decls = text === undefined ? undefined : parseReport(text);
+    return names.flatMap((name) => {
+      const d = decls?.get(name);
+      const [n, ...rest] = d?.nodes ?? [];
+      const ok =
+        d?.stable && n && rest.length === 0 && ts.isTypeAliasDeclaration(n);
+      return ok
+        ? []
+        : [
+            `api-surface/open.json lists ${name} in ${file}, which is no stable type alias there`,
+          ];
+    });
+  });
 }

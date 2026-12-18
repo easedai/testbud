@@ -325,3 +325,16 @@ entry point under [`api-surface/*.api.md`](api-surface/), checked in CI (`npm ru
 so an export can't silently appear or change. See
 [`docs/cli.md`](docs/cli.md) for the verbs and
 [`docs/README.md`](docs/README.md) for the full doc index.
+
+### Unions that may grow
+
+Some stable unions may gain new kinds in a minor release, such as a new way
+an eval can end (`EvalOutcome`) or a new reason a run was lost (`RunLoss`).
+They are listed in [`api-surface/open.json`](api-surface/open.json). When your
+code reads one, keep a `default` branch in its `switch`. When it builds one,
+nothing changes.
+
+A new kind always has a new tag (a new `kind`, `state` or literal value) and
+keeps every field all the old kinds share. An existing kind is never removed or
+changed without a major release. A union not on the list stays closed: a new
+kind there is a breaking change, and so is adding a union to the list.
