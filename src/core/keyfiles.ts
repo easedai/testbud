@@ -112,7 +112,7 @@ export function keyFilesDeprecationMessage(
   target: string,
 ): string {
   return (
-    `\`keyFiles\` is deprecated and goes away in the next major (${keyFilesCost(u)}). ` +
+    `\`keyFiles\` is deprecated and goes away in a future major (${keyFilesCost(u)}). ` +
     `${keyFilesFix([target])} (guide: ${KEYFILES_DOCS_URL})`
   );
 }

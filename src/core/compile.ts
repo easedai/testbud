@@ -1097,7 +1097,7 @@ function compileKeyFilesSection(
   spec: InstructionFileSpec,
   basePath: string,
 ): SectionResult {
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- keyFiles is deprecated, not removed: it still compiles until the next major
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- keyFiles is deprecated, not removed: it still compiles until a future major
   const keyFiles = spec.keyFiles;
   if (!keyFiles) return { lines: [], errors: [] };
   const errors: CompileError[] = [];

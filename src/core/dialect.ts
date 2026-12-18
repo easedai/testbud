@@ -125,7 +125,7 @@ export interface HarnessDialect {
    *   @deprecated Superseded by {@link eventCapabilities}, from which this list is
    * now DERIVED (`blockIneffectiveEvents`) and against which it is asserted. Kept
    * because removing a public port field breaks third-party adapters; it will go
-   * in the next major.
+   * in a future major.
    *
    * 🔴 THE NAME IS WRONG AND THAT MATTERED. "No effect" reads as "a hook here does
    * nothing", but it MEANS "no effect OF A BLOCK" — Claude Code's `SessionStart`
@@ -142,7 +142,7 @@ export interface HarnessDialect {
    * `hook-block-ineffective` "wrong-field" check. Optional (additive).   *
    * @deprecated Superseded by {@link eventCapabilities} (`denyShape:
    * "permission-decision"`), from which this list is derived and against which it
-   * is asserted. Kept for third-party adapters; goes in the next major.
+   * is asserted. Kept for third-party adapters; goes in a future major.
    */
   readonly permissionDecisionHookEvents?: readonly string[];
   /** Instruction-file targets the harness reads (also the h1 heading). */

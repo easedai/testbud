@@ -2070,26 +2070,26 @@ export function defineConfig(config: TestbudV2Config): TestbudV2Config {
   return config;
 }
 
-// ─── ОКНО АЛИАСА (один мажор) ──────────────────────────────────────────────────
-// Старые имена остаются рабочими ровно один мажорный релиз, помеченные
-// `@deprecated`, и убираются в следующем.
+// ─── THE ALIAS WINDOW (one major) ──────────────────────────────────────────────
+// Old names keep working for exactly one major release, marked `@deprecated`,
+// and are removed in a later one.
 //
-// 🔴 ПОЧЕМУ ЭТО НЕ ВЕЖЛИВОСТЬ, А НЕОБХОДИМОСТЬ, замерено 2026-08-21: предыдущее
-// переименование ушло БЕЗ окна — 18.1.1 экспортировал только старые имена,
-// 19.0.0 только новые, пересечения ноль. У потребителя (репа знаний, 12
-// скомпилированных хуков) откат контейнера вернул старый `node_modules` под
-// новые исходники, `PreToolUse` перестал загружаться, а не загрузившийся
-// PreToolUse отбивает ЛЮБУЮ Bash-команду — включая ту, которой это чинится.
-// Репа встала колом на час. Одно окно в один мажор делает этот отказ
-// невыразимым: любая пара (лок, исходники) в пределах мажора совместима.
+// 🔴 WHY THIS IS A NECESSITY, NOT A COURTESY, measured 2026-08-21: an earlier
+// rename shipped WITHOUT a window — 18.1.1 exported only the old names, 19.0.0
+// only the new ones, zero overlap. At a consumer (a repo with 12 compiled
+// hooks) a container rollback put the old `node_modules` under the new
+// sources, `PreToolUse` stopped loading, and a PreToolUse hook that fails to
+// load refuses EVERY Bash command — including the one that fixes it. The repo
+// was stuck for an hour. A one-major window makes that failure inexpressible:
+// any (lock, sources) pair within one major is compatible.
 //
-// 🔴 «ОДИН МАЖОР» СЧИТАЕТСЯ ОТ ТОГО, КОТОРЫЙ АЛИАСЫ ВВОДИТ, а не до него.
-// Мажор, выпускающий этот PR, — ПЕРВЫЙ, где старые и новые имена сосуществуют;
-// именно он и есть обещанное окно. Убирать алиасы можно в СЛЕДУЮЩЕМ за ним.
-// Формулировка «Removed next major» была двусмысленной ровно здесь (её так и
-// прочитал ревьюер: как «удалить в том же релизе, который их вводит»), и по
-// такому расписанию окна не существовало бы вовсе — то есть отказ выше
-// воспроизвёлся бы дословно, при живом абзаце, который его запрещает.
+// 🔴 "ONE MAJOR" COUNTS FROM THE MAJOR THAT INTRODUCES THE ALIASES, not the one
+// before it. The major that ships them is the FIRST where old and new names
+// coexist; it is the promised window. The aliases may go in a major AFTER it.
+// The wording "Removed next major" was ambiguous exactly here (a reviewer read
+// it as "remove in the same release that introduces them"), and on that
+// schedule no window would exist at all — the failure above would recur word
+// for word, beside a live paragraph that forbids it.
 
 /**
  * The type of {@link experimental_agent}, generic over the tool vocabulary its

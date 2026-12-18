@@ -28,7 +28,7 @@
       "raise": {
         "from": 8,
         "to": 14,
-        "reason": "the eval kit (defineEval, scorer, aggregator, stat, abTest, triggerRate) ships beside the old names, which are @deprecated and deleted at the next major"
+        "reason": "the eval kit (defineEval, scorer, aggregator, stat, abTest, triggerRate) ships beside the old names, which are @deprecated and deleted in a future major"
       }
     },
     "./eval/score": {

@@ -129,7 +129,7 @@ const hookProtocol: HookProtocol = {
   eventEnvVars: [],
   // Events that honor `additionalContext` injection; a shell-hook adapter must
   // declare at least one. Deprecated in favour of `dialect.eventCapabilities`,
-  // but still required until the next major (the two must agree).
+  // but still required until a future major (the two must agree).
   injectableEvents: ["PostToolUse"],
   // One command on one event, in your settings file's entry shape. This one
   // nests commands under a matcher, as Claude Code does.
