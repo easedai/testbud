@@ -150,7 +150,7 @@ export function Hero() {
                 <dd>
                   <a
                     href={href}
-                    className="underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+                    className="text-foreground/80 no-underline transition-colors hover:text-foreground hover:underline hover:underline-offset-4"
                   >
                     {what}
                   </a>
@@ -158,7 +158,8 @@ export function Hero() {
               </div>
             ))}
           </dl>
-          <div className="flex items-center gap-3 font-mono text-[15px]">
+          <p className="mb-2 text-sm font-medium">Start with an audit:</p>
+          <div className="inline-flex items-center gap-3 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 font-mono text-[15px]">
             <span>
               <span className="select-none text-muted-foreground">$ </span>
               npx testbud audit
@@ -176,9 +177,8 @@ export function Hero() {
               )}
             </button>
           </div>
-          <p className="mt-4 text-sm text-muted-foreground">
-            It runs on your machine without an API key and doesn&apos;t upload
-            your files.
+          <p className="mt-3 text-sm text-muted-foreground">
+            Runs on your machine. No API key, nothing uploaded.
           </p>
         </div>
 

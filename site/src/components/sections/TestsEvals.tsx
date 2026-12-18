@@ -162,7 +162,6 @@ const EVAL_TONE: Tone = {
 /** One half of the split: edge to edge, its own fill, text held to the
  * page's 1180px column on the outer side. */
 function Half({
-  kicker,
   title,
   lede,
   checks,
@@ -174,7 +173,6 @@ function Half({
 }: {
   /** Colours for this half: the two tiers sit side by side, so each has its own. */
   tone?: Tone;
-  kicker: string;
   title: string;
   lede: string;
   checks: readonly string[];
@@ -189,11 +187,6 @@ function Half({
       className={`min-w-0 px-6 py-20 sm:py-28 min-[1000px]:row-span-6 min-[1000px]:grid min-[1000px]:grid-rows-subgrid ${className}`}
     >
       <div>
-        <p
-          className={`mb-4 font-mono text-[12px] uppercase tracking-[0.16em] ${tone.muted}`}
-        >
-          {kicker}
-        </p>
         <h2 className="text-[clamp(34px,4.4vw,48px)] font-semibold leading-[1.05] tracking-[-0.035em]">
           {title}
         </h2>
@@ -286,7 +279,6 @@ export function TestsEvals() {
       </p>
       <div className="grid grid-cols-[minmax(0,1fr)] min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Half
-          kicker="01 · Deterministic"
           title="Tests"
           lede="Check that the setup works: the hook blocks, the skill loads. No model, the same answer every run, so it belongs in CI and fails the build when something breaks."
           checks={TEST_CHECKS}
@@ -299,7 +291,6 @@ export function TestsEvals() {
           className="bg-white min-[1000px]:pl-[max(1.5rem,calc(100%_-_590px_+_1.5rem))] min-[1000px]:pr-14"
         />
         <Half
-          kicker="02 · Measured"
           title="Evals"
           lede="Run a real model on your prompts and count how often it does the right thing. Change a skill or a line in CLAUDE.md, run it again, compare."
           checks={EVAL_CHECKS}
