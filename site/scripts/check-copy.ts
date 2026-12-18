@@ -6,7 +6,6 @@
  * first (Vite's SSR loader, the real components) and lints the HTML. Command
  * output and code are not copy: Vale skips `<pre>` and `<code>`, and the
  * `[*.html]` section of `.vale.ini` skips the terminal cards (`.term`).
- * Every tab of the tests section is rendered, since only one shows at a time.
  * Warnings are judgement calls: printed as a count, never failing.
  *
  * ⚠️ IT RUNS SITE-SIDE ON PURPOSE (`pretest:browser`), like
@@ -50,25 +49,12 @@ async function renderPages(dir: string): Promise<readonly string[]> {
   try {
     const load = (path: string) => server.ssrLoadModule(path);
     const { App } = await load("/src/App.tsx");
-    const { TestsEvals } = await load(
-      "/src/components/sections/TestsEvals.tsx",
-    );
     const { ComparisonPage } = await load("/src/comparison/ComparisonPage.tsx");
     const { CheckPage } = await load("/src/checks/CheckPage.tsx");
     const { CHECKS } = await load("/src/checks/checks.ts");
 
-    const home = renderToStaticMarkup(createElement(App));
-    const tabs = (home.match(/role="tab"/g) ?? []).length;
     const pages: [string, ReactElement][] = [
       ["home", createElement(App)],
-      ...Array.from(
-        { length: Math.max(0, tabs - 1) },
-        (_, i) =>
-          [
-            `tests-tab-${String(i + 1)}`,
-            createElement(TestsEvals, { initialTab: i + 1 }),
-          ] as [string, ReactElement],
-      ),
       ["comparison", createElement(ComparisonPage)],
       ...Object.keys(CHECKS as Record<string, unknown>).map(
         (slug) =>

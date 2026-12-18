@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { Copy, Check } from "lucide-react";
-import { Term, useCopy } from "@/components/Term";
+import { Term } from "@/components/Term";
+import { CommandBlock } from "@/components/CommandBlock";
 
 const REPO = "https://github.com/zernie/testbud";
 
@@ -84,15 +84,15 @@ function AuditLine({ line }: { line: string }): ReactNode {
 const NAV_LINK =
   "ml-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground";
 
-/** What each command catches, in the order a user meets them; each links to its section. */
+/** What each command catches, in the order a user meets them: the page's table
+ * of contents, each linking to its section in the same order. */
 const STEPS: readonly (readonly [string, string, string])[] = [
   ["audit", "finds what is already broken", "#try"],
   ["test", "fails CI when a hook or skill breaks", "#tests"],
-  ["eval", "measures whether Claude follows a rule", "#tests"],
+  ["eval", "measures whether Claude follows a rule", "#evals"],
 ];
 
 export function Hero() {
-  const cmd = useCopy("npx testbud audit");
   return (
     <header className="mx-auto w-full max-w-[1180px] px-6">
       <nav className="flex items-center justify-between py-[22px]">
@@ -126,7 +126,7 @@ export function Hero() {
         </span>
       </nav>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-16 pt-6 sm:pt-12 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 pb-16 pt-6 sm:pb-24 sm:pt-12 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,600px)] min-[1000px]:gap-14">
         <div className="min-w-0 min-[1000px]:pt-6">
           <h1 className="mb-8 text-[clamp(30px,4.2vw,46px)] font-bold leading-[1.1] tracking-[-0.03em]">
             Your Claude Code setup is code.
@@ -159,31 +159,14 @@ export function Hero() {
             ))}
           </dl>
           <p className="mb-2 text-sm font-medium">Start with an audit:</p>
-          <div className="inline-flex items-center gap-3 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 font-mono text-[15px]">
-            <span>
-              <span className="select-none text-muted-foreground">$ </span>
-              npx testbud audit
-            </span>
-            <button
-              type="button"
-              onClick={cmd.copy}
-              aria-label="Copy command: npx testbud audit"
-              className="text-muted-foreground hover:text-foreground"
-            >
-              {cmd.copied ? (
-                <Check className="h-3.5 w-3.5" aria-hidden />
-              ) : (
-                <Copy className="h-3.5 w-3.5" aria-hidden />
-              )}
-            </button>
-          </div>
+          <CommandBlock command="npx testbud audit" />
           <p className="mt-3 text-sm text-muted-foreground">
             Runs on your machine. No API key, nothing uploaded.
           </p>
         </div>
 
         <div className="min-w-0 text-left">
-          <Term title="~/my-app" className="term-fit">
+          <Term title="~/my-app" className="term-cli">
             {AUDIT_OUTPUT.split("\n").map((line, n) => (
               <pre key={n}>
                 <AuditLine line={line} />

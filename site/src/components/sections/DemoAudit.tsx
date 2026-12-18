@@ -8,6 +8,7 @@ import {
 import { Check, Copy, Link2, Star, Lock } from "lucide-react";
 import { band, TEXT, type AuditReport } from "@testbud/report-view";
 import { Term } from "@/components/Term";
+import { Section, SectionLink } from "@/components/Section";
 import { AuditLines, plainText } from "@/components/AuditTerminal";
 import { CachedBadge } from "@/components/CachedBadge";
 import { normalizeSlug } from "@/lib/deeplink";
@@ -27,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { FEATURED } from "@/demo/featured";
 
 const AUDIT_CMD = "npx testbud audit";
+const DOCS = "https://github.com/zernie/testbud/blob/main/docs";
 
 /** Progressive, honest loading detail — every field is set by a resolved promise. */
 type LoadingState = {
@@ -234,21 +236,12 @@ function EdgeState({ view }: { view: TerminalView }) {
 // ---------------------------------------------------------------------------
 
 /**
- * `variant`:
- *  - "section" (default) — the standalone lower-page section, with its own heading +
- *    top border + card bg.
- *  - "hero" — dropped into the hero as the product shot: no heading (the hero tagline
- *    covers it) and no section chrome, just the live combobox + report. First paint is
- *    still instant because the default view is a baked featured grade (no network).
+ * `#try`, the page's second section: the repo input, the featured examples, and
+ * the result terminal. First paint is instant and makes no request: the default
+ * view is a baked featured grade, and the input looks nothing up until typed in.
  */
 export function DemoAudit() {
   const [view, setView] = useState<View>({ k: "featured", i: 0 });
-  // The repo input is opt-in: closed until the visitor clicks, or already open
-  // for a shared ?repo= link (that visitor came to grade a repo). Only a click
-  // moves focus into it.
-  const [input, setInput] = useState<"closed" | "link" | "click">(() =>
-    new URLSearchParams(window.location.search).has("repo") ? "link" : "closed",
-  );
   const [loadingVisible, setLoadingVisible] = useState(false);
   // L1 — session cache: a repo audited once re-shows instantly (no re-fetch). Holds
   // all stable outcomes; `gradedAt` lets even a memory hit show honest age. The
@@ -430,39 +423,27 @@ export function DemoAudit() {
 
   const intro = (
     <div className="min-w-0 [grid-area:intro]">
-      {input !== "closed" ? (
-        <>
-          <p className="text-muted-foreground">
-            Enter any public GitHub repo. The audit runs in your browser.
-          </p>
-          <div className="[&>div]:mx-0 [&>div]:mt-5 [&>div]:max-w-none">
-            <RepoCombobox onSubmit={run} autoFocus={input === "click"} />
-          </div>
-        </>
-      ) : (
-        <p className="text-muted-foreground">
-          Real audits, run in your browser. Pick one.
-        </p>
-      )}
+      <RepoCombobox onSubmit={run} />
     </div>
   );
 
   const examples = (
     <div className="min-w-0 [grid-area:examples]">
-      <ul className="border-t border-border text-[15px]">
+      <p className="mb-2 text-sm text-muted-foreground">Or try an example:</p>
+      <ul className="text-[15px]">
         {FEATURED.map((f, i) => {
           const active = frameView.k === "featured" && frameView.i === i;
           // A featured repo with nothing testbud checks has no letter.
           const grade = f.report.score.grade ?? "—";
           const starCount = f.stars;
           return (
-            <li key={f.slug} className="border-b border-border">
+            <li key={f.slug}>
               <button
                 type="button"
                 onClick={() => pickChip(i)}
                 aria-pressed={active}
                 className={cn(
-                  "-ml-3 flex w-[calc(100%+0.75rem)] items-center gap-3 border-l-2 border-transparent py-3 pl-2.5 text-left text-muted-foreground transition-colors hover:text-foreground",
+                  "-ml-3 flex w-[calc(100%+0.75rem)] items-center gap-3 border-l-2 border-transparent py-2 pl-2.5 text-left text-muted-foreground transition-colors hover:text-foreground",
                   active &&
                     "border-foreground bg-foreground/[0.04] text-foreground",
                 )}
@@ -499,23 +480,24 @@ export function DemoAudit() {
           );
         })}
       </ul>
-      {input === "closed" ? (
-        <button
-          type="button"
-          onClick={() => {
-            track("demo_open_input");
-            setInput("click");
-          }}
-          className="mt-5 block text-[15px] font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-        >
-          Grade another public repo →
-        </button>
-      ) : null}
-      <p className="mt-6 text-sm text-muted-foreground">
+    </div>
+  );
+
+  // What the browser cannot grade, and where the same checks run instead.
+  const notes = (
+    <div className="min-w-0 space-y-3 text-sm text-muted-foreground [grid-area:notes]">
+      <p>
         <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
         For a private repo, run{" "}
         <code className="font-mono text-foreground">npx testbud audit</code> in
         its folder.
+      </p>
+      <p>
+        The same checks fail CI:{" "}
+        <code className="font-mono text-foreground">npx testbud lint</code>.{" "}
+        <SectionLink href={`${DOCS}/github-action.md`}>
+          Add it to CI →
+        </SectionLink>
       </p>
     </div>
   );
@@ -525,8 +507,10 @@ export function DemoAudit() {
       <Term
         title={title}
         copyText={report ? plainText(report) : AUDIT_CMD}
-        // As tall as the tallest example, so switching examples never moves the page.
-        className="min-h-[30.5rem]"
+        // Wide: as tall as the tallest example, so switching examples never
+        // moves the page. A phone needs no floor: the result sits under the
+        // examples, so only what is below it moves, and a floor is an empty card.
+        className="min-[1000px]:min-h-[30.5rem]"
       >
         {frameView.k === "loading" ? (
           <StepLog detail={frameView.detail} />
@@ -557,18 +541,21 @@ export function DemoAudit() {
   );
 
   return (
-    <section id="try" className="band band-try scroll-mt-20">
-      <div className="mx-auto w-full max-w-[1180px] px-6">
-        <h2 className="section-title">What it finds in popular plugins.</h2>
-        {/* Phone: input, result, examples. Wide: input and examples on the
-            left, the result beside them. */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 [grid-template-areas:'intro'_'examples'_'result'] min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:grid-rows-[auto_1fr] min-[1000px]:gap-x-16 min-[1000px]:[grid-template-areas:'intro_result'_'examples_result']">
-          {intro}
-          {result}
-          {examples}
-        </div>
+    <Section
+      id="try"
+      tint
+      title="Grade a public repo right here."
+      lead="The same checks as the CLI, run in your browser. Type any public GitHub repo, or pick an example."
+    >
+      {/* Phone: input, examples, the result right under them, then the notes.
+          Wide: input, examples and notes on the left, the result beside them. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 [grid-template-areas:'intro'_'examples'_'result'_'notes'] min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:grid-rows-[auto_auto_1fr] min-[1000px]:gap-x-16 min-[1000px]:gap-y-8 min-[1000px]:[grid-template-areas:'intro_result'_'examples_result'_'notes_result']">
+        {intro}
+        {examples}
+        {result}
+        {notes}
       </div>
-    </section>
+    </Section>
   );
 }
 

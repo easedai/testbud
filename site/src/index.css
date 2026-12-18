@@ -134,9 +134,11 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Landing sections (Hero, TestsEvals, Lint, Start, DemoAudit). Shared layout
-   utilities from the approved mockup. In @layer components so a Tailwind
-   utility on the same element can still override (e.g. a smaller margin).
+   Landing sections. Every section is the one `Section` component
+   (components/Section.tsx): its band, column and spacing are utilities there;
+   only the shared heading and the dark terminal card live here. In
+   @layer components so a Tailwind utility on the same element can still
+   override.
    --------------------------------------------------------------------------- */
 @layer components {
   .section-title {
@@ -145,53 +147,6 @@
     font-size: clamp(30px, 4.4vw, 44px);
     letter-spacing: -0.03em;
     line-height: 1.1;
-    margin-bottom: 56px;
-  }
-  .band {
-    padding-block: 128px;
-  }
-  @media (max-width: 639px) {
-    .band {
-      padding-block: 80px;
-    }
-  }
-  /* Full-bleed tint on a width-constrained section: the shadow paints the band
-     out to the viewport edges, clip-path stops it spilling vertically. */
-  .band-tint,
-  .band-tests,
-  .band-lint,
-  .band-try,
-  .band-start {
-    background: var(--band, hsl(var(--muted)));
-    box-shadow: 0 0 0 100vmax var(--band, hsl(var(--muted)));
-    clip-path: inset(0 -100vmax);
-  }
-  /* Sections alternate white and zinc-50 with a hairline between them, so a
-     reader scrolling sees where one part ends: no hue, which reads dated. */
-  .band-tests,
-  .band-try {
-    --band: #fafafa;
-  }
-  .band-lint,
-  .band-start {
-    --band: #ffffff;
-  }
-  .band-tests,
-  .band-lint,
-  .band-try,
-  .band-start {
-    /* A full-bleed hairline: border-image-outset paints past the column like
-       the box-shadow does, and neither adds scroll width. */
-    border-top: 1px solid transparent;
-    border-image: linear-gradient(#e4e4e7, #e4e4e7) 1 0 0 0 / 1px 0 0 0 / 0
-      100vmax;
-  }
-  .sheet {
-    background: hsl(var(--card));
-    border-radius: 20px;
-    box-shadow:
-      0 1px 2px rgba(24, 24, 27, 0.06),
-      0 24px 60px -20px rgba(24, 24, 27, 0.18);
   }
   /* Dark terminal card. Every <pre> inside MUST wrap (mobile e2e fails on
      horizontal overflow at 390px). */
@@ -219,13 +174,13 @@
       padding: 20px 16px;
       font-size: 11px;
     }
-    /* CLI output is 64 columns wide: on a phone the card runs edge to edge and
-       the text shrinks so a line never wraps (a mono glyph is ~0.6em, so 64
-       columns are 38.4em; 32px is the card's own padding). */
-    .term.term-fit {
-      margin-inline: -24px;
-      border-radius: 0;
-      font-size: max(8px, calc((100vw - 32px) / 38.6));
+    /* CLI output is 64 columns wide: on a phone the text shrinks so a line
+       never wraps (a mono glyph is ~0.6em, so 64 columns are 38.4em). The
+       card keeps the page gutter and its corners like every other card, so
+       72px is the gutter (2 x 24px) plus the card's own padding (2 x 12px). */
+    .term.term-cli {
+      padding-inline: 12px;
+      font-size: max(8px, calc((100vw - 72px) / 38.6));
     }
   }
   .term .t-mut {

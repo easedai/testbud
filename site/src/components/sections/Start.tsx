@@ -1,8 +1,9 @@
-import { CopyPill } from "@/components/Term";
+import { CommandBlock } from "@/components/CommandBlock";
+import { Section } from "@/components/Section";
 import lock from "./__fixtures__/tdd-trigger-rate.json";
 
 // Cost line format: formatCostSummary in src/eval-cost.ts. The numbers are from
-// the committed trigger-rate lock (see TestsEvals.tsx), not typed here.
+// the committed trigger-rate lock (see Evals.tsx), not typed here.
 const u = lock.report.usage;
 const TOKENS =
   u.totalInputTokens +
@@ -10,35 +11,19 @@ const TOKENS =
   u.totalCacheCreationTokens +
   u.totalCacheReadTokens;
 
-function Box({ text }: { text: string }) {
-  return (
-    <div className="relative rounded-[10px] bg-[#18181b] py-3 pl-4 pr-24 font-mono text-sm leading-[1.55] text-[#e4e4e7] [overflow-wrap:anywhere] whitespace-pre-wrap">
-      {text}
-      <CopyPill text={text} className="absolute right-2.5 top-[9px]" />
-    </div>
-  );
-}
-
 const code = "font-mono text-[13px]";
 
 const CODEX_DOC =
   "https://github.com/zernie/testbud/blob/main/docs/harnesses.md#what-works-on-codex";
-const ADAPTER_DOC =
-  "https://github.com/zernie/testbud/blob/main/docs/authoring-an-adapter.md";
-const HOOKS_DOC =
-  "https://github.com/zernie/testbud/blob/main/docs/compiled-hooks.md";
 const NEW_ISSUE = "https://github.com/zernie/testbud/issues/new";
 
+/** `#start`: the hero's command again, the agent sentence, and the FAQ. */
 export function Start() {
   return (
-    <section
-      id="start"
-      className="band band-start mx-auto w-full max-w-[1180px] px-6"
-    >
+    <Section id="start" title="Run it in your repo.">
       <div className="max-w-[760px]">
-        <h2 className="section-title">Run it in your repo.</h2>
-        <Box text="npx testbud audit" />
-        <p className="mt-3 text-[15px] text-muted-foreground">
+        <CommandBlock command="npx testbud audit" />
+        <p className="mt-4 text-[15px] text-muted-foreground">
           To set up tests as well, ask your agent:{" "}
           <span className="text-foreground">
             &ldquo;Set up testbud in this repo: run{" "}
@@ -114,11 +99,8 @@ export function Start() {
                 <a className="underline" href={NEW_ISSUE}>
                   Open an issue
                 </a>{" "}
-                to ask for yours. Each agent needs one{" "}
-                <a className="underline" href={ADAPTER_DOC}>
-                  adapter
-                </a>
-                , and the rest of testbud stays the same.
+                to ask for yours. Each agent needs one adapter, and the rest of
+                testbud stays the same.
               </li>
               <li>
                 <b>A local model:</b> <code className={code}>audit</code>,{" "}
@@ -133,19 +115,6 @@ export function Start() {
           </details>
         </div>
       </div>
-      <p className="mt-14 text-[15px] text-muted-foreground">
-        Experimental:{" "}
-        <a
-          href={HOOKS_DOC}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
-        >
-          compiled hooks
-        </a>
-        . You write a hook as a typed function, and testbud writes the exit
-        codes for it.
-      </p>
-    </section>
+    </Section>
   );
 }

@@ -64,9 +64,6 @@ async function mockRepo(
 
 async function gradeRepo(page: Page): Promise<void> {
   await page.goto("/");
-  await page
-    .getByRole("button", { name: /grade another public repo/i })
-    .click();
   const input = page.getByLabel(/GitHub repo to grade/i);
   await input.click();
   await input.fill("acme/widgets");
@@ -156,7 +153,7 @@ for (const width of [400, 1280]) {
   });
 }
 
-test("the page makes no GitHub request until the visitor opens the input", async ({
+test("the page makes no GitHub request until the visitor types a repo", async ({
   page,
 }) => {
   const github: string[] = [];
@@ -174,7 +171,10 @@ test("the page makes no GitHub request until the visitor opens the input", async
     .getByRole("button", { name: /grade [A-F]/ })
     .nth(1)
     .click();
+  // Focus the input without typing: still nothing to look up.
+  await page.getByLabel(/GitHub repo to grade/i).click();
   await page.waitForTimeout(500);
-  // Guards: star counts or a search reaching GitHub before any opt-in click.
+  // Guards: star counts or a search reaching GitHub before the visitor types,
+  // now that the input shows from the start.
   expect(github).toEqual([]);
 });

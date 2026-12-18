@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
  * (`dist/core/spec.js`), and one exception is all a wildcard needs to be wrong.
  */
 export const ENGINE_MODULES = [
-  // The CLI's eval printers: the #tests section prints each committed eval
+  // The CLI's eval printers: the #evals section prints each committed eval
   // lock the way `testbud eval` printed it, not through a hand-kept mirror.
   "eval-format",
   "scan-files",
