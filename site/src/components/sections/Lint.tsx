@@ -19,7 +19,7 @@ export default instructionFile({
 // project whose eslint config turns `no-console` off. Lines are cut, never
 // edited: the blank line and the closing summary are left out. Exit code 1.
 const RULE_OUTPUT = `✗ CLAUDE.md.spec.ts: 1 error
-  [invalid-rule] Rule "eslint/no-console" exists but is disabled in eslint config (eslint/no-console)
+  [invalid-rule] Rule "eslint/no-console" exists but is disabled in eslint config
   → CLAUDE.md was not written; the previous version is left in place.`;
 
 // Real output of `testbud lint`, captured 2026-12-15: a 63,011-char CLAUDE.md

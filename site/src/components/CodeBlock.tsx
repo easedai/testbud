@@ -47,6 +47,18 @@ const oceanic: PrismTheme = {
   ],
 };
 
+/** Keep a wrapped line's continuation under its own code, not at column 0. */
+function hangingIndent(text: string): {
+  paddingLeft: string;
+  textIndent: string;
+} {
+  const width = text.length - text.trimStart().length + 2;
+  return {
+    paddingLeft: `${String(width)}ch`,
+    textIndent: `-${String(width)}ch`,
+  };
+}
+
 export function CodeBlock({
   code,
   language = "tsx",
@@ -64,7 +76,12 @@ export function CodeBlock({
           className={`whitespace-pre-wrap break-words rounded-xl border border-border/60 p-5 font-mono text-xs leading-relaxed ${className}`}
         >
           {tokens.map((line, i) => (
-            <div key={i} {...getLineProps({ line })}>
+            <div
+              key={i}
+              {...getLineProps({ line })}
+              // A wrapped line continues two columns past its own indent.
+              style={hangingIndent(line.map((t) => t.content).join(""))}
+            >
               {line.map((token, k) => (
                 <span key={k} {...getTokenProps({ token })} />
               ))}

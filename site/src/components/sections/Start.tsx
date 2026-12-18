@@ -1,9 +1,6 @@
 import { CopyPill } from "@/components/Term";
 import lock from "./__fixtures__/tdd-trigger-rate.json";
 
-const AGENT_PROMPT =
-  "Set up testbud in this repo: run `npx testbud init` and accept the defaults.";
-
 // Cost line format: formatCostSummary in src/eval-cost.ts. The numbers are from
 // the committed trigger-rate lock (see TestsEvals.tsx), not typed here.
 const u = lock.report.usage;
@@ -43,7 +40,11 @@ export function Start() {
         <Box text="npx testbud audit" />
         <p className="mt-3 text-[15px] text-muted-foreground">
           To set up tests as well, ask your agent:{" "}
-          <span className="text-foreground">&ldquo;{AGENT_PROMPT}&rdquo;</span>
+          <span className="text-foreground">
+            &ldquo;Set up testbud in this repo: run{" "}
+            <code className={code}>npx testbud init</code> and accept the
+            defaults.&rdquo;
+          </span>
         </p>
         <div className="mt-9 text-[15px]">
           <details className="mb-2.5">
