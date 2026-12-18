@@ -52,6 +52,7 @@ const EMPTY_RUN: RecordedRun = {
   reads: new Map(),
   env: new Map(),
   envEnumerated: new Set(),
+  envListed: new Set(),
 };
 
 function isRecordedRun(v: unknown): v is RecordedRun {
@@ -136,11 +137,16 @@ function recordRun(r: RecordedRun, at: At): ReturnType<LockTracking["record"]> {
   const projectCode = new Set(
     closure.filter((u) => packageAt(fileURLToPath(u)) === undefined),
   );
-  const envUnlocked = unlockedEnv(r.env, projectCode, at.declaredEnv);
+  const read = unlockedEnv(r.env, projectCode, at.declaredEnv);
   const envEnumerated = enumeratesEnv(r.envEnumerated, projectCode);
+  // A name the eval's own listing handed it may be any variable on this
+  // machine: it is warned here, never written into a committed lock.
+  const envUnlocked = envEnumerated
+    ? read.filter((n) => !r.envListed.has(n))
+    : read;
   const notes = [
     ...reads.notes,
-    ...envNotes(envUnlocked),
+    ...envNotes(read),
     ...(envEnumerated ? [ENUMERATED_NOTE] : []),
   ];
   const env = { envUnlocked, envEnumerated };

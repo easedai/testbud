@@ -84,6 +84,7 @@ function recordedRun(dir: string): RecordedRun {
     ]),
     env: new Map([["OTHER", new Set([own])]]),
     envEnumerated: new Set(),
+    envListed: new Set(),
   };
 }
 
@@ -208,6 +209,43 @@ it("records an enumeration of process.env by the eval's own code as one note", (
     );
     assert.equal(tracked.envEnumerated, true);
     assert.ok(notes.some((n) => n.includes("enumerates process.env")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("keeps a name the eval's own listing of process.env handed it out of the lock, and warns it on the terminal", () => {
+  const dir = project(false);
+  try {
+    const own = url(join(dir, "x.eval.mjs"));
+    setRecorded({
+      ...recordedRun(dir),
+      env: new Map([
+        ["OTHER", new Set([own])],
+        ["MACHINE_ONLY", new Set([own])],
+      ]),
+      envEnumerated: new Set([own]),
+      envListed: new Set(["MACHINE_ONLY"]),
+    });
+    const { tracked, notes } = lockTrackingFor(join(dir, "x.eval.mjs")).record(
+      [],
+    );
+    // Guards: a loop over process.env must not write the machine's variable
+    // names into a committed lock; the name stays visible where it was run.
+    assert.deepEqual(tracked.envUnlocked, ["OTHER"]);
+    assert.ok(notes.some((n) => n.includes("MACHINE_ONLY")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("still locks a listed name when the eval's own code never listed process.env", () => {
+  const dir = project(false);
+  try {
+    setRecorded({ ...recordedRun(dir), envListed: new Set(["OTHER"]) });
+    const { tracked } = lockTrackingFor(join(dir, "x.eval.mjs")).record([]);
+    // Guards: a package listing the environment does not hide the eval's own read.
+    assert.deepEqual(tracked.envUnlocked, ["OTHER"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
