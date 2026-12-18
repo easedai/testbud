@@ -6,6 +6,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { getEventListeners } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -119,6 +120,104 @@ test("a timed-out child whose grandchild left its group still ends, and keeps wh
     // Guards: testbud#1190 — past the grace our ends of the pipes are cut, so the run ends.
     assert.deepEqual(terminationOf(r), { kind: "timed-out", afterMs: 300 });
     // Guards: cutting the pipes keeps the output read before the cut.
+    assert.ok(Number.isInteger(pid) && pid > 0, `stdout: ${JSON.stringify(r)}`);
+  } finally {
+    if (Number.isInteger(pid) && pid > 0) process.kill(pid, "SIGKILL");
+  }
+}, 10_000);
+
+/** How long `runChild` took to come back with `req`'s result, and the result. */
+async function timed(req: ChildRequest) {
+  const at = performance.now();
+  const r = await runChild(req);
+  return { r, ms: performance.now() - at };
+}
+
+test("an already-aborted run is stopped at once: signalled, never timed-out, never run to its deadline", async () => {
+  const marker = join(makeTmpDir("child-run"), "grandchild-alive");
+  const signal = AbortSignal.abort();
+  const { r, ms } = await timed({
+    ...node(holdsStdout(false, marker), 30_000),
+    signal,
+  });
+  // Guards: testbud#1285 — a cancelled run is not charged as a timeout (#416).
+  assert.deepEqual(terminationOf(r), { kind: "signalled", signal: "SIGKILL" });
+  // Guards: it ends within the grace, far before its 30 s deadline.
+  assert.ok(ms < 5000, `took ${String(ms)} ms`);
+  // Guards: the abort listener is gone once the run is.
+  assert.equal(getEventListeners(signal, "abort").length, 0);
+}, 10_000);
+
+test("an abort mid-run whose grandchild holds stdout ends within the grace, the grandchild killed with it", async () => {
+  const marker = join(makeTmpDir("child-run"), "grandchild-alive");
+  const stop = new AbortController();
+  setTimeout(() => {
+    stop.abort();
+  }, 300);
+  const { r, ms } = await timed({
+    ...node(holdsStdout(false, marker), 30_000),
+    signal: stop.signal,
+  });
+  // Guards: testbud#1285 — the abort reaches the child's whole group, so `close` comes.
+  assert.deepEqual(terminationOf(r), { kind: "signalled", signal: "SIGKILL" });
+  assert.ok(ms < 5000, `took ${String(ms)} ms`);
+  // Guards: the abort listener is removed when the run ends.
+  assert.equal(getEventListeners(stop.signal, "abort").length, 0);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  // Guards: the grandchild died with the group; alive, it writes the marker at 800 ms.
+  assert.equal(existsSync(marker), false);
+}, 10_000);
+
+test("an abort mid-run whose grandchild left its group still ends, and keeps what it printed", async () => {
+  const marker = join(makeTmpDir("child-run"), "grandchild-alive");
+  const stop = new AbortController();
+  setTimeout(() => {
+    stop.abort();
+  }, 300);
+  const { r, ms } = await timed({
+    ...node(holdsStdout(true, marker), 30_000),
+    signal: stop.signal,
+  });
+  const pid = r.kind === "ran" ? Number(r.stdout) : Number.NaN;
+  try {
+    // Guards: testbud#1285 — past the grace our ends of the pipes are cut, so the run ends.
+    assert.deepEqual(terminationOf(r), {
+      kind: "signalled",
+      signal: "SIGKILL",
+    });
+    assert.ok(ms < 5000, `took ${String(ms)} ms`);
+    assert.ok(Number.isInteger(pid) && pid > 0, `stdout: ${JSON.stringify(r)}`);
+  } finally {
+    if (Number.isInteger(pid) && pid > 0) process.kill(pid, "SIGKILL");
+  }
+}, 10_000);
+
+test("a run that ended removes its abort listener, and a later abort leaves it exited", async () => {
+  const stop = new AbortController();
+  const r = await runChild({
+    ...node("process.exit(0)", 30_000),
+    signal: stop.signal,
+  });
+  // Guards: a run that ended leaves no listener on a signal the caller keeps
+  // (one per trial would pile up on an eval's shared signal).
+  assert.equal(getEventListeners(stop.signal, "abort").length, 0);
+  stop.abort();
+  // Guards: a signal that fires after the run ends changes nothing about it.
+  assert.deepEqual(terminationOf(r), { kind: "exited", code: 0 });
+});
+
+test("a child that exited while a grandchild outside its group holds stdout ends within the grace", async () => {
+  const marker = join(makeTmpDir("child-run"), "grandchild-alive");
+  // The child prints the grandchild's pid and exits 0 at once.
+  const held = holdsStdout(true, marker);
+  const script =
+    held.slice(0, held.lastIndexOf("setTimeout")) + "process.exit(0)";
+  const { r, ms } = await timed(node(script, 30_000));
+  const pid = r.kind === "ran" ? Number(r.stdout) : Number.NaN;
+  try {
+    // Guards: a finished child is never held to its deadline by a pipe it no longer owns.
+    assert.deepEqual(terminationOf(r), { kind: "exited", code: 0 });
+    assert.ok(ms < 5000, `took ${String(ms)} ms`);
     assert.ok(Number.isInteger(pid) && pid > 0, `stdout: ${JSON.stringify(r)}`);
   } finally {
     if (Number.isInteger(pid) && pid > 0) process.kill(pid, "SIGKILL");
