@@ -35,7 +35,7 @@ import { RULES, RULE_GROUPS } from "./index.js";
 
 const REPO = join(import.meta.dirname, "..", "..");
 const RULES_DOC_DIR = join(REPO, "docs", "rules");
-const RULES_MATRIX = join(REPO, "docs", "verifying-instruction-files.md");
+const RULES_MATRIX = join(REPO, "docs", "rules", "README.md");
 const CONFIG = configFor(RULES, RULE_GROUPS);
 const IDS: readonly string[] = RULES.map((r) => r.id);
 
@@ -53,7 +53,7 @@ const severityOf = (entry: unknown): unknown =>
 describe("the rule set is one thing", () => {
   it("every documented rule is in the set, and every rule is documented", () => {
     const docs = readdirSync(RULES_DOC_DIR)
-      .filter((f) => f.endsWith(".md"))
+      .filter((f) => f.endsWith(".md") && f !== "README.md")
       .map((f) => f.replace(/\.md$/, ""))
       .sort();
     expect([...IDS].sort()).toEqual(docs);
@@ -67,9 +67,9 @@ describe("the rule set is one thing", () => {
   it("every rule has a ROW in the canonical matrix", () => {
     const matrix = readFileSync(RULES_MATRIX, "utf8");
     const linked = new Set(
-      [
-        ...matrix.matchAll(/^\|\s*\[`[^`]+`\]\(rules\/([a-z0-9-]+)\.md\)/gm),
-      ].map((m) => m[1]),
+      [...matrix.matchAll(/^\|\s*\[`[^`]+`\]\(([a-z0-9-]+)\.md\)/gm)].map(
+        (m) => m[1],
+      ),
     );
     expect(IDS.filter((id) => !linked.has(id))).toEqual([]);
   });

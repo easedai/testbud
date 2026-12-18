@@ -499,7 +499,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "rules-docs-in-sync": guidance(
-      "`RULES` in `src/rules/index.ts` is the rule set; `docs/verifying-instruction-files.md` and `docs/rules/` must list every rule.",
+      "`RULES` in `src/rules/index.ts` is the rule set; `docs/rules/README.md` must list every rule, and `docs/rules/` must hold a page for each.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "rules-docs-in-sync",

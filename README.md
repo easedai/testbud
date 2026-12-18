@@ -127,7 +127,7 @@ Not JavaScript? `npx testbud lint` needs no install and knows 11 linters across 
 
 ## Docs
 
-[Docs index](docs/README.md) · [CLI](docs/cli.md) · [configuration](docs/configuration.md) · [every check](docs/verifying-instruction-files.md#the-validation-rules-the-full-matrix) · [API](docs/api/README.md) · [Stability](STABILITY.md) · [Contributing](CONTRIBUTING.md) · [The 7-of-10 run](examples/evals/repo-root.eval.ts)
+[Docs index](docs/README.md) · [CLI](docs/cli.md) · [configuration](docs/configuration.md) · [every check](docs/rules/README.md) · [API](docs/api/README.md) · [Stability](STABILITY.md) · [Contributing](CONTRIBUTING.md) · [The 7-of-10 run](examples/evals/repo-root.eval.ts)
 
 A name that starts with `experimental_` can change in any release. [Stability →](STABILITY.md)
 

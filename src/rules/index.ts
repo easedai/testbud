@@ -13,7 +13,7 @@
  * and the "Known: …" list an unknown rule name gets both follow it.
  *
  * Adding a rule: its module (or row), its line in `RULES`, its
- * `docs/rules/<id>.md` and its row in `docs/verifying-instruction-files.md`.
+ * `docs/rules/<id>.md` and its row in `docs/rules/README.md`.
  * `./index.test.ts` fails on a missing doc, matrix row or group.
  */
 /* eslint-disable sonarjs/no-duplicate-string -- a table of rule rows repeats its column values ("edit", a bucket, a surface); a constant per cell would hide the row. */

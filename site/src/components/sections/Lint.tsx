@@ -1,12 +1,24 @@
+import { useState } from "react";
 import { CodeBlock } from "@/components/CodeBlock";
+import { cn } from "@/lib/utils";
 import { Term } from "@/components/Term";
 import { Section } from "@/components/Section";
 
 const DOCS = "https://github.com/zernie/testbud/blob/main/docs";
 
-// A spec names the rule in TypeScript; the spec API is `testbud/spec`
-// (docs/verifying-instruction-files.md). The same rule can be a comment in
-// CLAUDE.md instead, which the line under the example says.
+// The same rule written two ways (docs/verifying-instruction-files.md): a
+// comment in CLAUDE.md, checked by `lint`, or a typed spec (`testbud/spec`),
+// checked when `compile` writes CLAUDE.md. Markdown is the first tab.
+const MARK = `<!-- testbud:enforce eslint/no-console "Route output through logger.ts" -->`;
+
+// Real output of `npx testbud lint CLAUDE.md`, captured 2026-12-18 in a project
+// whose eslint config turns `no-console` off and whose CLAUDE.md holds MARK on
+// line 3. Exit code 2. Lines are cut, never edited: the other checks' sections
+// are left out.
+const MARK_OUTPUT = `✗ [mark-refs] line 3: Rule "eslint/no-console" exists but is disabled in eslint config
+
+1 finding: 1 error, 0 warnings (exit 2)`;
+
 const SPEC = `import { instructionFile, enforce } from "testbud/spec";
 
 export default instructionFile({
@@ -46,6 +58,107 @@ function DocLink({ href, children }: { href: string; children: string }) {
   );
 }
 
+type Way = "md" | "spec";
+
+const WAYS: ReadonlyArray<{ way: Way; label: string }> = [
+  { way: "md", label: "CLAUDE.md" },
+  { way: "spec", label: "CLAUDE.md.spec.ts" },
+];
+
+function Output({ text }: { text: string }) {
+  return (
+    <pre className="mt-1 whitespace-pre-wrap">
+      {text.split("\n").map((line, i) => (
+        <span key={i} className={i === 0 ? "t-bad block" : "block"}>
+          {line === "" ? "\u00a0" : line}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
+function MarkPanel() {
+  return (
+    <Term title="CLAUDE.md" copyText={MARK} className="h-full">
+      <pre className="whitespace-pre-wrap break-words text-[12px]">{MARK}</pre>
+      <pre className="mt-5">
+        <span className="t-mut">$</span> npx testbud lint
+      </pre>
+      <Output text={MARK_OUTPUT} />
+    </Term>
+  );
+}
+
+function SpecPanel() {
+  return (
+    <Term title="CLAUDE.md.spec.ts" copyText={SPEC} className="h-full">
+      <CodeBlock
+        code={SPEC}
+        language="typescript"
+        className="rounded-none border-0 bg-transparent! p-0! text-[12px]"
+      />
+      <pre className="mt-5">
+        <span className="t-mut">$</span> npx testbud compile
+      </pre>
+      <Output text={RULE_OUTPUT} />
+    </Term>
+  );
+}
+
+/** The same rule as a markdown comment or a typed spec. Both panels sit in
+ * one grid cell, so the box keeps the taller panel's height and the page does
+ * not jump when the tab changes. */
+function RuleTabs() {
+  const [way, setWay] = useState<Way>("md");
+  return (
+    <div>
+      <div
+        role="tablist"
+        aria-label="Where the rule is written"
+        className="mb-2 flex gap-1"
+      >
+        {WAYS.map((w) => (
+          <button
+            key={w.way}
+            type="button"
+            role="tab"
+            aria-selected={way === w.way}
+            onClick={() => setWay(w.way)}
+            className={cn(
+              "rounded-md px-2.5 py-1 font-mono text-[13px] transition-colors",
+              way === w.way
+                ? "bg-zinc-900 text-white"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {w.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid">
+        <div
+          role="tabpanel"
+          className={cn(
+            "col-start-1 row-start-1 min-w-0",
+            way !== "md" && "invisible",
+          )}
+        >
+          <MarkPanel />
+        </div>
+        <div
+          role="tabpanel"
+          className={cn(
+            "col-start-1 row-start-1 min-w-0",
+            way !== "spec" && "invisible",
+          )}
+        >
+          <SpecPanel />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Lint() {
   return (
     <Section id="lint" verb="lint" title="keeps CLAUDE.md honest and small.">
@@ -58,28 +171,10 @@ export function Lint() {
             Your CLAUDE.md says &quot;route output through logger.ts&quot;, and
             ESLint&apos;s no-console rule enforces it. Switch that rule off and
             nothing enforces the instruction anymore. testbud fails until the
-            rule is back on.
+            rule is back on. Name the rule in a comment in CLAUDE.md, or in a
+            typed spec.
           </p>
-          <Term title="CLAUDE.md.spec.ts" copyText={SPEC}>
-            <CodeBlock
-              code={SPEC}
-              language="typescript"
-              className="rounded-none border-0 bg-transparent! p-0! text-[12px]"
-            />
-            <pre className="mt-5">
-              <span className="t-mut">$</span> npx testbud compile
-            </pre>
-            <pre className="mt-1 whitespace-pre-wrap">
-              {RULE_OUTPUT.split("\n").map((line, i) => (
-                <span key={line} className={i === 0 ? "t-bad block" : "block"}>
-                  {line}
-                </span>
-              ))}
-            </pre>
-          </Term>
-          <p className="mt-3 text-sm text-muted-foreground">
-            No TypeScript? The same rule works as a comment in your CLAUDE.md.
-          </p>
+          <RuleTabs />
           <DocLink href={`${DOCS}/verifying-instruction-files.md`}>
             How rule checks work →
           </DocLink>
