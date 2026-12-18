@@ -462,17 +462,18 @@ export function DemoAudit() {
                 onClick={() => pickChip(i)}
                 aria-pressed={active}
                 className={cn(
-                  "flex w-full items-center gap-3 py-3 text-left text-muted-foreground transition-colors hover:text-foreground",
-                  active && "text-foreground",
+                  "-ml-3 flex w-[calc(100%+0.75rem)] items-center gap-3 border-l-2 border-transparent py-3 pl-2.5 text-left text-muted-foreground transition-colors hover:text-foreground",
+                  active &&
+                    "border-foreground bg-foreground/[0.04] text-foreground",
                 )}
               >
                 <span
                   className={cn(
-                    "min-w-0 flex-1 font-mono text-sm break-all",
+                    "min-w-0 flex-1 truncate font-mono text-sm",
                     active && "font-medium",
                   )}
                 >
-                  {f.slug}
+                  <span title={f.slug}>{f.slug}</span>
                 </span>
                 {starCount !== undefined && (
                   <span
@@ -521,7 +522,12 @@ export function DemoAudit() {
 
   const result = (
     <div className="min-w-0 [grid-area:result]" data-report-frame>
-      <Term title={title} copyText={report ? plainText(report) : AUDIT_CMD}>
+      <Term
+        title={title}
+        copyText={report ? plainText(report) : AUDIT_CMD}
+        // As tall as the tallest example, so switching examples never moves the page.
+        className="min-h-[30.5rem]"
+      >
         {frameView.k === "loading" ? (
           <StepLog detail={frameView.detail} />
         ) : isEdge ? (

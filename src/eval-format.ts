@@ -243,9 +243,10 @@ export function formatTriggerRateReport(report: TriggerRateReport): string {
   // Honest labelling: an isolated run measures the skill alone, with no competing
   // skills to evict or out-compete its description — so recall is an UPPER bound
   // and false-positive a LOWER bound. Say so, or point at the whole-harness count.
+  const others = report.competitors === 1 ? "skill" : "skills";
   lines.push(
     report.competitors > 0
-      ? `measured with ${String(report.competitors)} other skill(s) installed`
+      ? `measured with ${String(report.competitors)} other ${others} installed`
       : "measured alone: with other skills installed it may fire less often and misfire more (add them with `installSet`)",
   );
   // A TOTAL zero is far more often a wiring mistake than a finding, and it does

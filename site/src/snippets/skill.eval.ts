@@ -1,10 +1,9 @@
 import { check } from "testbud";
 import { defineEval } from "testbud/eval";
 
-// Abridged from the file the result
-// below was measured with:
+// Abridged; the full file is in
 // examples/harness/
-//   skill-trigger-rate.eval.mjs
+// skill-trigger-rate.eval.mjs
 
 // Asked for test-first work, does
 // the model pick the TDD skill?

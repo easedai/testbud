@@ -1224,9 +1224,19 @@ async function loadSpec(specPath: string): Promise<AnySpec | null> {
 // Output helpers
 // ---------------------------------------------------------------------------
 
+/** " (path)" after a message, unless the message already names that path. */
+function locationSuffix(item: {
+  readonly message: string;
+  readonly path?: string;
+}): string {
+  return item.path && !item.message.includes(item.path)
+    ? ` (${item.path})`
+    : "";
+}
+
 function printErrors(specFile: string, errors: CompileError[]): void {
   for (const err of errors) {
-    const pathInfo = err.path ? ` (${err.path})` : "";
+    const pathInfo = locationSuffix(err);
     console.log(`  [${err.type}] ${err.message}${pathInfo}`);
     console.log(`::error file=${specFile}::${err.message}`);
   }
@@ -1266,7 +1276,7 @@ function printRuleSummary(
 /** Non-blocking advisories — printed, but never fail the compile. */
 function printWarnings(specFile: string, warnings: CompileError[]): void {
   for (const w of warnings) {
-    const pathInfo = w.path ? ` (${w.path})` : "";
+    const pathInfo = locationSuffix(w);
     console.log(`  ⚠ [${w.type}] ${w.message}${pathInfo}`);
     console.log(`::warning file=${specFile}::${w.message}`);
   }
