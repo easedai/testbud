@@ -359,8 +359,6 @@ export interface RecordedRun {
   readonly env: Map<string, Set<string>>;
   /** The `file:` URLs on the stack of every enumeration of `process.env`. */
   readonly envEnumerated: Set<string>;
-  /** Every name an enumeration of `process.env` returned: the machine's, not the eval's source. */
-  readonly envListed: Set<string>;
 }
 
 export {

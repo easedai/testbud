@@ -807,9 +807,7 @@ What it does not lock, and says so:
   Your own code reading a variable by name still counts as reading it, even
   right after a listing: `process.env.X`, `"X" in process.env`,
   `Object.hasOwn(process.env, "X")`, and each `process.env[k]` of your own loop
-  over `Object.keys(process.env)`. `--update` names each such read on your
-  terminal, but once your code has listed the environment, a name that listing
-  returned is not written into the lock: it may be any variable on your machine.
+  over `Object.keys(process.env)`.
 - ⚠️ **A file git ignores** (a `.env`, say) is read but not tracked, so its
   contents never reach a committed lock. `--update` names it. So is a file git
   cannot answer for, such as one inside a submodule: it stays out of the lock

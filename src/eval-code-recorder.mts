@@ -224,9 +224,7 @@ function proxyEnv(state: RecordedRun): void {
       const keys = Reflect.ownKeys(target);
       const sites = stackSites();
       const caller = callerOf(sites);
-      const names = keys.filter((k) => typeof k === "string");
-      listings.set(caller, new Set(names));
-      for (const k of names) state.envListed.add(k);
+      listings.set(caller, new Set(keys.filter((k) => typeof k === "string")));
       for (const f of stackFiles(sites)) state.envEnumerated.add(f);
       queueMicrotask(() => listings.delete(caller));
       return keys;
@@ -300,7 +298,6 @@ function install(): void {
     reads: new Map(),
     env: new Map(),
     envEnumerated: new Set(),
-    envListed: new Set(),
   };
   patchFs(state.reads);
   proxyEnv(state);
