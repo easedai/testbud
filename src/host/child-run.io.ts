@@ -171,9 +171,7 @@ function start(req: ChildRequest): Started {
     settled: settledOf(child),
     stdout: textOf(child.stdout),
     stderr: textOf(child.stderr),
-    unrelay: stopOnSignal(() => {
-      killGroup(child.pid);
-    }),
+    unrelay: stopOnSignal(killGroup.bind(undefined, child.pid)),
   };
 }
 
