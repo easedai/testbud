@@ -5,13 +5,14 @@ import { CommandBlock } from "@/components/CommandBlock";
 const REPO = "https://github.com/zernie/testbud";
 
 // Real output of `node dist/cli.js audit --no-html --no-json`, captured
-// 2026-12-18 on a fixture repo named my-app: a CLAUDE.md importing `@docs/conventions.md`
+// 2026-12-18 on a fixture repo named acme-app (not my-app, the README picture's
+// project, so the two grades read as two projects): a CLAUDE.md importing `@docs/conventions.md`
 // (the file is not there), a subagent `reviewer` listing tools Read, Grep,
 // Bassh (typo) and a skill `release` whose description is "Helps.". Lines are
 // cut, never edited: the harness line, the instruction-file note, the
 // executing-checks note and every fix after the first are left out. Re-capture it the same way; never hand-edit the numbers.
 const AUDIT_OUTPUT = `$ npx testbud audit
-my-app                                                 D  64/100
+acme-app                                               D  64/100
   1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
@@ -127,12 +128,13 @@ export function Hero() {
           </p>
           <CommandBlock command="npx testbud audit" />
           <p className="mt-3 text-[13px] text-muted-foreground">
-            Runs locally. No API key, nothing uploaded.
+            Runs locally with no API key, uploads nothing, and asks before it
+            runs a model.
           </p>
         </div>
 
         <div className="hidden min-w-0 text-left min-[1000px]:block">
-          <Term title="~/my-app" className="term-cli">
+          <Term title="~/acme-app" className="term-cli">
             {AUDIT_OUTPUT.split("\n").map((line, n) => (
               <pre key={n}>
                 <AuditLine line={line} />
