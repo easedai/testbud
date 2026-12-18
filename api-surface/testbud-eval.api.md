@@ -234,7 +234,6 @@ export type DropReason = "cannot-tell" | "errored" | "excluded";
 export interface EvalDef<C, V, R> {
     // Warning: (ae-forgotten-export) The symbol "GateView" needs to be exported by the entry point eval.d.ts
     readonly assert?: (report: GateView<R>) => Claims;
-    // (undocumented)
     readonly cases: (io: InputReader) => readonly C[];
     // (undocumented)
     readonly concurrency?: number;
@@ -269,9 +268,7 @@ export interface EvalDef<C, V, R> {
     readonly sandbox?: SandboxOption;
     // (undocumented)
     readonly score: Scorer<V, C>;
-    // (undocumented)
     readonly skipIf?: () => string | undefined;
-    // (undocumented)
     readonly task: (c: C, io: InputReader) => RunRequest;
     readonly trials: number;
     readonly unconfinedSh?: {
