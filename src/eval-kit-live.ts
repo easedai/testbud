@@ -26,6 +26,7 @@ import {
 } from "./core/eval-kit/execute.js";
 import { agentText, type Run, type RunRequest } from "./core/eval-kit/run.js";
 import type { InputReader } from "./core/eval-kit/samples.js";
+import { servicesRefusal } from "./core/eval-sandbox.js";
 import {
   firingFacts,
   liveCapabilities,
@@ -85,6 +86,8 @@ export interface LivePortOptions {
   readonly place: { readonly env?: unknown; readonly sandbox?: unknown };
   /** The eval's `unconfinedSh`: `run.sh` may run on the host where there is no sandbox. */
   readonly unconfinedSh?: { readonly reason: string };
+  /** The `host:port` of each service the eval declares (`experimental_services`); none when absent. */
+  readonly services?: readonly string[];
   /** The machine's sandbox port. */
   readonly host: EvalHost | undefined;
   /** The machine each run's tree lives on. */
@@ -222,6 +225,27 @@ async function runOnce<T>(
   }
 }
 
+/**
+ * Ready the place every run of `o` goes. A place in the sandbox is refused
+ * when the eval declares services: no run there could reach them.
+ */
+async function readyPlace(
+  o: LivePortOptions,
+  runs: number,
+): Promise<ProbePlace> {
+  const plan = probePlan(o.place, KIT_CALLER);
+  const place = await readyProbe(plan, o.live.evalDriver.runner, {
+    host: o.host,
+    budgetMs: Math.max(1, runs) * runDefaultsOf(o.live).timeoutMs,
+  });
+  const why =
+    place.execution.kind === "confined"
+      ? servicesRefusal(o.services ?? [], KIT_CALLER)
+      : undefined;
+  if (why !== undefined) throw new Error(why);
+  return place;
+}
+
 /** Where every run of a port goes, readied once. */
 const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
 
@@ -231,23 +255,18 @@ const PLACES = new WeakMap<RunPort, Promise<ProbePlace>>();
  * readies it at its first run.
  */
 export function liveRunPort(o: LivePortOptions): RunPort {
-  const ready = (runs: number): Promise<ProbePlace> =>
-    readyProbe(probePlan(o.place, KIT_CALLER), o.live.evalDriver.runner, {
-      host: o.host,
-      budgetMs: Math.max(1, runs) * runDefaultsOf(o.live).timeoutMs,
-    });
   const port: RunPort = {
     harness: o.harness,
     defaults: runDefaultsOf(o.live),
     capabilities: liveCapabilities(o.live),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
     async begin(runs) {
-      const place = ready(runs);
+      const place = readyPlace(o, runs);
       PLACES.set(port, place);
       await place;
     },
     async run(request, use, limits = {}) {
-      const place = await (PLACES.get(port) ?? ready(1));
+      const place = await (PLACES.get(port) ?? readyPlace(o, 1));
       return runOnce(o, { place, request, limits }, use);
     },
   };
@@ -281,6 +300,7 @@ export async function kitRun<C, V, R>(
     ...(def.unconfinedSh === undefined
       ? {}
       : { unconfinedSh: def.unconfinedSh }),
+    services: def.experimental_services?.endpoints,
     ...wiring,
   });
   return { port, io: kitInputReader(wiring.machine, live) };

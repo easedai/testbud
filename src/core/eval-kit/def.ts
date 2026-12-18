@@ -133,6 +133,19 @@ export interface EvalDef<C, V, R> {
   readonly sandbox?: SandboxOption;
   /** Let `run.sh` run on the host where the trial has no sandbox. */
   readonly unconfinedSh?: { readonly reason: string };
+  /**
+   * The services each run's agent must reach: the session
+   * `experimental_startServices` returned, or `{ endpoints: ["host:port"] }`.
+   * Only `endpoints` is read. Declaring them widens nothing: the sandbox lets
+   * a run reach only its model's hosts, so an eval whose runs would go in it
+   * is refused before its first run, naming the opt-out, instead of scoring
+   * every run as a skill that failed. It runs outside the sandbox
+   * (`sandbox: { external }`, `{ dangerouslyUnsandboxed }`, or
+   * `inherit: "all"`), in an environment you can throw away.
+   *
+   * @experimental
+   */
+  readonly experimental_services?: { readonly endpoints: readonly string[] };
 }
 
 const shown = (x: unknown): string =>
@@ -213,6 +226,29 @@ const ENV_WORDS =
 const SANDBOX_WORDS =
   'sandbox must be "auto" (the default), "strict", { external: "<what isolates it>" } or { dangerouslyUnsandboxed: "<why>" }, each statement not blank';
 
+/** `experimental_services` as it is read: its `endpoints`, each a `host:port`. */
+const ServicesSchema = Schema.Struct({
+  endpoints: Schema.Array(NonBlank("an endpoint")),
+});
+
+const SERVICES_WORDS =
+  'experimental_services must be the session experimental_startServices returned, or { endpoints: ["host:port"] }';
+
+/**
+ * `experimental_services`, parsed by {@link ServicesSchema} with its other
+ * fields ignored: a session also holds its handles and its teardown.
+ */
+const Services = Schema.Unknown.check(
+  Schema.makeFilter((u) => {
+    const r = Schema.decodeUnknownExit(ServicesSchema, {
+      onExcessProperty: "ignore",
+    })(u);
+    return r._tag === "Success"
+      ? undefined
+      : `${SERVICES_WORDS} (${schemaWhy(r.cause)})`;
+  }),
+);
+
 /**
  * The words of an environment variable's name that say it holds a secret.
  * A name is split on `_` and `-`, so `MONKEY_MODE` is not a `KEY`.
@@ -273,6 +309,7 @@ const DefSchema = Schema.Struct({
   env: Schema.optional(told(KitEnvSchema, ENV_WORDS)),
   sandbox: Schema.optional(told(SandboxOptionSchema, SANDBOX_WORDS)),
   unconfinedSh: Schema.optional(Schema.Struct({ reason: Reason })),
+  experimental_services: Schema.optional(Services),
 }).check(Schema.makeFilter((d) => inertWhy(d.missing ?? 0, d.trials)));
 
 const PARSED = new WeakSet();
