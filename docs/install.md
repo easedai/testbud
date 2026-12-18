@@ -15,8 +15,8 @@ Want to see it first? `npx testbud init --dry-run` prints every file it would cr
 For every repository:
 
 - **the dependency:** `testbud` in `devDependencies`, added with your own package manager, because the spec and the test import it (`--ci-only` writes neither, so it leaves `package.json` and the lockfile alone);
-- **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request;
-- **the spec and a test:** a typed `.spec.ts` beside your instruction file, its generated types, and [a starter harness test](#the-starter-test).
+- **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request, plus `test` and the eval check when the repository has a `package.json`;
+- **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types, and [a starter harness test](#the-starter-test).
 
 Then, for each harness it detects (or you name with `--harness`):
 

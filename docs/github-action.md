@@ -7,6 +7,8 @@ The Action is a **composite action over the published `npx testbud` CLI**, it
 runs the exact artifact you'd run locally, so there's no separate bundle to drift.
 Every input maps to a real CLI flag.
 
+**What runs where:** CI runs `lint` and `test`. `audit` is your local report, and evals run on your machine with your own model login. CI only checks their committed results ([`eval-check`](#check-eval-results-arent-stale-no-model), no model, no login).
+
 ## Quick start
 
 ```yaml
@@ -26,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22" # testbud needs Node 22.12 or later
       - uses: zernie/testbud@v1 # runs `lint` by default
 ```
 
