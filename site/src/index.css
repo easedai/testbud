@@ -272,18 +272,73 @@
     line-height: 1.08;
     margin-bottom: 20px;
   }
+  /* The first paragraph is the short answer: a skimmer who reads only this
+     box leaves with the fix. */
   .guide-prose h1 + p {
-    font-size: 20px;
+    font-size: 19px;
     line-height: 1.55;
-    color: hsl(var(--muted-foreground));
-    margin-bottom: 40px;
+    color: hsl(var(--foreground));
+    background: hsl(var(--accent) / 0.06);
+    border-left: 3px solid hsl(var(--accent));
+    border-radius: 0 10px 10px 0;
+    padding: 18px 22px;
+    margin-bottom: 44px;
   }
+  /* Each section opens with a hairline, so the page reads as a stack of
+     questions at a glance. */
   .guide-prose h2 {
     font-size: 25px;
     font-weight: 650;
     letter-spacing: -0.022em;
     line-height: 1.25;
-    margin: 56px 0 14px;
+    margin: 52px 0 14px;
+    padding-top: 28px;
+    border-top: 1px solid hsl(var(--border));
+    scroll-margin-top: 24px;
+  }
+  /* A list item that starts with a bold phrase shows that phrase as its
+     title, on its own line. */
+  .guide-prose li > strong:first-child,
+  .guide-prose li > p:first-child > strong:first-child {
+    display: block;
+    margin-bottom: 2px;
+  }
+  .guide-toc {
+    display: none;
+  }
+  @media (min-width: 1024px) {
+    .guide-toc {
+      display: block;
+      position: sticky;
+      top: 32px;
+      align-self: start;
+      margin-top: 8px;
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+    .guide-toc p {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: hsl(var(--muted-foreground));
+      margin-bottom: 12px;
+    }
+    .guide-toc ol {
+      border-left: 1px solid hsl(var(--border));
+    }
+    .guide-toc li + li {
+      margin-top: 10px;
+    }
+    .guide-toc a {
+      display: block;
+      padding-left: 14px;
+      color: hsl(var(--muted-foreground));
+      transition: color 0.15s;
+    }
+    .guide-toc a:hover {
+      color: hsl(var(--foreground));
+    }
   }
   .guide-prose h3 {
     font-size: 18px;

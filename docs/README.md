@@ -49,6 +49,10 @@ Short answers to common questions, each with the command that checks it. Also se
 - [`guides/claude-skill-not-triggering.md`](guides/claude-skill-not-triggering.md): a skill that never fires, does not show up or does not load: every static cause, then how to measure the trigger rate.
 - [`guides/how-to-test-claude-skills.md`](guides/how-to-test-claude-skills.md): testing a skill in three steps: static check, deterministic test, real-model eval.
 - [`guides/agents-md-vs-claude-md.md`](guides/agents-md-vs-claude-md.md): which of `AGENTS.md` and `CLAUDE.md` Claude Code and Codex read, and one setup for both.
+- [`guides/claude-code-hooks-not-working.md`](guides/claude-code-hooks-not-working.md): a hook that never fires or never blocks: the event, matcher and field mistakes `lint` finds, then a `runHook` test.
+- [`guides/claude-md-size-limit.md`](guides/claude-md-size-limit.md): how large `CLAUDE.md` and `AGENTS.md` can get, what each harness does past its limit, and how to stop the size growing.
+- [`guides/claude-code-ignores-claude-md.md`](guides/claude-code-ignores-claude-md.md): an instruction file the model never got, or read and did not follow: what testbud can check and what it cannot.
+- [`guides/lint-claude-md.md`](guides/lint-claude-md.md): linting `CLAUDE.md` and `AGENTS.md`: marked rules exist and are on, marked files and scripts exist, then CI.
 
 ## Harnesses
 

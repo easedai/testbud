@@ -27,6 +27,7 @@ import { pageUrl, robotsMeta, type PageDir } from "../site-pages";
 import {
   GuideArticle,
   GuideIndex,
+  type GuideSection,
   type GuideSummary,
 } from "../src/guides/GuidePage";
 
@@ -47,6 +48,8 @@ export interface Guide extends GuideSummary {
   readonly bodyHtml: string;
   /** Every link target in {@link bodyHtml}, read from the same tokens that rendered it. */
   readonly links: readonly string[];
+  /** The second-level headings, in order: the "On this page" list. */
+  readonly sections: readonly GuideSection[];
 }
 
 /** A required frontmatter string, or an error naming the file and the key. */
@@ -87,12 +90,15 @@ const headingText = (inline: MdToken | undefined): string =>
     .map((c) => c.content)
     .join("");
 
-/** Gives every heading the id GitHub gives it, so a `#section` link written for GitHub lands on the site too. */
-function addHeadingIds(tokens: MdToken[]): void {
+/** Gives every heading the id GitHub gives it, so a `#section` link written for GitHub lands on the site too; returns the second-level ones, the page's sections. */
+function addHeadingIds(tokens: MdToken[]): GuideSection[] {
   const slugger = new GithubSlugger();
-  tokens.forEach((t, i) => {
-    if (t.type === "heading_open")
-      t.attrSet("id", slugger.slug(headingText(tokens[i + 1])));
+  return tokens.flatMap((t, i) => {
+    if (t.type !== "heading_open") return [];
+    const text = headingText(tokens[i + 1]);
+    const id = slugger.slug(text);
+    t.attrSet("id", id);
+    return t.tag === "h2" ? [{ id, text }] : [];
   });
 }
 
@@ -111,15 +117,20 @@ export function parseGuide(slug: string, markdown: string): Guide {
       c.attrSet("href", href);
       return href;
     });
-  addHeadingIds(tokens);
+  const sections = addHeadingIds(tokens);
   return {
     slug,
     title,
     description,
+    sections,
     bodyHtml: md.renderer.render(tokens, md.options, {}),
     links,
   };
 }
+
+/** The faces the guide pages set, loaded rather than hoped for: the site names Inter but ships no font file. */
+const FONTS =
+  "https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap";
 
 /** The site's social card, the one the homepage uses, so a shared guide link shows a preview. */
 const OG_IMAGE = `${pageUrl("")}og.png`;
@@ -160,6 +171,9 @@ function page(p: {
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="${OG_IMAGE}" />
     <link rel="canonical" href="${esc(pageUrl(p.dir))}" />${p.markdown === undefined ? "" : `\n    <link rel="alternate" type="text/markdown" href="${esc(p.markdown)}" />`}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="${FONTS}" />
     <link rel="stylesheet" href="/src/index.css" />
   </head>
   <body>
@@ -179,7 +193,10 @@ export function guidePageHtml(guide: Guide): string {
     type: "article",
     markdown: new URL(`${GUIDES_SOURCE}${guide.slug}.md`, REPO_RAW).href,
     body: renderToStaticMarkup(
-      createElement(GuideArticle, { bodyHtml: guide.bodyHtml }),
+      createElement(GuideArticle, {
+        bodyHtml: guide.bodyHtml,
+        sections: guide.sections,
+      }),
     ),
   });
 }

@@ -12,6 +12,12 @@ import { Footer } from "../components/Footer";
  * testbud.dev apex or under a github.io subpath.
  */
 
+/** One second-level heading of a guide: its anchor id and its text. */
+export interface GuideSection {
+  readonly id: string;
+  readonly text: string;
+}
+
 /** What the index lists for one guide, read from its frontmatter. */
 export interface GuideSummary {
   readonly slug: string;
@@ -22,15 +28,19 @@ export interface GuideSummary {
 function Shell({
   base,
   back,
+  wide = false,
   children,
 }: {
   base: string;
   back: { href: string; label: string };
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
     <>
-      <main className="mx-auto w-full max-w-2xl px-6 py-16 sm:py-24">
+      <main
+        className={`mx-auto w-full px-6 py-16 sm:py-24 ${wide ? "max-w-[1060px]" : "max-w-2xl"}`}
+      >
         <a
           href={back.href}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground no-underline transition-colors hover:text-foreground"
@@ -45,14 +55,35 @@ function Shell({
   );
 }
 
-/** One guide: its body is the markdown rendered to HTML by the generator. */
-export function GuideArticle({ bodyHtml }: { bodyHtml: string }) {
+/**
+ * One guide: its body is the markdown rendered to HTML by the generator. On a wide screen the
+ * sections sit in a sticky column beside it, so a skimmer sees the page's questions at a glance.
+ */
+export function GuideArticle({
+  bodyHtml,
+  sections,
+}: {
+  bodyHtml: string;
+  sections: readonly GuideSection[];
+}) {
   return (
-    <Shell base="../../" back={{ href: "../", label: "Guides" }}>
-      <article
-        className="guide-prose mt-8"
-        dangerouslySetInnerHTML={{ __html: bodyHtml }}
-      />
+    <Shell base="../../" back={{ href: "../", label: "Guides" }} wide>
+      <div className="mt-8 lg:grid lg:grid-cols-[minmax(0,1fr)_220px] lg:gap-16">
+        <article
+          className="guide-prose"
+          dangerouslySetInnerHTML={{ __html: bodyHtml }}
+        />
+        <nav aria-label="On this page" className="guide-toc">
+          <p>On this page</p>
+          <ol>
+            {sections.map((s) => (
+              <li key={s.id}>
+                <a href={`#${s.id}`}>{s.text}</a>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      </div>
     </Shell>
   );
 }
