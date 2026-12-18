@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { omit } from "remeda";
+import type { Termination } from "./core/confinement.js";
 import type { EvalHost } from "./core/eval-host.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { withTestbudRunner } from "./core/eval-load-phase.js";
@@ -44,7 +45,7 @@ import {
   parseUsage,
   runEvalWith,
   runPool,
-  killOnAbort,
+  runOutOfChild,
   refuseCancelled,
   measureTriggerRateWith,
   measureTriggerRate,
@@ -3215,29 +3216,44 @@ test("refuseCancelled throws only for a run whose signal fired (#527)", () => {
   refuseCancelled(undefined);
 });
 
-// The built-in runner's half of #527: the signal kills the agent process, and
-// a kill that came from a cancel is not read as a timeout (#416 charges those).
-test("killOnAbort kills the child when the signal fires, and says it did", () => {
-  const kills: string[] = [];
-  const child = {
-    kill: (s?: NodeJS.Signals | number) => kills.push(String(s)) > 0,
-  };
-  const stop = new AbortController();
-  const cancelled = killOnAbort(child, stop.signal);
-  assert.deepEqual([kills, cancelled()], [[], false]);
-  stop.abort();
-  assert.deepEqual([kills, cancelled()], [["SIGKILL"], true]);
+// The built-in runner's half of #527 and #1285: `runChild` kills the agent's
+// group on the signal or the deadline; this is how its result reads as a run.
+test("runOutOfChild: an exit keeps its code; a kill is -1 and names its signal; only the deadline is a timeout", () => {
+  const ran = (termination: Termination) =>
+    runOutOfChild({ kind: "ran", termination, stdout: "o", stderr: "e" });
+  // Guards (#416): a run a signal ended is never a clean exit 0.
+  assert.deepEqual(ran({ kind: "exited", code: 3 }), {
+    code: 3,
+    stdout: "o",
+    stderr: "e",
+  });
+  // Guards (#527): a cancelled run is not a timeout, so it is not charged its cap.
+  assert.deepEqual(ran({ kind: "signalled", signal: "SIGKILL" }), {
+    code: -1,
+    stdout: "o",
+    stderr: "e",
+    signal: "SIGKILL",
+  });
+  assert.deepEqual(ran({ kind: "timed-out", afterMs: 5 }), {
+    code: -1,
+    stdout: "o",
+    stderr: "e",
+    signal: "SIGKILL",
+    timedOut: true,
+  });
 });
 
-test("killOnAbort kills at once on a signal that already fired, and never without one", () => {
-  const kills: string[] = [];
-  const child = {
-    kill: (s?: NodeJS.Signals | number) => kills.push(String(s)) > 0,
-  };
-  const cancelled = killOnAbort(child, AbortSignal.abort());
-  assert.deepEqual([kills, cancelled()], [["SIGKILL"], true]);
-  const unsignalled = killOnAbort(child, undefined);
-  assert.deepEqual([kills, unsignalled()], [["SIGKILL"], false]);
+test("runOutOfChild: an agent binary that never started throws with its path and code, never an exit", () => {
+  assert.throws(
+    () =>
+      runOutOfChild({
+        kind: "not-started",
+        binary: "/no/claude",
+        code: "ENOENT",
+        message: "spawn /no/claude ENOENT",
+      }),
+    /the agent binary \/no\/claude could not start \(ENOENT\)/,
+  );
 });
 
 // testbud#416 (the timeout-cost note): a run the timeout killed has no `result`

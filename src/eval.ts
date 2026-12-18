@@ -47,7 +47,8 @@ import {
   inTestbudRunner,
   refuseOutsideRunner,
 } from "./core/eval-load-phase.js";
-import { spawn, execSync, type ChildProcess } from "node:child_process";
+import { execSync } from "node:child_process";
+import type { ChildRun } from "./core/child-run.js";
 import {
   mkdirSync,
   writeFileSync,
@@ -1092,56 +1093,32 @@ export const spawnAgent: AgentRunner = withEffortGuard(
   withStartGuard(spawnAgentRaw),
 );
 
-/**
- * Kill `child` when `signal` fires: the eval no longer needs the run, because
- * another trial failed (#527). Returns whether it fired, so a cancelled run is
- * not read as a timeout and charged its whole budget cap (#416).
- */
-export function killOnAbort(
-  child: Readonly<Pick<ChildProcess, "kill">>,
-  signal: Readonly<AbortSignal> | undefined,
-): () => boolean {
-  if (signal === undefined) return () => false;
-  const kill = (): void => {
-    child.kill("SIGKILL");
-  };
-  if (signal.aborted) kill();
-  else signal.addEventListener("abort", kill, { once: true });
-  return () => signal.aborted;
-}
-
-// Moves with #552: this subprocess group (resolveSpawnEnv … closedRun) spells
+// Moves with #552: this subprocess (resolveSpawnEnv … runOutOfChild) spells
 // the `claude` CLI and belongs in src/adapters/claude-code/; the pipeline below
-// needs only the AgentRunner port. After the move, the timeout kill becomes an
-// Effect finalizer (acquireRelease + Effect.timeout), the last item of #527.
+// needs only the AgentRunner port.
 /* v8 ignore start -- real claude subprocess; exercised by bench/, not the unit gate */
-/** The unguarded spawn itself; wrapped by {@link spawnAgent}, never bound raw. */
+/**
+ * The unguarded spawn itself; wrapped by {@link spawnAgent}, never bound raw.
+ * The host's `runChild` starts it: past the deadline or on an abort it kills
+ * the child's whole group and cuts the pipes a grandchild still holds, so the
+ * trial ends (testbud#1285). Not `async`: the two refusals throw at the call,
+ * before any promise exists.
+ */
 function spawnAgentRaw(a: AgentRunArgs): Promise<RunOut> {
   refuseUnderForeignRunner("spawning `claude`");
   refuseOutsideRunner("spawning `claude`");
-  return new Promise((resolvePromise) => {
-    const args = buildAgentArgs(a);
-    const child = spawn(EVAL_RUNTIME.agentBinary, args, {
+  return worldHost
+    .runChild({
+      binary: EVAL_RUNTIME.agentBinary,
+      args: buildAgentArgs(a),
       cwd: a.cwd,
       // The security-critical env resolution (overlay vs. scrubbed replacement)
       // lives in the tested `resolveSpawnEnv` seam above, not inline here.
-      env: resolveSpawnEnv(a),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
-    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
-    const timer = setTimeout(() => child.kill("SIGKILL"), a.timeoutMs);
-    const cancelled = killOnAbort(child, a.signal);
-    child.on("close", (code, signal) => {
-      clearTimeout(timer);
-      // Two kills: the timer's and a cancel's, so a kill is a timeout only
-      // when the run was not cancelled.
-      const timedOut = child.killed && !cancelled();
-      resolvePromise(closedRun({ code, signal, timedOut, stdout, stderr }));
-    });
-  });
+      env: definedEnv(resolveSpawnEnv(a)),
+      timeoutMs: a.timeoutMs,
+      ...(a.signal === undefined ? {} : { signal: a.signal }),
+    })
+    .then(runOutOfChild);
 }
 /* v8 ignore stop */
 
@@ -1164,6 +1141,34 @@ export function closedRun(c: {
     ...(c.signal === null ? {} : { signal: c.signal }),
     ...(c.timedOut ? { timedOut: true } : {}),
   };
+}
+
+/**
+ * The {@link RunOut} of an agent run the host's `runChild` started. A run
+ * that never started has no output to score: it throws, naming the binary
+ * and the spawn's code, as a start failure does.
+ */
+export function runOutOfChild(run: ChildRun): Readonly<RunOut> {
+  if (run.kind === "not-started")
+    throw new Error(
+      `the agent binary ${run.binary} could not start (${run.code}): ${run.message}`,
+    );
+  const { termination: t, stdout, stderr } = run;
+  const ended = { stdout, stderr, timedOut: false };
+  switch (t.kind) {
+    case "exited":
+      return closedRun({ ...ended, code: t.code, signal: null });
+    case "signalled":
+      return closedRun({ ...ended, code: null, signal: t.signal });
+    case "timed-out":
+      // runChild's deadline kill is SIGKILL.
+      return closedRun({
+        ...ended,
+        code: null,
+        signal: "SIGKILL",
+        timedOut: true,
+      });
+  }
 }
 /* v8 ignore start -- the rest of the real-model runtime, as above */
 
