@@ -265,6 +265,27 @@ gates (api-surface, coverage) stay green — workspaces are private, excluded fr
 
 ## Process — before shipping any site change
 
+> **THE SITE IS ONE ORGANISM WITH ITS DOCS — judge the whole, never the section.**
+> A change is reviewed as part of the whole page AND the docs pages the page links
+> to, because a visitor reads them as one path: hero → demo → tests → evals → start
+> → the doc a link opens. Every site fix of 2026-12-18 was right for its own
+> section and still left the page misleading as a whole (a guides block that read
+> as the footer mid-page, a demo at three quarters of the scroll, a section styled
+> unlike the rest). So, before any site PR leaves draft:
+>
+> 1. **Full-page screenshots, both widths, in the PR body** — 390px and 1280px, top
+>    to bottom in viewport chunks, not the changed section alone.
+> 2. **A whole-page cold review** by a fresh agent given the URL and the screenshots
+>    and NO list of suspected problems (a list makes it confirm yours). It walks the
+>    page as a Claude Code user who never heard of testbud and reports structural
+>    misreads first: something that looks like an ending or a footer, an order that
+>    breaks the hero's promise, a section built unlike the others, a line that
+>    belongs to no section, a pile of links. It follows every docs link the change
+>    touches and reads that page as the next step of the same path.
+> 3. **Fix the structure before the polish.** A local patch for a structural
+>    finding (restyling the fake footer instead of moving it) is the failure this
+>    rule exists to stop.
+
 > **GATE-FAILURE → FIX THE GATE FIRST (non-negotiable).** If a bug reaches the user
 > that this skill's review _should_ have caught — a broken mobile layout, a clipped
 > element, an unexplained control — the **skill is the root cause**, not just the
