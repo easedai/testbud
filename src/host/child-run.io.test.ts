@@ -5,8 +5,10 @@
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
 
 import type { ChildRequest, ChildRun } from "../core/child-run.js";
@@ -122,6 +124,65 @@ test("a timed-out child whose grandchild left its group still ends, and keeps wh
     if (Number.isInteger(pid) && pid > 0) process.kill(pid, "SIGKILL");
   }
 }, 10_000);
+
+/**
+ * A Node process, leading a group of its own, whose worker thread runs a
+ * child through `runChild`. The child writes `started` (its pid) at once and
+ * `alive` 800 ms later, if it is still running.
+ */
+function workerParent(dir: string): string {
+  const child = `const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(join(dir, "started"))}, String(process.pid)); setTimeout(() => fs.writeFileSync(${JSON.stringify(join(dir, "alive"))}, "alive"), 800); setTimeout(() => {}, 30000)`;
+  const req = {
+    binary: process.execPath,
+    args: ["-e", child],
+    cwd: dir,
+    env: {},
+    timeoutMs: 30_000,
+  };
+  const url = pathToFileURL(
+    join(import.meta.dirname, "..", "..", "dist", "host", "child-run.io.js"),
+  ).href;
+  const inWorker = `import(${JSON.stringify(url)}).then((m) => m.runChild(${JSON.stringify(req)}))`;
+  return `new (require("node:worker_threads").Worker)(${JSON.stringify(inWorker)}, { eval: true }); setTimeout(() => {}, 30000)`;
+}
+
+/** Wait up to 5 s for `path` to appear. */
+async function appears(path: string): Promise<boolean> {
+  for (let i = 0; i < 100 && !existsSync(path); i++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  return existsSync(path);
+}
+
+/** SIGKILL `pid`; a process already gone is fine. */
+function killQuietly(pid: number): void {
+  if (pid <= 0) return;
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // ESRCH: already gone.
+  }
+}
+
+test("a Ctrl-C to the terminal's group ends a child a worker thread started", async () => {
+  const dir = makeTmpDir("child-run");
+  const parent = spawn(process.execPath, ["-e", workerParent(dir)], {
+    stdio: "ignore",
+    detached: true,
+  });
+  const started = join(dir, "started");
+  try {
+    assert.ok(await appears(started), "the child never started");
+    process.kill(-(parent.pid ?? 0), "SIGINT");
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    // Guards: a worker thread gets no signals to relay, so its child stays in the terminal's group and dies with it.
+    assert.equal(existsSync(join(dir, "alive")), false);
+  } finally {
+    killQuietly(
+      existsSync(started) ? Number(readFileSync(started, "utf8")) : 0,
+    );
+    killQuietly(parent.pid ?? 0);
+  }
+}, 15_000);
 
 test("a binary that does not exist is not-started with its code, never an exit and never a crash", async () => {
   const missing = join(makeTmpDir("child-run"), "no-such-binary");

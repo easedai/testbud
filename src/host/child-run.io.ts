@@ -17,10 +17,13 @@
  * pipes, so past the deadline `close` gets a grace, then our ends of the pipes
  * are cut. Out of the terminal's group, the child would miss a Ctrl-C, so
  * while it runs SIGINT, SIGTERM and SIGHUP to this process kill its group
- * first (`stopOnSignal`, the confined path's relay).
+ * first (`stopOnSignal`, the confined path's relay). A worker thread gets no
+ * signals to relay, so there the child stays in the terminal's group: a
+ * Ctrl-C still ends it, and past the deadline the pipe cut still ends the run.
  */
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
+import { isMainThread } from "node:worker_threads";
 
 import {
   terminationOfClose,
@@ -152,13 +155,16 @@ function graced(
   );
 }
 
-/** Spawn the child as the leader of its own group and start reading its end and its streams. */
+/**
+ * Spawn the child, leading its own group where this thread can relay a
+ * signal to it, and start reading its end and its streams.
+ */
 function start(req: ChildRequest): Started {
   const child = spawn(req.binary, [...req.args], {
     cwd: req.cwd,
     env: req.env,
     stdio: ["ignore", "pipe", "pipe"],
-    detached: true,
+    detached: isMainThread,
   });
   return {
     child,
