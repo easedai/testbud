@@ -113,7 +113,7 @@ export function Hero() {
           <h1 className="mb-6 text-[clamp(34px,4.6vw,52px)] font-bold leading-[1.1] tracking-[-0.03em]">
             Your Claude Code setup is code.
             <br />
-            Why isn&apos;t it tested?
+            Test it like code.
           </h1>
           <p className="mb-10 max-w-[440px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
             We gave Claude one CLAUDE.md rule. It broke it in{" "}
