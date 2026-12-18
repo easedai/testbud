@@ -248,6 +248,7 @@ export async function experimental_startServices(
  * increment (research/r3-disposable-services.md).
  *
  * @experimental — surface may change without a major-version bump.
+ * @beta
  */
 export async function experimental_withServices<T>(
   services: Readonly<Record<string, ServiceSpec>>,

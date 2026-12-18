@@ -35,6 +35,8 @@ export interface Interval {
 /**
  * Where an arm stands against its baseline on one metric.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type Verdict =

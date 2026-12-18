@@ -46,6 +46,11 @@ export interface EvalParts<C, V, R> {
   readonly task: (c: C, io: InputReader) => RunRequest;
   readonly score: Scorer<V, C>;
   readonly report: Aggregator<V, R, C>;
+  /**
+   * The model the battery measures on where neither a request nor the eval's
+   * own `model` names one; never applied on a harness that picks its own.
+   */
+  readonly defaultModel?: string;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -134,7 +139,7 @@ type MembersSampleCase<F> = Meet<{ [K in keyof F]: SampleCaseOf<F[K]> }>;
  *
  * @param pieces - the aggregators, by field name
  *
- * @beta
+ * @public
  */
 export function summary<const F extends { readonly [k: string]: Piece }>(
   pieces: F,
@@ -158,11 +163,17 @@ export function summary(
  * A per-run check as `passes` reads it: the shape of `testbud`'s `check.*`,
  * and the capabilities it needs.
  *
- * @beta
+ * @public
  */
 export interface PassCheck<T> {
+  /** What the check observes, as `check.*` names it (`"tool"`, `"skill"`, …). */
   readonly kind: string;
-  /** Capabilities the eval's adapter must declare. */
+  /**
+   * Capabilities the eval's harness must offer, or the eval is refused
+   * before any run: `"skillFiring"` (which skill fired, read off a selection
+   * event) or `"skillFiringInferred"` (whether it fired, possibly deduced).
+   * More may be added in a minor release.
+   */
   readonly requires?: readonly string[];
   /** Pass, fail, or "cannot tell" (`unknown`) with the reason. */
   readonly eval: (
@@ -180,7 +191,7 @@ export interface PassCheck<T> {
  *
  * @param c - the check
  *
- * @beta
+ * @public
  */
 export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T> {
   return scorer<boolean, C, T>(
@@ -205,7 +216,7 @@ export function passes<T, C = unknown>(c: PassCheck<T>): Scorer<boolean, C, T> {
  * @param s - the scorer over the narrow case
  * @param f - reads the narrow case from the wide one
  *
- * @beta
+ * @public
  */
 export function onCase<V, In, C, D>(
   s: Scorer<V, C, In>,
@@ -230,7 +241,7 @@ export function onCase<V, In, C, D>(
  * @param cases - the cases
  * @param variants - the variant labels (an A/B's arms)
  *
- * @beta
+ * @public
  */
 export function cross<C, const A extends string>(
   cases: (io: InputReader) => readonly C[],
@@ -248,7 +259,7 @@ export function cross<C, const A extends string>(
  * @param keep - which cases the aggregate is over
  * @param agg - the aggregator
  *
- * @beta
+ * @public
  */
 export function where<V, R, C>(
   keep: (c: C) => boolean,
@@ -268,7 +279,7 @@ export function where<V, R, C>(
  * @param groups - every group the report holds
  * @param agg - the aggregator per group
  *
- * @beta
+ * @public
  */
 export function groupBy<V, R, C, const K extends string>(
   key: (c: C) => K,

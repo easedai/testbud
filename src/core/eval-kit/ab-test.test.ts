@@ -94,6 +94,7 @@ function samples<V, A extends string>(
             index,
             trial,
             reason: "errored" as const,
+            cause: { kind: "harness-error" as const },
             why: "the run crashed",
           },
         ]

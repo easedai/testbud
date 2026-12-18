@@ -24,7 +24,10 @@ import {
   unansweredFailure,
   UNANSWERED_STUB_EXIT_CODE,
 } from "./eval-entry.js";
-import type { EvalReport } from "./eval.js";
+import { EVAL_KINDS } from "./eval-define.js";
+import type { EvalReport, TriggerRateReport } from "./eval.js";
+import type { SelectionReport } from "./scan-behavioral.js";
+import { exitCodeOf } from "./eval-outcome.js";
 import { ContainerRefusalError } from "./eval-container.js";
 import { aggregateUsage } from "./core/eval-aggregate.js";
 import { ARGV_REST, type StubCall } from "./core/stub-rules.js";
@@ -84,6 +87,11 @@ test("the not-a-description message teaches the shape, not just the failure", ()
   assert.match(m, /x\.eval\.mjs/);
   assert.match(m, /export default defineEval/);
   assert.match(m, /spends real/);
+  // Guards: the message teaches the current shape, never a deprecated key.
+  assert.deepEqual(
+    EVAL_KINDS.filter((k) => new RegExp(`\\b${k}\\s*:`).test(m)),
+    [],
+  );
   assert.match(
     declarationProblem({ why: "declares-nothing" }),
     /declares no measurement/,
@@ -137,7 +145,7 @@ test("the no-spend window is CLOSED while the file is imported, and open after",
   const f = standin(
     "probe.eval.mjs",
     `import { inEvalLoad } from "${DIST}/core/eval-load-phase.js";\n` +
-      `import { defineEval } from "${DIST}/entries/index.js";\n` +
+      `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `const during = inEvalLoad();\n` +
       `export default defineEval({\n` +
       `  runEval: { task: "never runs", checks: [] },\n` +
@@ -157,7 +165,7 @@ test("a HALF-migrated file — a description plus a leftover top-level runner ca
   const f = standin(
     "half.eval.mjs",
     `import { refuseOutsideRunner } from "${DIST}/core/eval-load-phase.js";\n` +
-      `import { defineEval } from "${DIST}/entries/index.js";\n` +
+      `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `import { writeFileSync } from "node:fs";\n` +
       `refuseOutsideRunner("measureTriggerRate");\n` +
       `writeFileSync(new URL("./SPENT", import.meta.url), "spent");\n` +
@@ -189,10 +197,15 @@ test("a TypeScript eval file is loaded through the same entry", () => {
   // because the proof is whether node can actually import the file.
   const f = standin(
     "typed.eval.ts",
-    `import { defineEval } from "${DIST}/entries/index.js";\n` +
+    `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `const why: string = "typed stand-in: no model";\n` +
       `export default defineEval({ runEval: { task: "t", checks: [] }, skipIf: (): string => why });\n`,
   );
+  // The stand-in imports dist by absolute path, outside any node_modules, so
+  // without a `"type": "module"` beside it tsx would compile that dist file as
+  // CommonJS, where `import.meta.dirname` is undefined. An installed package is
+  // resolved through its own package.json and never takes that path.
+  writeFileSync(join(dirname(f), "package.json"), '{ "type": "module" }\n');
   const r = spawnSync("node", ["--import", "tsx", ENTRY, f], {
     encoding: "utf8",
     env: { ...process.env, NODE_PATH: resolve("node_modules") },
@@ -207,18 +220,18 @@ test("a file that declares nothing is REPORTED, not passed green", () => {
     ["none.eval.mjs", `export default 42;\n`, /no `export default defineEval/],
     [
       "empty.eval.mjs",
-      `import { defineEval } from "${DIST}/entries/index.js";\nexport default defineEval({});\n`,
+      `import { defineEval } from "${DIST}/entries/eval.js";\nexport default defineEval({});\n`,
       /declares no measurement/,
     ],
     [
       "two.eval.mjs",
-      `import { defineEval } from "${DIST}/entries/index.js";\n` +
+      `import { defineEval } from "${DIST}/entries/eval.js";\n` +
         `export default defineEval({ runEval: { task: "t", checks: [] }, measureTriggerRate: { prompts: [] } });\n`,
       /declares 2 measurements/,
     ],
     [
       "folded.eval.mjs",
-      `import { defineEval } from "${DIST}/entries/index.js";\n` +
+      `import { defineEval } from "${DIST}/entries/eval.js";\n` +
         `export default defineEval({ measure: { task: "t", checks: [] } });\n`,
       /was folded into `runEval` in v55/,
     ],
@@ -235,7 +248,7 @@ test("a malformed declaration is reported even when the file would SKIP", () => 
   // machine where the capability exists.
   const f = standin(
     "misplaced.eval.mjs",
-    `import { defineEval } from "${DIST}/entries/index.js";\n` +
+    `import { defineEval } from "${DIST}/entries/eval.js";\n` +
       `export default defineEval({\n` +
       `  runEval: { task: "t", checks: [] },\n` +
       `  evalDriver: { runner: () => Promise.resolve({ code: 0, stdout: "" }), parse: () => ({}) },\n` +
@@ -298,15 +311,14 @@ test("unansweredFailure: only a runEval report with an unanswered call is a fail
     undefined,
   );
   // zero runs is checked first, and keeps its own exit code
-  assert.equal(
-    runFailure("f", "runEval", { ...report([miss]), arms: {} }, { stubs })
-      ?.code,
-    1,
+  assert.partialDeepStrictEqual(
+    runFailure("f", "runEval", { ...report([miss]), arms: {} }, { stubs }),
+    { kind: "failed", code: 1 },
   );
   // its own child code: not 2 (usage), 1 (a declaration / zero runs) or 77 (skip)
-  assert.equal(
-    runFailure("f", "runEval", report([miss]), { stubs })?.code,
-    UNANSWERED_STUB_EXIT_CODE,
+  assert.partialDeepStrictEqual(
+    runFailure("f", "runEval", report([miss]), { stubs }),
+    { kind: "failed", code: UNANSWERED_STUB_EXIT_CODE },
   );
   assert.equal(UNANSWERED_STUB_EXIT_CODE, 78);
   assert.equal(runFailure("f", "runEval", report([]), { stubs }), undefined);
@@ -332,7 +344,7 @@ function fakeClaudeBin(): string {
 }
 
 const STUBBED_EVAL =
-  `import { defineEval } from "${DIST}/entries/index.js";\n` +
+  `import { defineEval } from "${DIST}/entries/eval.js";\n` +
   `import { experimental_stub } from "${DIST}/entries/fixtures.js";\n` +
   `const { rest } = experimental_stub;\n` +
   `export default defineEval({\n` +
@@ -481,6 +493,70 @@ test("runFailure fails a run that left a case trial unscored", () => {
       },
     ],
   };
-  // Guards: a trial that could not be scored is never read as a measurement.
-  assert.equal(runFailure("f", "runEval", report, {})?.code, 1);
+  // Guards: a trial that could not be scored is never read as a measurement, nor as a false claim.
+  assert.equal(runFailure("f", "runEval", report, {})?.kind, "incomplete");
+});
+
+test("runFailure fails a run that lost a trial to a judge with no verdict", () => {
+  const report: EvalReport = {
+    name: "e",
+    trials: 2,
+    totalCostUsd: 0,
+    aborted: false,
+    arms: {
+      default: {
+        runs: 1,
+        metrics: { ok: 1 },
+        stats: {},
+        usage: aggregateUsage([]),
+        unansweredStubCalls: [],
+        lost: [{ trial: 1, why: "the judge timed out after 60000 ms" }],
+      },
+    },
+  };
+  // Guards: a run with a lost trial is not a measurement: it ends incomplete (exit 3), not a false claim.
+  assert.equal(runFailure("f", "runEval", report, {})?.kind, "incomplete");
+});
+
+// The review of PR #1271 (P0-2): 18 of 20 trigger runs lost to a rate limit,
+// and the rate over the 2 that finished passed `min: 0.8` with exit 0.
+const thinTrigger: TriggerRateReport = {
+  rate: 1,
+  n: 1,
+  errored: 18,
+  competitors: 0,
+  namespace: "p",
+  perPrompt: [{ prompt: "x", fired: 1, trials: 1, rate: 1 }],
+  falsePositiveRate: 0,
+  precision: 1,
+  perIrrelevant: [{ prompt: "y", fired: 0, trials: 1, rate: 0 }],
+  usage: aggregateUsage([]),
+};
+
+test("runFailure ends a trigger-rate run with lost runs incomplete, exit 3", () => {
+  const end = runFailure("f.eval.mjs", "measureTriggerRate", thinTrigger, {});
+  // Guards (P0): a rate over the runs that finished is not judged: incomplete.
+  assert.equal(end?.kind, "incomplete");
+  assert.ok(end);
+  assert.equal(exitCodeOf(end), 3);
+  // Guards: a trigger-rate report with no lost run is not stopped here.
+  const whole = { ...thinTrigger, errored: undefined };
+  assert.equal(runFailure("f", "measureTriggerRate", whole, {}), undefined);
+});
+
+test("runFailure ends a selection run with lost runs incomplete", () => {
+  const selection: SelectionReport = {
+    available: true,
+    skills: ["a"],
+    matrix: [[1]],
+    perSkill: [],
+    collisionRate: 0,
+    n: 1,
+    errored: 2,
+  };
+  // Guards (P0): a matrix over the runs that finished is not judged: incomplete.
+  assert.equal(
+    runFailure("f", "measureSelectionMatrix", selection, {})?.kind,
+    "incomplete",
+  );
 });

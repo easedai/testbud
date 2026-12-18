@@ -38,6 +38,8 @@ import type { StubCall } from "./core/stub-rules.js";
 /**
  * Cache behaviour: never touch the cache / read-only / read-and-write.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form has one lock: `lock` on its definition and `testbud eval --check` / `--update`.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type CacheMode = "off" | "read" | "readwrite";

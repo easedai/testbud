@@ -7,8 +7,8 @@ reads a subagent's result.
 **For:** people who write `CLAUDE.md.spec.ts`, `SKILL.md.spec.ts` or an agent
 spec. Compiling is the CLI's job (`npx testbud compile`, `npx testbud lint`), not
 this entry's. Specs written against `testbud/spec` accept any tool at any purity;
-for a compile-time check against the Claude Code tool catalog import the typed
-builders from [`testbud/harness/claude-code`](harness-claude-code.md).
+for a compile-time check against the Claude Code tool catalog type a builder with
+`ClaudeCodeToolVocabulary` from [`testbud/harness/claude-code`](harness-claude-code.md).
 
 Signatures are in the [generated API reference](https://zernie.github.io/testbud/api/).
 Guides: [spec format](../spec-format.md), [skills](../skills.md) and
@@ -180,7 +180,7 @@ well-formed JSON block is accepted. Output that isn't a valid block is `malforme
 
 - `SkillSpec`: what `experimental_skill` returns.
 - `SkillSpecInput`: what `experimental_skill` accepts.
-- `SkillBuilder`: the type of `experimental_skill`, generic over the tool vocabulary its `tools` are checked against. `testbud/harness/claude-code` exports the same builder typed `SkillBuilder<ClaudeCodeToolVocabulary>`.
+- `SkillBuilder`: the type of `experimental_skill`, generic over the tool vocabulary its `tools` are checked against. Type it `SkillBuilder<ClaudeCodeToolVocabulary>` (from `testbud/harness/claude-code`) to check `tools` against Claude Code's catalog.
 - `SkillInput`: one declared argument.
 - `SkillStep`: one gated step.
 - `SkillTarget`: one entry of a skill's `harnesses`, built by a harness entry such as `claudeCodeAdapter.experimental_skillTarget`.
@@ -190,7 +190,7 @@ well-formed JSON block is accepted. Output that isn't a valid block is `malforme
 
 - `AgentSpec`: what `experimental_agent` returns.
 - `AgentSpecInput`: what `experimental_agent` accepts.
-- `AgentBuilder`: the type of `experimental_agent` and its members, generic over the tool vocabulary its `tools` are checked against. `testbud/harness/claude-code` exports the same builder typed `AgentBuilder<ClaudeCodeToolVocabulary>`.
+- `AgentBuilder`: the type of `experimental_agent` and its members, generic over the tool vocabulary its `tools` are checked against. Type it `AgentBuilder<ClaudeCodeToolVocabulary>` (from `testbud/harness/claude-code`) to check `tools` against Claude Code's catalog.
 - `TypedAgentSpec`: an `AgentSpec` that remembers its `result()` shapes.
 - `AllowedAt`: the tools a purity level admits.
 - `AuthoredPurity`: the `purity` a skill or subagent declares: `"pure"`, `"bounded"` or `"dangerously-unrestricted"`.

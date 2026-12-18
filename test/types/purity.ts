@@ -1,7 +1,8 @@
 /**
- * Type-level constraint: typed purity. The `testbud/harness/claude-code` `agent` /
- * `experimental_skill` builders enforce the `purity` floor AGAINST the Claude Code tool
- * catalog at `tsc` time — a strict addition to the runtime/compile purity
+ * Type-level constraint: typed purity. The `experimental_agent` /
+ * `experimental_skill` builders, typed with `ClaudeCodeToolVocabulary` the way
+ * the docs tell an author to, enforce the `purity` floor AGAINST the Claude Code
+ * tool catalog at `tsc` time — a strict addition to the runtime/compile purity
  * checks. Compiled with `tsc --noEmit` (npm run test:types); it asserts types,
  * it is not executed. `// @ts-expect-error` marks the must-NOT-compile cases.
  *
@@ -11,14 +12,16 @@
  * no purity / dangerous =
  * open. The core (harness-agnostic) `experimental_agent()` is unconstrained by default.
  */
-import {
-  experimental_agent,
-  experimental_skill,
-} from "../../dist/entries/harness/claude-code.js";
+import type { ClaudeCodeToolVocabulary } from "../../dist/entries/harness/claude-code.js";
 import {
   experimental_agent as coreAgent,
   experimental_skill as coreSkill,
-} from "../../dist/core/spec.js";
+  type AgentBuilder,
+  type SkillBuilder,
+} from "../../dist/entries/spec.js";
+
+const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary> = coreAgent;
+const experimental_skill: SkillBuilder<ClaudeCodeToolVocabulary> = coreSkill;
 
 // ---------------------------------------------------------------------------
 // CC-bound `agent` — these MUST compile.

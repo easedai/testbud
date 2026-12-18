@@ -13,6 +13,8 @@ import { wilson } from "./core/evidence.js";
  * What a rate floor compares against `min`: the point estimate `k/n` (the
  * default), or the 95% Wilson lower bound — the rate the trials SUPPORT.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type RateBound = "point" | "lower";

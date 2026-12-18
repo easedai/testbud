@@ -23,6 +23,8 @@ import type { Samples, ReduceInput } from "./core/eval-kit/samples.js";
 import type { Stat } from "./core/eval-kit/stat.js";
 import { stat } from "./core/eval-kit/stat-build.js";
 import { exitCodeOf, runDefinition } from "./eval-run.js";
+import type { EvalOutcome } from "./eval-outcome.js";
+import { runDefaultsOf } from "./eval-kit-live.js";
 import { DEFAULT_LOCK_DIR, lockPath } from "./eval-lock.js";
 import {
   withLockTracking,
@@ -142,8 +144,29 @@ const lostRunCases = (adapter: HarnessAdapter): void => {
 };
 
 const defStaleCases = (adapter: HarnessAdapter): void => {
+  it("--check fails stale when the spend cap changed since --update, where runs report a cost", async () => {
+    const clean = { code: 0, stdout: "" };
+    const live = await harnessReturning(adapter, clean, { driver: "own" });
+    const { costUsd } = await (live.harnessTesting
+      ? live.liveDriver()
+      : Promise.reject(new Error("not a live adapter")));
+    await inScratch("update", async () => {
+      assert.equal((await locked(shouldNot(), live)).kind, "passed");
+      process.env["TESTBUD_EVAL_LOCK"] = "check";
+      const outcome = await locked(shouldNot({ maxCostUsd: 2 }), live);
+      const message = "message" in outcome ? outcome.message : "";
+      // Guards (P0): a moved cap is stale, never a replay of the old result;
+      // on a harness whose runs report no cost the cap is refused before any run.
+      assert.match(
+        message,
+        costUsd?.kind === "unreported"
+          ? /maxCostUsd: .*reports no USD cost/
+          : /STALE/,
+      );
+    });
+  });
+
   it.each([
-    ["the spend cap", { maxCostUsd: 2 }],
     ["where the agent runs", { env: { kind: "local", inherit: "none" } }],
     ["the sandbox", { sandbox: { dangerouslyUnsandboxed: "another reason" } }],
     ["the host-run permission", { unconfinedSh: { reason: "a script" } }],
@@ -215,8 +238,71 @@ const lockEnvCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+/** Record `shouldNot()` with `--update`, then `--check` it with `patch` applied. */
+async function recheck(
+  adapter: HarnessAdapter,
+  patch: object,
+): Promise<{ readonly outcome: EvalOutcome<unknown>; readonly runs: number }> {
+  const runs: RunOut[] = [];
+  const live = await harnessReturning(
+    adapter,
+    { code: 0, stdout: "" },
+    { driver: "own", runs },
+  );
+  let outcome: EvalOutcome<unknown> = { kind: "skipped", reason: "not run" };
+  await inScratch("update", async () => {
+    assert.equal((await locked(shouldNot(), live)).kind, "passed");
+    process.env["TESTBUD_EVAL_LOCK"] = "check";
+    runs.length = 0;
+    outcome = await locked(shouldNot(patch), live);
+  });
+  return { outcome, runs: runs.length };
+}
+
+const modelCases = (adapter: HarnessAdapter): void => {
+  it("--check replays when the eval now names the model its runs already used", async () => {
+    if (!adapter.harnessTesting) throw new Error("not a live adapter");
+    const d = runDefaultsOf(await adapter.liveDriver());
+    // The same run spelled differently: the harness default named outright,
+    // or, where the harness picks its own, a battery preference it ignores.
+    const patch =
+      d.model.kind === "passed"
+        ? { model: d.model.model }
+        : { defaultModel: "a-battery-preference" };
+    const { outcome, runs } = await recheck(adapter, patch);
+    // Guards (P1): the lock hashes each request as resolved, so naming the
+    // model a run already used is a replay, never a false stale.
+    assert.equal(outcome.kind, "passed");
+    assert.equal(runs, 0);
+  });
+
+  it("--check of a moved model fails stale naming both models, or is refused where the harness picks", async () => {
+    if (!adapter.harnessTesting) throw new Error("not a live adapter");
+    const d = runDefaultsOf(await adapter.liveDriver());
+    const { outcome, runs } = await recheck(adapter, {
+      model: "another-model",
+    });
+    const message =
+      outcome.kind === "failed" || outcome.kind === "refused"
+        ? outcome.message
+        : "";
+    assert.equal(runs, 0);
+    if (d.model.kind === "passed") {
+      // Guards: the stale line names the recorded model and the new one.
+      assert.equal(outcome.kind, "failed");
+      assert.ok(message.includes(`"${d.model.model}"`), message);
+      assert.ok(message.includes(`"another-model"`), message);
+    } else {
+      // Guards: a model that would change nothing is refused before any run.
+      assert.equal(outcome.kind, "refused");
+      assert.ok(message.includes(d.model.why), message);
+    }
+  });
+};
+
 sharedSuite("the six-concept eval lock", (adapter) => {
   lostRunCases(adapter);
   lockEnvCases(adapter);
   defStaleCases(adapter);
+  modelCases(adapter);
 });

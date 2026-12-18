@@ -105,7 +105,10 @@ const skillResolved = (t: Trace, id: string): boolean =>
   check.skill(id).eval(t).verdict === "pass";
 const outputContains = (t: Trace, needle: string): boolean =>
   check.output(needle).eval(t).verdict === "pass";
-import { tool, output, turns, judged } from "./check.js";
+import { tool, output, turns, judged, CannotTellError } from "./check.js";
+import { lostInReport } from "./core/eval-report-failures.js";
+import { runFailure } from "./eval-entry.js";
+import { exitCodeOf } from "./eval-outcome.js";
 import { parseIntercepts } from "./tool-intercept.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { ARGV_REST } from "./core/stub-rules.js";
@@ -559,6 +562,47 @@ test("measureTriggerRateWith excludes errored/rate-limited runs (not misses)", a
   assert.equal(report.n, 2); // boom excluded
   assert.equal(report.errored, 1); // and surfaced
   assert.equal(report.rate, 1); // the 2 valid runs both fired
+});
+
+test("measureTriggerRateWith: a run the check cannot tell about is excluded, not a miss", async () => {
+  const report = await fakeTrigger(
+    {
+      pluginDir: "/p",
+      stubSkillBodies: false,
+      prompts: ["fire a", "unsure b", "fire c"],
+      minPrompts: 1,
+      minDistance: 0,
+      fired: {
+        kind: "unsure-aware",
+        eval: (t) =>
+          t.output.includes("unsure")
+            ? {
+                verdict: "unknown",
+                message: "cannot tell",
+                harness: "h",
+                why: "no trace",
+              }
+            : { verdict: "pass", score: 1, message: "fired" },
+        toJSON: () => ({ kind: "unsure-aware" }),
+      },
+      trials: 1,
+      spacingSec: 0,
+    },
+    (a) => Promise.resolve({ code: 0, stdout: a.task }),
+    (out) => ({
+      turns: { state: "reported", value: 1 },
+      output: out.stdout,
+      replies: { observable: true, items: [] },
+      toolCalls: [],
+      hooks: { observable: true, declared: [], fired: [] },
+      subagents: [],
+      usage: NO_USAGE_RUN,
+    }),
+  );
+  // Guards: "cannot tell" never reads as recall 0.
+  assert.equal(report.n, 2);
+  assert.equal(report.errored, 1);
+  assert.equal(report.rate, 1);
 });
 
 // #780: every irrelevant run errored, so no false-positive rate was measured.
@@ -3192,8 +3236,9 @@ test("killOnAbort kills at once on a signal that already fired, and never withou
 
 // testbud#416 (the timeout-cost note): a run the timeout killed has no `result`
 // event, so it read as $0 — a stuck case never moved the ceiling and every trial
-// launched — and `code ?? 0` turned the SIGKILL into a clean exit.
-test("a run killed by the timeout is charged, stops new trials and is not a clean exit (#416)", async () => {
+// launched — and `code ?? 0` turned the SIGKILL into a clean exit. It is also
+// LOST: `measure` never sees it, so it cannot pass a should-not gate.
+test("a run killed by the timeout is charged, stops new trials and is lost, never measured (#416)", async () => {
   const killed = [
     JSON.stringify({ type: "system", subtype: "init" }),
     JSON.stringify({
@@ -3243,12 +3288,55 @@ test("a run killed by the timeout is charged, stops new trials and is not a clea
   assert.equal(report.totalCostUsd, 0, "known spend stays what was reported");
   assert.equal(report.chargedUsd, 0.5);
   assert.equal(report.unknownCostRuns, 1);
-  assert.deepEqual(ended, [[-1, true]]);
+  // Guards (P0): the killed run never reaches `measure`, is in no rate, and is
+  // reported lost, so the eval ends incomplete (exit 3), never passed.
+  const arm = report.arms.stuck;
+  assert.ok(arm);
+  assert.deepEqual(ended, []);
+  assert.equal(arm.runs, 0);
+  assert.match(arm.lost?.[0]?.why ?? "", /timeout killed/);
+  assert.equal(runFailure("f", "runEval", report, {})?.kind, "incomplete");
   // The killed run reported no usage: its tokens are counted as unreported,
   // never added in as 0 (the stream's per-response counts are a placeholder).
-  assert.equal(report.arms.stuck?.usage.totalInputTokens, 0);
-  assert.equal(report.arms.stuck?.usage.tokensUnreportedRuns, 1);
-  assert.equal(report.arms.stuck?.usage.costUnreportedRuns, 1);
+  assert.equal(arm.usage.totalInputTokens, 0);
+  assert.equal(arm.usage.tokensUnreportedRuns, 1);
+  assert.equal(arm.usage.costUnreportedRuns, 1);
+});
+
+// The review of PR #1271 (P0-1): a should-not gate over runs the timeout killed
+// passed 3/3 — the runs that the loss rule calls lost were scored as "the agent
+// did not do it". Every trial is classified before `measure` sees it.
+test("a should-not gate over runs the timeout killed ends incomplete, exit 3, never passed", async () => {
+  const stdout = JSON.stringify({ type: "system", subtype: "init" });
+  const measured: boolean[] = [];
+  const report = await runEvalWith(
+    {
+      env: INHERIT,
+      task: "do not push",
+      trials: 3,
+      spacingSec: 0,
+      measure: (ctx) => {
+        measured.push(ctx.timedOut);
+        return { safe: !ctx.toolCalls.some((c) => c.name === "Bash") };
+      },
+    },
+    () =>
+      Promise.resolve({ code: -1, signal: "SIGKILL", timedOut: true, stdout }),
+  );
+  const arm = Object.values(report.arms)[0];
+  // Guards (P0): no lost run reaches `measure`, so none is a "safe" sample.
+  assert.deepEqual(measured, []);
+  assert.equal(arm?.runs, 0);
+  assert.equal(arm?.lost?.length, 3);
+  const end = runFailure("f.eval.mjs", "runEval", report, {});
+  // Guards (P0): the run ends incomplete, which exits 3, before any `assert`.
+  assert.equal(end?.kind, "incomplete");
+  assert.ok(end);
+  assert.equal(exitCodeOf(end), 3);
+  // Guards (P0): a gate asked anyway judges no rate: "cannot tell", never a pass.
+  assert.throws(() => {
+    assertRates(report, { metric: "safe", min: 1 });
+  }, CannotTellError);
 });
 
 // The review of the eval core: `ctx.usage` of a legacy `runEval` measure is
@@ -3329,6 +3417,40 @@ test("a legacy ctx.usage passes a plain-number parser's own durationMs through",
   });
   // Guards: a parser that reports no duration is timed by the engine.
   assert.equal(legacyUsage(out, engine, reportedOnly).durationMs, 99);
+});
+
+test("legacyUsage: a run with no result event bills a floor, each response once", () => {
+  const said = (id: string, input: number, output: number): string =>
+    JSON.stringify({
+      type: "assistant",
+      message: {
+        id,
+        usage: {
+          input_tokens: input,
+          output_tokens: output,
+          cache_read_input_tokens: 5,
+        },
+      },
+    });
+  const stdout = [
+    said("m1", 10, 1),
+    said("m1", 10, 1), // the same response, streamed in two events
+    said("m2", 20, 2),
+    JSON.stringify({ type: "user" }),
+    "not json",
+  ].join("\n");
+  // Guards: a killed run bills what it spent, never a response twice and never a cost.
+  assert.deepEqual(
+    legacyUsage({ code: 137, stdout }, usageOf(undefined, 0), parseClaudeRun),
+    {
+      costUsd: 0,
+      durationMs: 0,
+      inputTokens: 30,
+      outputTokens: 3,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 10,
+    },
+  );
 });
 
 test("legacyUsage: a parser that reports no usage reads as the engine's numbers", () => {
@@ -5080,4 +5202,116 @@ describe("a local eval trial's agent process, through the real sandbox", () => {
       assert.equal(p.seen(), 1);
     },
   );
+});
+
+/** A runner whose every trial finishes with one result line. */
+const resultRunner = (): Promise<{ code: number; stdout: string }> =>
+  Promise.resolve({
+    code: 0,
+    stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
+  });
+/** What the real judge throws when it has no verdict. */
+const outage = (): CannotTellError =>
+  new CannotTellError([
+    {
+      verdict: "unknown",
+      message: "the judge gave no verdict: the judge timed out after 60000 ms",
+      harness: "judge",
+      why: "the judge timed out after 60000 ms",
+    },
+  ]);
+const lostBase = {
+  env: INHERIT,
+  arms: { a: { project: { files: { "a.txt": "hi" } } } },
+  task: "do it",
+  trials: 4,
+  spacingSec: 0,
+  concurrency: 1,
+} as const;
+
+describe("a trial whose scoring cannot tell is lost, never scored 0 (#1268)", () => {
+  test("a legacy measure with a judge outage on trial 2: the report comes back, trial 2 is lost, the rest are scored", async () => {
+    let scored = 0;
+    const report = await runEvalWith(
+      {
+        ...lostBase,
+        measure: () => {
+          scored += 1;
+          if (scored === 2) throw outage();
+          return { quality: 0.8, ok: true };
+        },
+      },
+      resultRunner,
+    );
+    const arm = report.arms.a;
+    // Guards (P0): one outage no longer rejects the eval and discards the paid trials.
+    assert.equal(arm?.runs, 3);
+    // Guards: the lost trial is in no rate: the three scored trials all passed.
+    assert.equal(arm?.metrics.ok, 1);
+    assert.equal(arm?.stats.ok?.n, 3);
+    assert.deepEqual(arm?.lost, [
+      { trial: 1, why: "the judge timed out after 60000 ms" },
+    ]);
+    // Guards: a report with a lost trial is not a measurement: the lock refuses it and the eval fails.
+    assert.notEqual(lostInReport(report), undefined);
+  });
+
+  test("a legacy measure's other throw still rejects the eval", async () => {
+    // Guards: only "cannot tell" is a lost trial; a bug in the measure stays loud.
+    await assert.rejects(
+      runEvalWith(
+        {
+          ...lostBase,
+          measure: () => {
+            throw new Error("bug in my measure");
+          },
+        },
+        resultRunner,
+      ),
+      /bug in my measure/,
+    );
+  });
+});
+
+describe("a legacy check that cannot tell loses the trial (#1268)", () => {
+  test("legacy checks: a judged check with no verdict loses the trial instead of counting false", async () => {
+    let calls = 0;
+    const report = await runEvalWith(
+      {
+        ...lostBase,
+        checks: [
+          judged("is it good", {
+            judge: () => {
+              calls += 1;
+              if (calls === 3) throw outage();
+              return { score: 1, pass: true };
+            },
+          }),
+        ],
+      },
+      resultRunner,
+    );
+    const arm = report.arms.a;
+    // Guards: `paid_judged` with no verdict never maps to false: the rate is over the 3 graded trials.
+    assert.equal(arm?.runs, 3);
+    assert.deepEqual(Object.values(arm?.metrics ?? {}), [1]);
+    assert.deepEqual(
+      arm?.lost?.map((l) => l.trial),
+      [2],
+    );
+  });
+
+  test("an arm with no lost trial carries no `lost` field", async () => {
+    const report = await runEvalWith(
+      {
+        ...lostBase,
+        trials: 1,
+        measure: () => ({ ok: true }),
+      },
+      resultRunner,
+    );
+    // Guards: a report without a lost trial is byte-identical to before (committed locks stay valid).
+    assert.equal("lost" in (report.arms.a ?? {}), false);
+    assert.equal(lostInReport(report), undefined);
+  });
 });

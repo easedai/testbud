@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { EvalDef } from "./def.js";
 import { billOf } from "./bill.js";
 import { runKitEval, type KitLock } from "./engine.js";
+import { CannotTellError } from "../cannot-tell-error.js";
 import { LostRun } from "./execute.js";
 import {
   fakeIo,
@@ -15,6 +16,7 @@ import {
   paidUsage,
   silentUsage,
 } from "./fake-run.test-support.js";
+import { abDelta, type AbDeltaValue } from "./ab-delta.js";
 import { recordOfEntry } from "./record.js";
 import type { Run, RunRequest } from "./run.js";
 import type { Samples, ReduceInput } from "./samples.js";
@@ -80,6 +82,40 @@ describe("runKitEval", () => {
   });
 });
 
+describe("runKitEval and a claim with no signal", () => {
+  interface ArmCase {
+    readonly arm: "before" | "after";
+  }
+  interface AbReport {
+    readonly delta: Stat<AbDeltaValue>;
+  }
+  const delta = abDelta((c: ArmCase) => c.arm, {
+    baseline: "before",
+    treatment: "after",
+    better: "higher",
+  });
+
+  it("an abDelta with no signal ends incomplete, never failed", async () => {
+    const port = fakePort(() => fakeRun("yes"));
+    const ab: EvalDef<ArmCase, number, AbReport> = {
+      cases: () => [{ arm: "before" }, { arm: "after" }],
+      trials: 3,
+      task: (c) => ({ prompt: c.arm }),
+      // Both arms score the same: the intervals overlap, so there is no signal.
+      score: (r) => (r.output === "yes" ? 1 : 0),
+      report: (s, i) => ({ delta: delta(s, i) }),
+      assert: (r) => r.delta.equals("better", (v) => v.verdict),
+    };
+    const outcome = await runKitEval(ab, { port, io: fakeIo() });
+    // Guards (P1): no signal is UNKNOWN, so no claim was judged: incomplete
+    // (exit 3), never the "the harness got worse" failure (exit 1).
+    expect(outcome.kind).toBe("incomplete");
+    expect(outcome.kind === "incomplete" ? outcome.why : "").toMatch(
+      /no signal/,
+    );
+  });
+});
+
 describe("runKitEval and lost runs", () => {
   it("is incomplete when runs cannot tell, whatever the statistics say", async () => {
     const { outcome } = run(
@@ -119,23 +155,56 @@ describe("runKitEval and lost runs", () => {
     expect((await outcome).kind).toBe("incomplete");
   });
 
-  it("treats a scorer that throws as a lost run", async () => {
+  it("does not pass over no case", async () => {
+    const { port, outcome } = run(def({ cases: () => [] }));
+    // Guards: an empty plan has no evidence, so its claim is UNKNOWN: incomplete
+    // (exit 3), never passed and never a false claim (exit 1).
+    expect((await outcome).kind).toBe("incomplete");
+    expect(port.ran).toHaveLength(0);
+  });
+});
+
+describe("runKitEval and a scorer that throws", () => {
+  it("fails the eval when a scorer throws, even within the declared missing share", async () => {
     const { outcome } = run(
       def({
-        score: () => {
-          throw new Error("bad scorer");
+        missing: 0.5,
+        score: (r, ctx) => {
+          if (ctx.trial === 1 && ctx.case.n === 0)
+            throw new TypeError("bad scorer");
+          return r.output === "yes" ? 1 : 0;
         },
       }),
     );
-    // Guards: a scorer's exception is an errored run, never a skipped one.
-    expect((await outcome).kind).toBe("incomplete");
+    const o = await outcome;
+    // Guards: a scorer bug fails the eval outright; `missing` absorbs lost runs, never a bug (#1268).
+    expect(o.kind).toBe("failed");
+    expect(o.kind === "failed" && o.report).toBeUndefined();
+    expect(o.kind === "failed" && o.why).toContain("bad scorer");
   });
 
-  it("does not pass over no case", async () => {
-    const { port, outcome } = run(def({ cases: () => [] }));
-    // Guards: an empty plan has no evidence, so its claim is UNKNOWN.
-    expect((await outcome).kind).toBe("failed");
-    expect(port.ran).toHaveLength(0);
+  it("treats a thrown CannotTellError as a lost run, within the declared share", async () => {
+    const lostOnce = (missing: number) =>
+      run(
+        def({
+          missing,
+          score: (_r, ctx) => {
+            if (ctx.trial === 1)
+              throw new CannotTellError([
+                {
+                  verdict: "unknown",
+                  message: "no verdict",
+                  harness: "judge",
+                  why: "timed out",
+                },
+              ]);
+            return 1;
+          },
+        }),
+      ).outcome;
+    // Guards: a judge with no verdict loses the run (not a fail, not a bug): incomplete with no share, passed within one (#1268).
+    expect((await lostOnce(0)).kind).toBe("incomplete");
+    expect((await lostOnce(0.5)).kind).toBe("passed");
   });
 });
 
@@ -430,11 +499,12 @@ describe("runKitEval on a replay", () => {
       lock,
     });
     // Guards (P0): the runs a statistic lost are recorded with it: judged against a
-    // tighter share they are UNKNOWN, never a pass (the real lock also hashes
-    // `missing`, so there this replay is stale before it is judged).
+    // tighter share they are UNKNOWN, never a pass and never a false claim: the
+    // eval is incomplete (the real lock also hashes `missing`, so there this
+    // replay is stale before it is judged).
     expect(first.kind).toBe("passed");
-    expect(again.kind).toBe("failed");
-    expect(again.kind === "failed" ? again.why : "").toMatch(/no evidence/);
+    expect(again.kind).toBe("incomplete");
+    expect(again.kind === "incomplete" ? again.why : "").toMatch(/no evidence/);
   });
 });
 

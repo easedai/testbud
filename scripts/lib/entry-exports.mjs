@@ -38,10 +38,13 @@ function sourceOf(root, value) {
 
 /**
  * Every entry in package.json `exports`.
- * @returns {Map<string, {values: Map<string, "function"|"const"|"class"|"enum">, types: Set<string>, members: Map<string, string[]>}>}
+ * @returns {Map<string, {values: Map<string, "function"|"const"|"class"|"enum">, types: Set<string>, members: Map<string, string[]>, deprecated: Set<string>}>}
  *   keyed by the subpath (`"."`, `"./hook"`, …). `members` maps a value export
  *   that is an object with members (the root's `check`) to those member names,
- *   because a member is a door as much as a top-level name is.
+ *   because a member is a door as much as a top-level name is. `deprecated`
+ *   holds the names whose DECLARATION, as this entry reaches it, carries
+ *   `@deprecated`: a tag on a bare re-export reaches no editor, so only a
+ *   declaration's tag counts.
  */
 export function entryExports(root) {
   const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
@@ -64,11 +67,13 @@ export function entryExports(root) {
     const values = new Map();
     const types = new Set();
     const members = new Map();
+    const deprecated = new Set();
     for (const sym of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
       const target =
         sym.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(sym) : sym;
       const name = sym.getName();
       if (name === "default") continue;
+      if (isDeprecated(target)) deprecated.add(name);
       // `export type { X }` (or an `import type` anywhere along the re-export
       // chain) ships no runtime value even when X is a class: count it as a type.
       if (typeOnlyAlias(checker, sym)) {
@@ -101,9 +106,21 @@ export function entryExports(root) {
         types.add(name);
       else if (!(target.flags & ts.SymbolFlags.Value)) types.add(name);
     }
-    out.set(key, { values, types, members });
+    out.set(key, { values, types, members, deprecated });
   }
   return out;
+}
+
+/**
+ * True when EVERY declaration of the symbol carries `@deprecated`. One
+ * deprecated overload of a live function does not make the name deprecated.
+ */
+function isDeprecated(symbol) {
+  const decls = symbol.declarations ?? [];
+  return (
+    decls.length > 0 &&
+    decls.every((d) => ts.getJSDocDeprecatedTag(d) !== undefined)
+  );
 }
 
 /**
@@ -121,8 +138,8 @@ export function budgetNames(entry) {
   return names.sort();
 }
 
-/** The prefix a name carries when its export is not stable yet (the
- *  `experimental-names-carry-the-warning` rule). */
+/** The prefix a name carries when its export is not stable yet
+ *  (STABILITY.md, "Naming"). */
 export const EXPERIMENTAL_PREFIX = "experimental_";
 
 /**

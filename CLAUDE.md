@@ -1,4 +1,4 @@
-<!-- testbud:sha256:8f8d325fb511a232 compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:13e9765f01d5c65c compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -149,9 +149,10 @@ BUILD + TOOLING + GENERATED:
 **Enforced by:** `eslint/no-restricted-imports`
 **Why:** Never parse a hook command line, or anything else testbud writes: it is recognised by its stamp and judged by identity (a self-hash for compiled files, string equality with the plan for hook lines). [Details](docs/contributing/rules.md#never-parse-hook-lines)
 
-### Experimental Names Carry The Warning
+### Export Naming
 
-**Guidance only** — If we EXPORT it and it is not stable, its NAME starts with `experimental_`. [Details](docs/contributing/rules.md#experimental-names-carry-the-warning)
+**Enforced by:** `local/experimental-name`
+**Why:** Unstable exports carry an `experimental_` name, `@experimental` and `@beta`, each implying the others (this lint), and stable ones `@public`; a name has one entry bar a `@deprecated` copy (scripts/export-gates.test.ts); `paid_` marks the last name before money is spent (scripts/check-export-prefixes.mjs); verb, noun, combinator and `define…` naming is guidance only. [Details](STABILITY.md#naming)
 
 ### Never Skip Tests
 

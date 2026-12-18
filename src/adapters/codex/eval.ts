@@ -44,10 +44,15 @@ import {
   experimental_withReportedRead as withReportedRead,
   type BuiltInEvalDriver,
 } from "../../entries/harness/kit.js";
-import type { SkillFacts, ToolCall } from "../../core/harness-driver.js";
-import { codexShell, codexSkillFires } from "./command-facts.js";
+import type { ToolCall } from "../../core/harness-driver.js";
+import {
+  codexCaptureFacts,
+  codexShell,
+  codexSkillFires,
+} from "./command-facts.js";
 import { refuseUnconfinedCodexEval } from "./eval-gate.io.js";
 import { plainCodexRun } from "./eval-plain.js";
+import { codexRunDefaults } from "./run-defaults.js";
 
 /** A line of `codex exec --json` output. */
 interface CodexEvent {
@@ -164,7 +169,7 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
       harness: "codex",
       why: "`codex exec --json` does not mark which agent message ended a turn",
     },
-    skills: codexSkillFacts(out.stdout, toolCalls),
+    ...codexCaptureFacts(events, toolCalls),
     // `--json` prints no hook status lines (measured on 0.153.0), so hooks
     // are a harness-tier fact here, never "none fired".
     hooks: {
@@ -200,20 +205,6 @@ export function codexRunError(out: { stdout: string }): string | null {
     if (e.type === "turn.failed") return str(e.error?.message) || "turn failed";
   }
   return null;
-}
-
-/** {@link codexSkillFires} as the trace fact; not observable on an empty stream. */
-function codexSkillFacts(
-  stdout: string,
-  calls: readonly ToolCall[],
-): SkillFacts {
-  return parseLines(stdout).length === 0
-    ? {
-        observable: false,
-        harness: "codex",
-        why: "the run printed no `codex exec --json` events, so no command was captured",
-      }
-    : { observable: true, fired: codexSkillFires(calls) };
 }
 
 /**
@@ -318,6 +309,10 @@ export const CODEX_TRIGGER_RATE_EXPERIMENTAL =
  * paid_codexEvalDriver })` to run a trigger-rate eval natively on `codex exec`. Pair
  * the spec's `fired` with `codexSkillFired` (Codex has no Skill-tool event).
  *
+ * @deprecated Only the older eval shape takes a driver. Run a cases/task/score/report
+ * eval on Codex with `paid_runEval(def, { adapter: codexAdapter })` or
+ * `testbud eval --harness=codex`.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export const paid_codexEvalDriver: BuiltInEvalDriver = {
@@ -383,6 +378,9 @@ export const codexLiveDriver: HarnessLiveDriver = {
   // for Codex is unvalidated, so the real skills are installed and firing is
   // detected regardless of body.
   installsStubs: false,
+  runDefaults: codexRunDefaults,
+  // Tokens only: a `maxCostUsd` cap could count nothing here.
+  costUsd: { kind: "unreported", why: NO_USD },
 };
 
 /**

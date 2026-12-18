@@ -164,9 +164,9 @@ export type ClaudeCodeAdapter = HarnessAdapter & {
   /** A forked skill plus a companion agent: Claude Code has a skill fence, so it is not optional here. */
   readonly skillFence: SkillFencePort;
   /**
-   * The tools a Claude Code agent has built in: the vocabulary a typed
-   * `experimental_agent` / `experimental_skill` from `testbud/harness/claude-code`
-   * checks `purity` against. The catalog tracks the CLI's tool list.
+   * The tools a Claude Code agent has built in: the vocabulary an
+   * `experimental_agent` / `experimental_skill` typed with
+   * `ClaudeCodeToolVocabulary` checks `purity` against. The catalog tracks the CLI's tool list.
    */
   readonly builtinAgentTools: typeof claudeCodeBuiltinAgentTools;
   /** The built-in tools that change the world (write, run, fetch): the `purity` floor's subjects. */

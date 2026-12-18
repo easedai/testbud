@@ -11,7 +11,7 @@ what it is.
 ## Contents
 
 - [The rule](#the-rule) · [What is experimental today](#what-is-experimental-today)
-- [When the prefix comes off](#when-the-prefix-comes-off) · [How we learned this](#how-we-learned-this)
+- [Beta entries](#beta-entries) · [When the prefix comes off](#when-the-prefix-comes-off) · [How we learned this](#how-we-learned-this)
 
 ## The rule
 
@@ -47,11 +47,27 @@ Two checks keep the rule honest:
 | `experimental_crossRepo` (the cross-repository case set for `runGuardrail`; until v53 the `experimental_targetRepo` option)                                                                              | 2026-11-24 | New, with no user outside this repository. The fixture object handed to `blockIn` / `allowIn`, the default forms and the row ids are the parts most likely to move. Details: [a guard that reads repository state](api/hook-testing.md#a-guard-that-reads-repository-state-experimental_crossrepo).                                                                                                                                                        |
 | `experimental_assertAgentOk` and `check.experimental_agentResult`                                                                                                                                        | 2026-11-24 | They read the result contract `experimental_agent.result()` declares; a stable name resting on that experimental contract is the transitive hole the prefix rule closes. The error track and the predicate form became the check in v52.                                                                                                                                                                                                                   |
 | the reply options `check.output(m, { eachReply: true })` and `check.turns({ matching })`                                                                                                                 | 2026-11-24 | Formerly `experimental_eachReply` / `experimental_replyCount`, folded into stable members in v52 (#518). An option cannot carry a prefix, so the doc comment marks it: the matcher may grow a function form, and a check may come to be attached to a spec rule (testbud#323).                                                                                                                                                                             |
+| `experimental_skillFired(id)` (the "did skill X fire" scorer in `testbud/eval/score`)                                                                                                                    | 2026-12-17 | New, with no user outside this repository; `triggerRate` scores with it, so the one definition of "fired" (an errored call is not a fire) is shared, but the name and its single-id signature have met no outside eval yet. The prefix comes off after one release in which its signature and result do not change. Details: [eval measurements](eval-measurements.md#what-testbud-ships-in-testbudevalscore).                                             |
+| `experimental_selectionMatrix` (the selection-matrix battery on `testbud/eval`)                                                                                                                          | 2026-12-17 | New, and fitted to one plugin. The report's shape (a record per skill, the matrix keyed by column) and the default model (Sonnet) are the parts most likely to move. The prefix comes off after one release in which neither changes. Details: [`experimental_selectionMatrix` options](api/eval.md#experimental_selectionmatrix-options).                                                                                                                 |
+| `experimental_outputStyleArms` (on `testbud/eval`)                                                                                                                                                       | 2026-12-05 | It returns the older eval shape's arms (`EvalArm`), which are deprecated. It comes off after it returns `AbArm`s for `abTest` and then goes one release with no change.                                                                                                                                                                                                                                                                                    |
 
 Two names left this table in v50 without becoming stable: `experimental_verdict`
 folded into `compare` (its `verdict` field, on `testbud/eval`), and
 `experimental_formatPluginGuardReport` is no longer exported (the report formatters
 are internal).
+
+## Beta entries
+
+A few entries are beta as a whole, and their names carry no `experimental_`
+prefix: the entry's label is the warning, and each page says so under its
+title. Each leaves beta when its own criterion holds.
+
+| Entry                   | Leaves beta when                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `testbud/harness/codex` | Every gap in [every known gap on Codex](harnesses.md#every-known-gap-on-codex) is closed or written down as permanent. |
+| `testbud/hook`          | The compiled-hook criteria hold ([compiled hooks](compiled-hooks.md#status--pending)).                                 |
+| `testbud/fixtures`      | `experimental_stub` and the disposable-service tier leave the table above.                                             |
+| `testbud/rule-proof`    | `experimental_ruleProof` leaves the table above.                                                                       |
 
 ## When the prefix comes off
 

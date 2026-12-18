@@ -37,7 +37,7 @@ function checkSide(x: readonly number[], other: readonly number[]): void {
  * @param a - one side's values
  * @param b - the other side's values
  *
- * @beta
+ * @public
  */
 export function welch(
   a: readonly number[],

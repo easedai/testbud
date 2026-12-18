@@ -2,8 +2,17 @@
  * `local/experimental-name` — a symbol the source calls EXPERIMENTAL must SAY SO
  * IN ITS NAME.
  *
- * One sentence: if an exported declaration carries the `@experimental` TSDoc tag,
- * its name must start with `experimental_`.
+ * One sentence: an exported value is named `experimental_*`, tagged
+ * `@experimental` and tagged `@beta` — all three or none; a stable one is
+ * `@public`.
+ *
+ * It began as one direction (the tag implies the name). The other three were
+ * added when the 14 `testbud/eval/score` and `testbud/eval/testing` exports
+ * shipped as `@beta` with plain names: a release tag API Extractor reads said
+ * "unstable" while the name every call site sees said "stable", and a rule that
+ * only asked "tagged ⇒ named" could not see it. `@beta` is still the tag API
+ * Extractor needs (it knows no `@experimental`), so it is DERIVED: each of the
+ * three marks implies the other two (see `findings` below).
  *
  * WHY THIS EXISTS, measured. The prefix convention already existed —
  * `experimental_emitTool`, `experimental_parseEmitted`, `experimental_withServices`
@@ -73,6 +82,18 @@
  * `experimental_startServices` with a plain `ServiceSpec`, `ServiceHandle`,
  * `ContainerRuntime`. Pulling types in would have opened with 6 cosmetic renames
  * against 1 real finding, and a gate that arrives 86% noise is muted the same day.
+ * A `@beta` TYPE is therefore fine under a plain name.
+ *
+ * MEASURED when the three new directions landed, on the whole of `src/`: 19
+ * findings, all real — 14 `@beta` exports with plain names (the eval score and
+ * testing helpers, promoted to `@public` in the same change), 4 `@experimental`
+ * declarations without `@beta`, 1 overloaded function reported once per
+ * signature (fixed: a name is judged once). 0 prefixed names without the tag.
+ *
+ * WHAT IT CANNOT SEE: a name re-exported from another module
+ * (`export { x } from "./y.js"`) is judged at its declaration, in that file;
+ * whether a name is exported by one ENTRY only is a cross-file fact, held by
+ * scripts/export-gates.test.ts.
  *
  * A `@module` tag documents the FILE, not one symbol — a file-level
  * `@module testbud/eval (services)` must not condemn every export beneath it.
@@ -84,11 +105,51 @@
  * would read as "explained".
  */
 
+import {
+  TSDocConfiguration,
+  TSDocParser,
+  TSDocTagDefinition,
+  TSDocTagSyntaxKind,
+} from "@microsoft/tsdoc";
+
 const PREFIX = "experimental_";
 const ALLOW = /testbud:experimental-name-ok[^\S\n]+\S/;
 
-/** A tag with or without prose after it — real tags carry prose. */
-const tagRe = (tag) => new RegExp(`^\\s*\\*?\\s*@${tag}\\b`, "m");
+/**
+ * The doc comment is read by TSDoc's own parser, the one API Extractor reads
+ * release tags with, so a tag counts here exactly when it counts there.
+ *
+ * That moves one case on purpose: a defined tag written bare inside a sentence
+ * (`Was @beta until …`) IS a tag to TSDoc, and so to API Extractor. A sentence
+ * that names a tag puts it in a code span or escapes it (`\@beta`).
+ *
+ * `@module` is TypeDoc's file-level tag, not a standard TSDoc one; it is
+ * declared so a file's `@module` block parses as one and is recognised below.
+ */
+const tsdoc = (() => {
+  const config = new TSDocConfiguration();
+  config.addTagDefinition(
+    new TSDocTagDefinition({
+      tagName: "@module",
+      syntaxKind: TSDocTagSyntaxKind.BlockTag,
+    }),
+  );
+  return new TSDocParser(config);
+})();
+
+/** A `/** … *\/` comment's value (ESLint strips the delimiters), parsed. */
+const parseDoc = (value) => tsdoc.parseString(`/*${value}*/`).docComment;
+
+/** Whether a parsed doc carries a block tag named `name` (custom or standard). */
+const hasBlock = (doc, name) =>
+  doc.customBlocks.some((b) => b.blockTag.tagNameWithUpperCase === name);
+
+/** What a declaration's own doc comment says, as the three facts judged here. */
+const NO_TAGS = Object.freeze({
+  experimental: false,
+  beta: false,
+  allow: false,
+});
 
 /**
  * Every identifier a binding target introduces, walking destructuring patterns.
@@ -128,15 +189,86 @@ function bindingIds(target, out = []) {
   return out;
 }
 
-/** The declared names of an exported statement, or [] if it declares no value. */
+/**
+ * The declared VALUE names of a statement, or [] if it declares no value.
+ *
+ * `TSDeclareFunction` is an overload signature (`export function f(a: A): X;`).
+ * It declares the same name as the implementation below it, and it is where
+ * the doc comment of an overloaded function lives — API Extractor reads the
+ * first signature's — so its tags must count for the name.
+ */
 function declaredNames(node) {
-  if (node.type === "FunctionDeclaration" || node.type === "ClassDeclaration") {
-    return node.id ? [node.id] : [];
+  switch (node?.type) {
+    case "FunctionDeclaration":
+    case "ClassDeclaration":
+    case "TSDeclareFunction":
+      return node.id ? [node.id] : [];
+    case "VariableDeclaration":
+      return node.declarations.flatMap((d) => bindingIds(d.id));
+    default:
+      return [];
   }
-  if (node.type === "VariableDeclaration") {
-    return node.declarations.flatMap((d) => bindingIds(d.id));
-  }
-  return [];
+}
+
+/**
+ * What the doc comment that documents `stmt` says.
+ *
+ * The doc is the LAST JSDoc block before the statement — the one TypeScript and
+ * API Extractor attach to it — unless that block documents the FILE: a
+ * `@module` block is about the module, not the symbol under it, so a file-level
+ * `@module testbud/eval (services)` must not condemn every export beneath it.
+ * The opt-out marker counts from any comment before the statement.
+ */
+function docOf(source, stmt) {
+  const comments = source.getCommentsBefore(stmt);
+  const blocks = comments.filter(
+    (c) => c.type === "Block" && c.value.startsWith("*"),
+  );
+  const allow = comments.some((c) => ALLOW.test(c.value));
+  const last = blocks.at(-1);
+  if (!last) return { ...NO_TAGS, allow };
+  const doc = parseDoc(last.value);
+  if (hasBlock(doc, "@MODULE")) return { ...NO_TAGS, allow };
+  return {
+    experimental: doc.modifierTagSet.isExperimental(),
+    beta: doc.modifierTagSet.isBeta(),
+    allow,
+  };
+}
+
+/** The union of two docs of one name (overload signatures, then the body). */
+const merge = (a, b) => ({
+  experimental: a.experimental || b.experimental,
+  beta: a.beta || b.beta,
+  allow: a.allow || b.allow,
+});
+
+/**
+ * The findings for one exported value NAME whose declaration says `tags`.
+ *
+ * The three marks of an unstable export are one fact said three ways: the
+ * `experimental_` NAME (what every call site sees), the `@experimental` tag
+ * (what a reader of the doc sees) and `@beta` (the release tag API Extractor
+ * reads; it knows no `@experimental`). Each must imply the other two, so each
+ * direction is a finding of its own:
+ *
+ *   @experimental ⇒ prefix  `unprefixed` (or `exportedTaggedLocal`)
+ *   prefix ⇒ @experimental  `untagged`
+ *   @experimental ⇒ @beta   `notBeta`
+ *   @beta ⇒ @experimental   `betaNotExperimental` (an unprefixed name)
+ *
+ * A prefixed name with `@beta` and no `@experimental` gets only `untagged`:
+ * one finding per fix, and adding the tag is that fix.
+ */
+function findings(name, tags) {
+  const prefixed = name.startsWith(PREFIX);
+  const out = [];
+  if (tags.experimental && !prefixed) out.push("unprefixed");
+  if (prefixed && !tags.experimental) out.push("untagged");
+  if (tags.beta && !tags.experimental && !prefixed)
+    out.push("betaNotExperimental");
+  if (tags.experimental && !tags.beta) out.push("notBeta");
+  return out;
 }
 
 export default {
@@ -144,7 +276,7 @@ export default {
     type: "problem",
     docs: {
       description:
-        "an exported declaration tagged @experimental must be named experimental_*",
+        "an exported value is named experimental_*, tagged @experimental and tagged @beta, all three or none",
     },
     schema: [],
     messages: {
@@ -156,6 +288,19 @@ export default {
         "The tag warns a reader who opens the doc; the name warns the one who does not — " +
         "and that is most of them. Rename it, or opt out on the declaration with " +
         "`testbud:experimental-name-ok <reason>`.",
+      untagged:
+        "`{{name}}` is named `experimental_` but its declaration is not tagged @experimental. " +
+        "The name and the tag say one thing: add `@experimental` and `@beta` to its doc " +
+        "comment, or, if it is stable, drop the prefix and tag it `@public`.",
+      betaNotExperimental:
+        "`{{name}}` is tagged @beta but not @experimental, and its name carries no " +
+        "`experimental_` prefix. An unstable export says so three ways (the prefix, " +
+        "@experimental, @beta); a stable one is `@public`. Promote it to `@public`, or " +
+        "rename it `experimental_{{name}}` and add `@experimental`.",
+      notBeta:
+        "`{{name}}` is tagged @experimental but not @beta. API Extractor reads only " +
+        "release tags, so without @beta it publishes this export as whatever other " +
+        "release tag it carries. Add `@beta` (and drop `@public`).",
       aliasedAway:
         "this re-export renames `{{local}}` to `{{exported}}`, stripping the " +
         "`experimental_` prefix. Consumers would then call an unstable API through " +
@@ -170,8 +315,8 @@ export default {
       // stable-looking name — but the author's fix is different: rename the
       // declaration, rather than stop aliasing at the export.
       exportedTaggedLocal:
-        "`{{local}}` is tagged @experimental and is exported here, so it must be " +
-        "named `experimental_{{local}}`. Declaring it without the prefix and " +
+        "`{{name}}` is tagged @experimental and is exported here, so it must be " +
+        "named `experimental_{{name}}`. Declaring it without the prefix and " +
         "exporting it separately reaches consumers exactly as an aliased " +
         "re-export would — the declaration simply never had the marker to strip. " +
         "Rename the declaration, or opt out with " +
@@ -182,207 +327,162 @@ export default {
     const source = context.sourceCode;
 
     /**
-     * Locals declared WITHOUT `export` but tagged `@experimental`, e.g.
+     * MODULE-LEVEL declarations only, by name: what each one's doc says.
      *
-     *   /** @experimental *\/
-     *   const widget = () => {};
-     *   export { widget };
+     * 🔴 Module scope only, and this was a FALSE POSITIVE before — the worse
+     * kind of defect for a rule wired at `error`. Matching by NAME alone, a
+     * tagged local inside some function body poisoned the set, and an unrelated
+     * top-level `widget` exported elsewhere in the file got reported. Walking
+     * `Program.body` and nothing below it is the only place an `export { … }`
+     * can be naming.
      *
-     * 🔴 A SECOND HOLE IN THE SPECIFIER PATH, found by the same reviewer one
-     * round after the first. Closing the aliasing case was not enough: that
-     * check only fires when the LOCAL already carries the prefix, so a tagged
-     * declaration that never had it — legal TypeScript, and the ordinary shape
-     * when declarations and exports are separated — reached consumers under a
-     * stable-looking name with nothing complaining. The declaration branch never
-     * sees it either, because the declaration has no `export` modifier.
-     *
-     * Collected during traversal and judged at `Program:exit`, because
-     * `export { widget }` may legally precede the declaration it names.
+     * Known and accepted: a `var` or function declared inside a top-level BLOCK
+     * hoists to module scope and is not tracked here. That errs toward SILENCE,
+     * which is the correct direction for a rule wired at `error` — a miss costs
+     * a detection, a false positive costs the build.
      */
-    const taggedLocals = new Set();
-    /** Specifier checks deferred until `taggedLocals` is complete. */
-    const pending = [];
+    const decls = new Map();
+    const record = (id, doc) =>
+      decls.set(id.name, merge(decls.get(id.name) ?? NO_TAGS, doc));
 
-    const isTagged = (node) => {
-      const doc = source
-        .getCommentsBefore(node)
-        .map((c) => c.value)
-        .join("\n");
-      if (!tagRe("experimental").test(doc)) return false;
-      if (tagRe("module").test(doc)) return false;
-      if (ALLOW.test(doc)) return false;
-      return true;
-    };
+    /**
+     * Every exported name this file declares, judged once the whole file is
+     * read: `export { widget }` may legally PRECEDE the declaration it names,
+     * and an overloaded function's doc sits on its first signature, not on the
+     * body that is exported last.
+     *
+     * `viaSpecifier` marks a name exported by a separate statement
+     * (`export { widget }`, `export default widget`), whose `@experimental`
+     * finding reads differently: nothing in that statement is unprefixed, the
+     * declaration it names is.
+     */
+    const exported = [];
 
-    return {
-      "VariableDeclaration, FunctionDeclaration, ClassDeclaration"(node) {
-        // Only bare declarations; the exported form is handled below.
-        if (node.parent?.type === "ExportNamedDeclaration") return;
-        if (node.parent?.type === "ExportDefaultDeclaration") return;
-        if (!isTagged(node)) return;
+    const reportAt = (node, messageId, name) =>
+      context.report({ node, messageId, data: { name } });
 
-        // 🔴 MODULE SCOPE ONLY, and this was a FALSE POSITIVE before — the worse
-        // kind of defect for a rule wired at `error`. Matching by NAME alone, a
-        // tagged local inside some function body would poison the set, and an
-        // unrelated top-level `widget` exported elsewhere in the file got
-        // reported. That fails mandatory lint on valid code, which is how a rule
-        // gets switched off entirely rather than fixed.
-        //
-        // The fix is to stop matching names and require the declaration to sit at
-        // MODULE LEVEL, which is the only place an `export { … }` can be naming.
-        //
-        // ⚠️ Deliberately `node.parent`, not `sourceCode.getScope(node)`. For a
-        // FunctionDeclaration, getScope returns the scope the function CREATES,
-        // not the one its binding lives in — so a top-level `function widget() {}`
-        // reported `function`/its own block and the check rejected it. That broke
-        // the hoisting case and was caught by its test, which is exactly what that
-        // test is for. The parent of a module-level statement is the Program.
-        //
-        // Known and accepted: a `var` or function declared inside a top-level
-        // BLOCK hoists to module scope and is not tracked here. That errs toward
-        // SILENCE, which is the correct direction for a rule wired at `error` —
-        // a miss costs a detection, a false positive costs the build.
-        if (node.parent?.type !== "Program") return;
+    const sameLineAllow = (node) =>
+      ALLOW.test(source.lines[node.loc.start.line - 1] ?? "");
 
-        for (const id of declaredNames(node)) taggedLocals.add(id.name);
-      },
-
-      "Program:exit"() {
-        for (const p of pending) {
-          if (p.local.startsWith(PREFIX)) continue; // already reported inline
-          if (!taggedLocals.has(p.local)) continue;
+    /**
+     * `export { x }` / `export { experimental_x as x } from "…"`.
+     *
+     * 🔴 THIS USED TO BE A BARE `return`, and that was a hole in the middle of
+     * the rule's own thesis: a barrel that re-exports `experimental_widget as
+     * widget` hands consumers a stable-looking name for an unstable API —
+     * measured at 0 of 5 call sites surviving when the same trick was done at
+     * an import. A deliberate compatibility alias is legitimate (the whole
+     * point of a deprecation window is to export the old spelling for one
+     * major); it carries `@deprecated` on the specifier, which is both the
+     * opt-out and the documentation.
+     *
+     * `export { x } from "./y.js"` has a source, so its local is another
+     * module's name and never ours: its tags are judged at its declaration.
+     */
+    function specifiers(stmt) {
+      for (const spec of stmt.specifiers ?? []) {
+        if (spec.type !== "ExportSpecifier") continue;
+        const local = spec.local.name ?? spec.local.value;
+        const name = spec.exported.name ?? spec.exported.value;
+        if (typeof local !== "string" || typeof name !== "string") continue;
+        const near = source.getCommentsBefore(spec);
+        const deprecated = near.some(
+          (c) =>
+            c.type === "Block" &&
+            c.value.startsWith("*") &&
+            parseDoc(c.value).deprecatedBlock !== undefined,
+        );
+        if (deprecated || near.some((c) => ALLOW.test(c.value))) continue;
+        if (sameLineAllow(spec)) continue;
+        if (local.startsWith(PREFIX) && !name.startsWith(PREFIX)) {
           context.report({
-            node: p.node,
-            messageId: "exportedTaggedLocal",
-            data: { local: p.local },
+            node: spec,
+            messageId: "aliasedAway",
+            data: { local, exported: name },
           });
+          continue;
         }
-      },
+        if (stmt.source || name === "default") continue;
+        exported.push({ node: spec, name, local, viaSpecifier: true });
+      }
+    }
 
-      /**
-       * `export default function widget() {}` — the THIRD export path, and the
-       * third hole found in this rule by the same reviewer. `ExportNamedDeclaration`
-       * never fires for it, so a tagged callable shipped unprefixed while both this
-       * rule's own header and STABILITY.md claimed every exported declaration was
-       * checked. A rule that overstates its coverage is worse than one that states
-       * a narrow scope honestly, because the overstatement is what stops anyone
-       * looking.
-       *
-       * An ANONYMOUS default (`export default function () {}`, `export default
-       * () => {}`) has no name to prefix, so there is nothing to report — the
-       * marker cannot live at a call site that names nothing. That is a real gap
-       * in what a name-based convention can promise, and it is a property of the
-       * convention rather than of this rule.
-       */
-      ExportDefaultDeclaration(node) {
-        const d = node.declaration;
-        // `export default widget;` — the declaration and its tag sit ELSEWHERE
-        // in the file, so this statement carries no tag of its own and the
-        // inline path below finds nothing. Recorded like an export specifier and
-        // judged at `Program:exit`, once the tagged locals are known.
-        //
-        // 🔴 FOUND BY THE CORPUS, not by review (#170). It is the same shape the
-        // rule already learned for `export { x }` in an earlier round — a tagged
-        // local exported by a later statement — and it went unnamed anyway,
-        // which is precisely the argument for enumerating against the grammar
-        // instead of patching per report.
-        if (d?.type === "Identifier") {
-          pending.push({ node: d, local: d.name });
-          return;
-        }
-        const id =
-          (d?.type === "FunctionDeclaration" ||
-            d?.type === "ClassDeclaration") &&
-          d.id
-            ? d.id
-            : null;
-        if (!id) return;
-        if (id.name.startsWith(PREFIX)) return;
-        if (!isTagged(node)) return;
-        const line = source.lines[id.loc.start.line - 1] ?? "";
-        if (ALLOW.test(line)) return;
-        context.report({
-          node: id,
-          messageId: "unprefixed",
-          data: { name: id.name },
+    /**
+     * `export default function widget() {}` — the THIRD export path, visited by
+     * a different node type entirely, and the third hole found in this rule by
+     * the same reviewer. `export default widget;` names a declaration made
+     * elsewhere (FOUND BY THE CORPUS, #170), so it is recorded like a specifier.
+     *
+     * ⚠️ An ANONYMOUS default (`export default () => {}`) has no name to carry a
+     * marker. That is a limit of a name-based convention, not a gap in this
+     * rule, and it is stated rather than left as unexplained silence.
+     */
+    function exportDefault(stmt) {
+      const d = stmt.declaration;
+      if (d?.type === "Identifier") {
+        exported.push({
+          node: d,
+          name: d.name,
+          local: d.name,
+          viaSpecifier: true,
         });
-      },
+        return;
+      }
+      for (const id of declaredNames(d)) {
+        record(id, docOf(source, stmt));
+        exported.push({
+          node: id,
+          name: id.name,
+          local: id.name,
+          viaSpecifier: false,
+        });
+      }
+    }
 
-      ExportNamedDeclaration(node) {
-        if (!node.declaration) {
-          // `export { x }` / `export { experimental_x as x } from "…"`.
-          //
-          // 🔴 THIS BRANCH USED TO BE A BARE `return`, and that was a hole in the
-          // middle of the rule's own thesis. The prefix is supposed to reach every
-          // CALL SITE; a barrel that re-exports `experimental_widget as widget`
-          // hands consumers a stable-looking name for an unstable API, which is
-          // precisely the aliasing this rule was written after — measured at 0 of 5
-          // call sites surviving when the same trick was done at an import. Skipping
-          // every specifier form meant the rule policed declarations and ignored the
-          // one construct that can undo them. Found by a reviewer, in the same PR
-          // that introduced the rule.
-          //
-          // A deliberate compatibility alias is legitimate and common — the whole
-          // point of a deprecation window is to export the old spelling for one
-          // major. Those carry `@deprecated` on the specifier, which is both the
-          // opt-out and the documentation, so no second marker is needed.
-          for (const spec of node.specifiers ?? []) {
-            if (spec.type !== "ExportSpecifier") continue;
-            const local = spec.local.name ?? spec.local.value;
-            const exported = spec.exported.name ?? spec.exported.value;
-            if (typeof local !== "string" || typeof exported !== "string")
-              continue;
-            if (exported.startsWith(PREFIX)) continue;
-            if (!local.startsWith(PREFIX)) {
-              // Might be a tagged local declared separately — decidable only once
-              // the whole file has been walked. `export { x } from "./y.js"` has a
-              // source, so its local is another module's name and never ours.
-              if (!node.source) {
-                const near = source
-                  .getCommentsBefore(spec)
-                  .map((c) => c.value)
-                  .join("\n");
-                if (!tagRe("deprecated").test(near) && !ALLOW.test(near)) {
-                  pending.push({ node: spec, local, exported });
-                }
-              }
-              continue;
-            }
-            const near = source
-              .getCommentsBefore(spec)
-              .map((c) => c.value)
-              .join("\n");
-            if (tagRe("deprecated").test(near)) continue;
-            if (ALLOW.test(near)) continue;
-            const line = source.lines[spec.loc.start.line - 1] ?? "";
-            if (ALLOW.test(line)) continue;
-            context.report({
-              node: spec,
-              messageId: "aliasedAway",
-              data: { local, exported },
+    function statement(stmt) {
+      switch (stmt.type) {
+        case "ExportNamedDeclaration":
+          if (!stmt.declaration) return specifiers(stmt);
+          for (const id of declaredNames(stmt.declaration)) {
+            record(id, docOf(source, stmt));
+            exported.push({
+              node: id,
+              name: id.name,
+              local: id.name,
+              viaSpecifier: false,
             });
           }
-          return;
-        }
-        const names = declaredNames(node.declaration);
-        if (names.length === 0) return;
+          return undefined;
+        case "ExportDefaultDeclaration":
+          return exportDefault(stmt);
+        default:
+          for (const id of declaredNames(stmt)) record(id, docOf(source, stmt));
+          return undefined;
+      }
+    }
 
-        const comments = source.getCommentsBefore(node);
-        const doc = comments.map((c) => c.value).join("\n");
-        if (!tagRe("experimental").test(doc)) return;
-        if (tagRe("module").test(doc)) return;
-        if (ALLOW.test(doc)) return;
+    function judge(e) {
+      const tags = decls.get(e.local);
+      // A specifier naming nothing declared here re-exports an import: its
+      // declaration, and the tags on it, live in another file.
+      if (!tags || tags.allow || sameLineAllow(e.node)) return;
+      for (const id of findings(e.name, tags)) {
+        const messageId =
+          id === "unprefixed" && e.viaSpecifier ? "exportedTaggedLocal" : id;
+        reportAt(e.node, messageId, e.name);
+      }
+    }
 
-        for (const id of names) {
-          if (id.name.startsWith(PREFIX)) continue;
-          // A same-line trailing marker also opts out.
-          const line = source.lines[id.loc.start.line - 1] ?? "";
-          if (ALLOW.test(line)) continue;
-          context.report({
-            node: id,
-            messageId: "unprefixed",
-            data: { name: id.name },
-          });
+    return {
+      Program(program) {
+        for (const stmt of program.body) statement(stmt);
+        // An overloaded function is exported once per signature; it is one
+        // name with one doc, so it is judged once.
+        const declared = new Set();
+        for (const e of exported) {
+          if (!e.viaSpecifier && declared.has(e.name)) continue;
+          if (!e.viaSpecifier) declared.add(e.name);
+          judge(e);
         }
       },
     };

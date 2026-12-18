@@ -278,6 +278,12 @@ export interface ParsedModelRun {
   readonly turns: number | Reported<number>;
   readonly output: string;
   readonly toolCalls: ToolCall[];
+  /**
+   * Set when the output captured no tool call at all (a run that was not
+   * streamed): `toolCalls` is then empty for that reason, never because the
+   * agent used none. Absent: `toolCalls` is what the run did.
+   */
+  readonly toolCallsNotCaptured?: { readonly why: string };
   readonly hooks: HookFacts;
   readonly subagents: SubagentTrace[];
   /** Every reply, in order, as this harness can tell them apart. */

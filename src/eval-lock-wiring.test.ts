@@ -77,17 +77,21 @@ function makeSkillPlugin(
 const MODEL = "claude-sonnet-4-6-20260101";
 
 /** A counting fake runner returning a fixed result (deterministic report). */
-function countingRunner(): {
+function countingRunner(stream = false): {
   run: (a: AgentRunArgs) => Promise<{ code: number; stdout: string }>;
   calls: () => number;
 } {
   let calls = 0;
+  const result = JSON.stringify({ type: "result", result: "ok", num_turns: 1 });
   return {
     run: (_a) => {
       calls++;
       return Promise.resolve({
         code: 0,
-        stdout: JSON.stringify({ type: "result", result: "ok", num_turns: 1 }),
+        // A streamed run carries its tool calls, so a skill check can tell.
+        stdout: stream
+          ? `${JSON.stringify({ type: "system" })}\n${result}`
+          : result,
       });
     },
     calls: () => calls,
@@ -243,15 +247,15 @@ test("lock check after a CHECKS change: stale — the replayed report is the che
     });
     const recorded = await runEvalWith(
       scored("update", "x:a"),
-      countingRunner().run,
+      countingRunner(true).run,
     );
     assert.deepEqual(recorded.checks, {
       "skill(x:a)": { kind: "skill", id: "x:a" },
     });
-    const same = countingRunner();
+    const same = countingRunner(true);
     await runEvalWith(scored("check", "x:a"), same.run);
     assert.equal(same.calls(), 0, "the same checks replay");
-    const other = countingRunner();
+    const other = countingRunner(true);
     await assert.rejects(
       () => runEvalWith(scored("check", "x:b"), other.run),
       /STALE|changed/,

@@ -113,7 +113,7 @@ sections: {
 
 ### `keyFiles` (deprecated)
 
-**Deprecated — removed in the next major. Move each entry where it belongs, then remove `keyFiles` from your spec.** `Record<string, string>` mapping file paths to descriptions, compiled to a `## Key Files` list in the instruction file that loads on every request. It still compiles (each path verified via `existsSync`), and [`deprecated-key-files`](rules/deprecated-key-files.md) warns on every spec that uses it. For each entry, the first that fits: delete it if the file's header, the docs or the path already say it; move a fact about one file into that file's header comment; move a rule for one folder into that folder's nested `CLAUDE.md` (its own `<folder>/CLAUDE.md.spec.ts`); keep a one-line `file()` pointer in a `prose` section (verified the same way) only if nothing else would lead an agent to the file. [Migration guide →](rules/deprecated-key-files.md)
+**Deprecated — removed in a future major. Move each entry where it belongs, then remove `keyFiles` from your spec.** `Record<string, string>` mapping file paths to descriptions, compiled to a `## Key Files` list in the instruction file that loads on every request. It still compiles (each path verified via `existsSync`), and [`deprecated-key-files`](rules/deprecated-key-files.md) warns on every spec that uses it. For each entry, the first that fits: delete it if the file's header, the docs or the path already say it; move a fact about one file into that file's header comment; move a rule for one folder into that folder's nested `CLAUDE.md` (its own `<folder>/CLAUDE.md.spec.ts`); keep a one-line `file()` pointer in a `prose` section (verified the same way) only if nothing else would lead an agent to the file. [Migration guide →](rules/deprecated-key-files.md)
 
 ### `commands`
 
@@ -300,13 +300,17 @@ The same floor is enforced at three points, weakest-author-effort first:
 | **Compile**          | `testbud compile`            | `purityViolations` re-checks the declared `tools` against the floor and fails the compile.                                |
 | **Runtime** (gate)   | every tool call, in the loop | the `PreToolUse` purity gate (`decidePurityGate`) denies a bad **live** call, once you wire `testbud hook-runtime agent`. |
 
-**The type layer is opt-in by import** and a strict ADDITION — it never replaces
-the compile check, which stays the universal backstop. Import `agent` /
-`skill` from **`testbud/harness/claude-code`** to get the compile-time type error against
-the Claude Code tool catalog:
+**The type layer is opt-in by a type argument** and a strict ADDITION — it never
+replaces the compile check, which stays the universal backstop. Type the builder
+from `testbud/spec` with a harness's tool vocabulary (Claude Code's is
+`ClaudeCodeToolVocabulary`, from `testbud/harness/claude-code`) to get the
+compile-time type error against that harness's tool catalog:
 
 ```ts
-import { experimental_agent } from "testbud/harness/claude-code";
+import { experimental_agent as untyped, type AgentBuilder } from "testbud/spec";
+import type { ClaudeCodeToolVocabulary } from "testbud/harness/claude-code";
+
+const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary> = untyped;
 
 experimental_agent({
   name: "r",

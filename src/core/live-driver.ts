@@ -20,6 +20,7 @@
  * port already holds.
  */
 import type { EvalDriver, Trace } from "./eval-driver.js";
+import type { SkillFacts } from "./harness-driver.js";
 
 /**
  * Whether a REAL model is reachable for the executing tiers, and on whose bill.
@@ -64,6 +65,9 @@ export type ModelAccess =
  *
  * The same fact as `EvalDriver.experimental` (a public field, kept for
  * compatibility); `adapter-contract.test.ts` asserts the two agree.
+ *
+ * New kinds may be added in a minor release, so a `switch` over `kind` keeps a
+ * `default` branch.
  *
  * @public
  */
@@ -127,6 +131,105 @@ export interface HarnessLiveDriver {
    * name in the probe, which is where it used to live.
    */
   readonly installsStubs: boolean;
+  /**
+   * What a run of this harness gets when neither its request nor its eval
+   * names it: the model, the tools and the timeout. Absent: the values the
+   * six-concept eval passed before adapters declared their own (see
+   * {@link RunDefaults}).
+   */
+  readonly runDefaults?: RunDefaults;
+  /**
+   * Whether a run of this harness reports what it cost in USD: `reported`, or
+   * `unreported` with the reason. An eval's `maxCostUsd` on a harness that
+   * reports no cost is refused before any run, since the cap could count
+   * nothing. Absent: not known before a run, and the cap holds over what the
+   * runs report. New kinds may be added in a minor release, so a `switch`
+   * over `kind` keeps a `default`.
+   */
+  readonly costUsd?:
+    | { readonly kind: "reported" }
+    | { readonly kind: "unreported"; readonly why: string };
+}
+
+/**
+ * The model a run starts on when neither its request nor its eval names one.
+ *
+ * `passed` — the harness is told this model id.
+ *
+ * `harness-picks` — the harness takes no model from testbud and picks its own
+ * (from its own configuration). Its runner gets an empty `model` and must
+ * ignore it, a battery's `defaultModel` is not applied, and an eval or request
+ * that names a model is refused before any run, since the name would change
+ * nothing; `why` is the sentence that refusal prints.
+ *
+ * New kinds may be added in a minor release; a `switch` over `kind` keeps a
+ * `default`.
+ *
+ * @public
+ */
+export type RunModelDefault =
+  | { readonly kind: "passed"; readonly model: string }
+  | { readonly kind: "harness-picks"; readonly why: string };
+
+/**
+ * What a run gets when neither its request nor its eval names it. The adapter
+ * owns these: a run's model, tools and timeout are facts of the harness it
+ * runs on, not of the eval engine.
+ *
+ * @public
+ */
+export interface RunDefaults {
+  readonly model: RunModelDefault;
+  /** The tools a run may use when its request names none. */
+  readonly tools: readonly string[];
+  /** How long a run may go before it is killed and lost, in milliseconds. */
+  readonly timeoutMs: number;
+}
+
+/**
+ * The capabilities an eval piece may require (`requires` on a scorer or an
+ * aggregator), as a live driver offers them. Derived from its ports, never
+ * declared beside them, so the two cannot disagree:
+ *
+ * - `skillFiring` — WHICH skill fired, read off a discrete selection event
+ *   (`firing.kind === "event"`). The selection matrix requires it.
+ * - `skillFiringInferred` — whether a skill fired, possibly deduced from
+ *   something else the model did (`firing` of either kind). Every harness that
+ *   offers `skillFiring` offers this too.
+ *
+ * A piece that requires a capability its harness does not offer is refused
+ * before any run. More capabilities may be added in a minor release.
+ */
+export function liveCapabilities(
+  live: Pick<HarnessLiveDriver, "firing">,
+): readonly string[] {
+  switch (live.firing.kind) {
+    case "event":
+      return ["skillFiring", "skillFiringInferred"];
+    case "inferred":
+      return ["skillFiringInferred"];
+  }
+}
+
+/**
+ * A run's skill facts as a scorer reads them: the parser's, carrying the
+ * harness's caveat when its firing is inferred, so a deduced firing is never
+ * shown as observed; "cannot tell" when the parser reports none.
+ */
+export function firingFacts(
+  firing: SkillFiringSignal,
+  harness: string,
+  parsed: SkillFacts | undefined,
+): SkillFacts {
+  if (parsed === undefined)
+    return {
+      observable: false,
+      harness,
+      why: "the harness's parser reports no skill fires",
+    };
+  return parsed.observable && firing.kind === "inferred"
+    ? { ...parsed, inferred: { caveat: firing.caveat } }
+    : parsed;
 }
 
 /**

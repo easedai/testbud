@@ -65,23 +65,24 @@ Four words recur below:
 
 What else the eval object takes:
 
-| Field                      | What it does                                                                                                                                                                                                                                                                                                            |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                     | names the lock file; an unnamed eval is locked by the eval file declaring it                                                                                                                                                                                                                                            |
-| `trials`                   | runs per case, a whole number of at least 1 (required)                                                                                                                                                                                                                                                                  |
-| `missing`                  | the share of each case's runs that may leave no evidence (default 0)                                                                                                                                                                                                                                                    |
-| `assert`                   | returns the claims the report must satisfy; without it the eval only reports                                                                                                                                                                                                                                            |
-| `model`, `effort`          | the model and effort every run uses, unless a task's request sets its own                                                                                                                                                                                                                                               |
-| `concurrency`              | how many runs go at once                                                                                                                                                                                                                                                                                                |
-| `maxCostUsd`               | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none (a harness that never reports cost) is not counted, and stderr says so |
-| `skipIf`                   | returns a reason to skip: a loud `⊘ SKIPPED`, never a silent green                                                                                                                                                                                                                                                      |
-| `env`, `sandbox`           | where each run's agent runs, and its sandbox                                                                                                                                                                                                                                                                            |
-| `unconfinedSh: { reason }` | lets `run.sh` run on the host where the trial has no sandbox, with a reason                                                                                                                                                                                                                                             |
+| Field                      | What it does                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                     | names the lock file; an unnamed eval is locked by the eval file declaring it                                                                                                                                                                                                                                                                                        |
+| `trials`                   | runs per case, a whole number of at least 1 (required)                                                                                                                                                                                                                                                                                                              |
+| `missing`                  | the share of each case's runs that may leave no evidence (default 0)                                                                                                                                                                                                                                                                                                |
+| `assert`                   | returns the claims the report must satisfy; without it the eval only reports                                                                                                                                                                                                                                                                                        |
+| `model`, `effort`          | the model and effort every run uses, unless a task's request sets its own                                                                                                                                                                                                                                                                                           |
+| `concurrency`              | how many runs go at once                                                                                                                                                                                                                                                                                                                                            |
+| `maxCostUsd`               | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none is not counted, and stderr says so; on a harness that never reports cost (Codex) the cap is refused before any run |
+| `skipIf`                   | returns a reason to skip: a loud `⊘ SKIPPED`, never a silent green                                                                                                                                                                                                                                                                                                  |
+| `env`, `sandbox`           | where each run's agent runs, and its sandbox                                                                                                                                                                                                                                                                                                                        |
+| `unconfinedSh: { reason }` | lets `run.sh` run on the host where the trial has no sandbox, with a reason                                                                                                                                                                                                                                                                                         |
 
 `defineEval` checks the object when you call it: `trials` that is not a whole
 number of at least 1, a `missing` outside its range, a part that is not a
-function and a key it does not know (`trails`) throw a `TypeError` there,
-before any run.
+function, a key it does not know (`trails`), an `env` that is not one of the
+two `local` spellings, a `sandbox` no runner takes, and a `lock.env` name that
+reads as a secret throw a `TypeError` there, before any run.
 
 ## The batteries
 
@@ -220,9 +221,14 @@ export default defineEval({
       },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({
-      marked: run.file("SKILL.md")?.includes("testbud:symbol") === true,
-    }),
+    score: (run, ctx) => {
+      const read = run.file("SKILL.md");
+      if (read.state === "unreadable") return ctx.cannotTell(read.why);
+      return {
+        marked:
+          read.state === "present" && read.text.includes("testbud:symbol"),
+      };
+    },
     baseline: "vanilla",
     treatment: "gated",
     better: { marked: "higher" },
@@ -245,7 +251,7 @@ export default defineEval({
   signal: disjoint Wilson intervals for a boolean field, Welch's t-test below
   `alpha` for a number (two arms that each repeat one value have no variance,
   so no signal). Without a signal the delta is unmeasured, the claim over
-  it is unknown, and the eval fails: raise `trials`.
+  it is unknown, and the eval ends incomplete (exit `3`): raise `trials`.
 - Cost is not a scored field, so a run whose harness reported no cost loses only
   `r.usage.<arm>.cost`, never the pass rate beside it.
 - An arm against itself, a `baseline` that names no arm, an arm field that is
@@ -269,7 +275,7 @@ Here is the trigger-rate eval with no battery at all:
 
 ```ts
 import { defineEval } from "testbud/eval";
-import { rate, summary } from "testbud/eval/score";
+import { experimental_skillFired, rate, summary } from "testbud/eval/score";
 
 export default defineEval({
   name: "greet-fires",
@@ -279,48 +285,69 @@ export default defineEval({
   ],
   trials: 5,
   task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
-  score: (run, ctx) =>
-    run.skills.observable
-      ? run.skills.fired.some((s) => s.id === "my-plugin:greet" && !s.isError)
-      : ctx.cannotTell(run.skills.why),
+  score: experimental_skillFired("my-plugin:greet"),
   report: summary({ rate: rate() }),
   assert: (r) => r.rate.atLeast(0.6, (v) => v.interval.lo),
 });
 ```
 
-The scorer reads `run.skills`, which says whether the harness can see skills
-fire at all. Where it cannot, the scorer returns `ctx.cannotTell(why)`, and the
-engine counts that run as lost, never as "did not fire". `rate()` counts the
-booleans and returns a `Stat` with the Wilson interval. `summary({ ... })`
-gathers aggregators into a record.
+`experimental_skillFired(id)` reads `run.skills`, which says whether the harness
+can see skills fire at all. A run where the skill was called but the call
+errored is `false`: an errored call is not a fire. Where the harness cannot see
+skills fire, the scorer returns cannot tell, and the engine counts that run as
+lost, never as "did not fire". Its name carries `experimental_` while its shape
+may still change. `rate()` counts the booleans and returns a `Stat` with the
+Wilson interval. `summary({ ... })` gathers aggregators into a record.
+
+**What a piece needs from the harness.** A scorer or an aggregator can name
+the capabilities it needs (`requires` in its meta), and an eval whose pieces
+need one its harness lacks is refused before any run. There are two today:
+
+| Capability            | What it means                                                           | Who needs it                                 |
+| --------------------- | ----------------------------------------------------------------------- | -------------------------------------------- |
+| `skillFiring`         | which skill fired is read off a selection event (Claude Code)           | `whichSkill()`, the selection matrix         |
+| `skillFiringInferred` | whether a skill fired, possibly deduced from what the model did (Codex) | `experimental_skillFired(id)`, `triggerRate` |
+
+A harness that offers `skillFiring` offers `skillFiringInferred` too. On a
+harness where firing is inferred, `run.skills.inferred.caveat` says how it was
+deduced, so a report can say the rate was not observed directly.
 
 ### What a run carries
 
 A scorer gets the finished `Run` and a context with the case, the trial and
 `cannotTell(why)`.
 
-| Field                  | What it holds                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------- |
-| `output`               | the agent's final text                                                            |
-| `replies`              | every reply, as the harness reported them                                         |
-| `toolCalls`            | the tool calls the agent made                                                     |
-| `skills`               | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness |
-| `turns`                | `{ state: "reported", value }`, or `{ state: "unreported", why }`                 |
-| `usage`                | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`    |
-| `exitCode`, `timedOut` | how the agent process ended                                                       |
-| `cwd`                  | the run's working directory                                                       |
-| `file(path)`           | a file in the final tree, or `null`                                               |
-| `sh(command)`          | runs a command in the final tree, inside the trial's sandbox                      |
+| Field         | What it holds                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `output`      | the agent's final text                                                                    |
+| `replies`     | every reply, as the harness reported them                                                 |
+| `toolCalls`   | `{ observable: true, items }`, or `{ observable: false, why }` when none was captured     |
+| `skills`      | `{ observable: true, fired }`, or `{ observable: false, why }` on a blind harness         |
+| `turns`       | `{ state: "reported", value }`, or `{ state: "unreported", why }`                         |
+| `usage`       | `costUsd` and `tokens` (each reported or not, never a fake 0) and `durationMs`            |
+| `cwd`         | the run's working directory                                                               |
+| `file(path)`  | a file in the final tree: `present` with its `text`, `absent`, or `unreadable` with `why` |
+| `sh(command)` | runs a command in the final tree, inside the trial's sandbox                              |
+
+Only a run that completed reaches a scorer: one the timeout killed, one that
+crashed and one whose turn the harness marked failed are dropped as `errored`
+first, each with its `cause` (`timed-out`, `exited`, `signal`,
+`harness-error`, …), so a run carries no exit code of its own. `Run` gains
+fields in minor releases: build a test's run with `fakeRun` from
+`testbud/eval/testing` rather than a literal of every field.
 
 `run.sh` returns `{ state: "exited", exitCode, stdout }` only for a command that
 ran. A timeout, a kill and a command that never started are separate states
 (`timed-out`, `killed`, `not-started`), so "could not run" never reads as "ran
 and failed".
 
-The request a `task` returns takes `prompt` (required), `plugin`, `skillsDir`,
-`project` (a directory, or `{ files: { path: text } }`), `settings`, `model`,
-`effort`, `tools`, `stubSkillBodies` and `timeoutMs`. A key outside that list
-is refused when the eval is planned, before any run.
+The request a `task` returns takes `prompt` (required), `plugin` (one plugin
+dir, or a list), `skillsDir`, `project` (a directory, or
+`{ files: { path: text } }`), `settings`, `model`, `effort`, `tools`,
+`stubSkillBodies` and `timeoutMs`. A key outside that list is refused when the
+eval is planned, before any run, and so is a request that could not run as
+written: a blank `prompt`, a `timeoutMs` of 0 or less, `plugin` beside
+`skillsDir`, and `stubSkillBodies` with no skills to stub.
 
 ### Recipe: cost and duration
 
@@ -366,7 +393,9 @@ import {
   type RateValue,
   type Stat,
 } from "testbud/eval";
-import { rate, summary } from "testbud/eval/score";
+import { experimental_skillFired, rate, summary } from "testbud/eval/score";
+
+const tddFired = experimental_skillFired("superpowers:test-driven-development");
 
 type Both = { fired: boolean; solved: boolean; both: boolean };
 
@@ -386,16 +415,15 @@ export default defineEval({
   cases: () => [{ prompt: "The test in sum.test.js fails; fix the code." }],
   trials: 5,
   task: (c) => ({ prompt: c.prompt, project: "fixtures/sum" }),
-  score: (run, ctx) => {
-    if (!run.skills.observable) return ctx.cannotTell(run.skills.why);
+  score: async (run, ctx) => {
+    const fire = await tddFired(run, ctx);
+    // not a boolean: the harness cannot see skills fire, so this run is cannot tell
+    if (typeof fire !== "boolean") return fire;
     const tests = run.sh("node --test");
     if (tests.state !== "exited")
       return ctx.cannotTell(`the tests did not run: ${tests.state}`);
-    const fired = run.skills.fired.some(
-      (s) => s.id === "superpowers:test-driven-development" && !s.isError,
-    );
     const solved = tests.exitCode === 0;
-    return { fired, solved, both: fired && solved };
+    return { fired: fire, solved, both: fire && solved };
   },
   report: summary({
     fired: rateOf("fired"),
@@ -444,14 +472,20 @@ const Paths = Schema.toStandardSchemaV1(
 const cleanRefactor = (paths: readonly string[]) =>
   scorer<Score, unknown, Pick<Run, "file" | "turns">>(
     { id: "acme:cleanRefactor", key: { paths: [...paths] }, schema: Paths },
-    (run, ctx) =>
+    (run, ctx) => {
       // `turns` is what the harness reported, or the reason it did not.
-      run.turns.state === "reported"
-        ? {
-            clean: paths.every((p) => !(run.file(p) ?? "").includes("TODO")),
-            turns: run.turns.value,
-          }
-        : ctx.cannotTell(run.turns.why),
+      if (run.turns.state !== "reported") return ctx.cannotTell(run.turns.why);
+      // A file is present, absent, or there and unreadable: never the same answer.
+      const reads = paths.map((p) => run.file(p));
+      const bad = reads.find((r) => r.state === "unreadable");
+      if (bad?.state === "unreadable") return ctx.cannotTell(bad.why);
+      return {
+        clean: reads.every(
+          (r) => r.state !== "present" || !r.text.includes("TODO"),
+        ),
+        turns: run.turns.value,
+      };
+    },
   );
 
 // The median of numeric scores. `stat` never calls this on zero runs.
@@ -579,7 +613,7 @@ import {
   type RateValue,
   type Stat,
 } from "testbud/eval";
-import { rate } from "testbud/eval/score";
+import { experimental_skillFired, rate } from "testbud/eval/score";
 
 type Case = { readonly prompt: string };
 type Options = { readonly skill: string; readonly prompts: readonly string[] };
@@ -598,10 +632,7 @@ export function firesOn(
   return {
     cases: () => o.prompts.map((prompt) => ({ prompt })),
     task: (c) => ({ prompt: c.prompt, plugin: ".", stubSkillBodies: true }),
-    score: (run, ctx) =>
-      run.skills.observable
-        ? run.skills.fired.some((s) => s.id === o.skill && !s.isError)
-        : ctx.cannotTell(run.skills.why),
+    score: experimental_skillFired<Case>(o.skill),
     report: aggregator(
       {
         id: "acme:firesOn",
@@ -619,13 +650,17 @@ A battery whose report is one `Stat` is gated on it directly:
 
 ### What testbud ships in `testbud/eval/score`
 
-| Kind        | Names                                            |
-| ----------- | ------------------------------------------------ |
-| scorers     | `whichSkill()`, `cost()`, `passes(check)`        |
-| statistics  | `rate()`, `usage()`, `abDelta(armOf, options)`   |
-| combinators | `summary`, `where`, `groupBy`, `onCase`, `cross` |
-| tests       | `wilson(k, n, alpha?)`, `welch(a, b)`            |
+| Kind        | Names                                                                    |
+| ----------- | ------------------------------------------------------------------------ |
+| scorers     | `experimental_skillFired(id)`, `whichSkill()`, `cost()`, `passes(check)` |
+| statistics  | `rate()`, `usage()`, `abDelta(armOf, options)`                           |
+| combinators | `summary`, `where`, `groupBy`, `onCase`, `cross`                         |
+| tests       | `wilson(k, n, alpha?)`, `welch(a, b)`                                    |
 
+- `experimental_skillFired(id)` is `true` when skill `id` fired without an
+  error, `false` when it did not fire or every call errored, and cannot tell on
+  a harness that cannot see skills fire. Its id is checked against the skills
+  the planned runs load before any run starts.
 - `whichSkill()` returns the first skill that fired as the harness names it, or
   `null` when none did. On a harness that cannot see skills fire it is cannot
   tell, never `null`.
@@ -633,7 +668,7 @@ A battery whose report is one `Stat` is gated on it directly:
   fail is `false`, unknown is cannot tell. `check.writes(...)` from `testbud`
   fits it. `check.skill`, `check.tool` and `check.output` are typed for a
   harness-test trace and do not type-check as an eval scorer; for skill firing,
-  use `triggerRate` or a scorer over `run.skills`.
+  use `experimental_skillFired(id)` or `triggerRate`.
 - `where(keep, agg)` reports over only the cases `keep` accepts, their lost runs
   included. `groupBy(label, groups, agg)` gives one aggregate per group, and a
   group with no run is unmeasured, never left out.
@@ -670,7 +705,8 @@ Only true passes. A claim is unknown when:
 - its selector throws, or returns anything that is not a finite number (for
   `atLeast` and `atMost`) or a string (for `equals`).
 
-An unknown claim fails the eval and prints the claim with its reason. The
+An unknown claim judges nothing: the eval ends **incomplete** (exit `3`, never
+the exit `1` of a false claim) and prints the claim with its reason. The
 report is typed in `assert`, so a key the report does not hold, an index,
 `.map` and a spread over a list do not compile. Use `every` for "each". A claim
 over no item is unknown, never true. A gate that returns a promise,
@@ -724,7 +760,20 @@ What this covers, concretely:
 - a spread (`std`, `se`) over one run is absent, never 0, and an A/B delta
   without a signal is unmeasured, never a verdict;
 - a score that is `NaN`, an infinity, `undefined` or the wrong type turns the
-  run into an errored one.
+  run into an errored one;
+- a judge with no verdict (`paid_judge` timed out, could not start, exited
+  with an error, or answered with no score in 0..1, such as `85` on a 0-100
+  scale) throws `CannotTellError`, so the
+  run is **lost**, counted against `missing` exactly like `ctx.cannotTell`,
+  never a score of 0;
+- a scorer that throws anything else is a bug in the eval: it fails the eval
+  at once, naming the case and trial, and `missing` never absorbs it;
+- an eval that lost more than its `missing` share ends **incomplete**, not
+  failed: `paid_runEval` returns `{ kind: "incomplete" }` and the eval file
+  exits `3`, so CI can tell an outage from a claim that is false;
+- a claim that cannot be judged (an `abDelta` with no signal, a statistic
+  over no scored run) is unknown, and the eval ends **incomplete** the same
+  way, never failed: exit `1` stays the code for a claim that is false.
 
 **What it cannot promise.** If your own code turns "nothing" into a number, for
 example a statistic that returns `0` for an empty list or a gate that reads
@@ -745,7 +794,8 @@ skipped claim fails the gate.
 - How often a skill fires: recall, false-positive rate, precision, per prompt (`triggerRate`).
 - An A/B of a change with a verdict of `better` or `worse` beyond noise, per
   field, with each arm's cost and duration (`abTest`).
-- Which skill fired first on a run (`whichSkill`).
+- Whether a skill fired on a run, an errored call not counted
+  (`experimental_skillFired`), and which skill fired first (`whichSkill`).
 - Whether a run wrote the files you name, as a boolean per run (`passes(check.writes(...))`).
 - Cost and duration, per run and as means over the eval (`cost`, `usage`).
 - A rate with its Wilson interval, over every case, a subset or per group
@@ -796,6 +846,9 @@ it. A value on the definition that steers a run (`model`, `effort`,
 `maxCostUsd`, `env`, `sandbox`, `unconfinedSh`, a request's `timeoutMs`) is
 stale too. If `task` or `score` reads an environment variable, name it in
 `lock: { env: ["MY_VAR"] }` so a changed value is stale rather than replayed.
+A name that reads as a secret (`…_KEY`, `…_TOKEN`, `…_SECRET`, `…_PASSWORD`)
+is refused: the lock stores a hash of the value, and a short value can be
+guessed from it.
 
 **Upgrading a selection matrix.** `measureSelectionMatrix` used to run live
 under `--check`. It is now replayed from a lock like every other eval. A matrix

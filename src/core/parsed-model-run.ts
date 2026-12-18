@@ -131,6 +131,9 @@ export function reportedModelRun(
   return {
     output: p.output,
     toolCalls: p.toolCalls,
+    ...(p.toolCallsNotCaptured === undefined
+      ? {}
+      : { toolCallsNotCaptured: p.toolCallsNotCaptured }),
     hooks: p.hooks,
     subagents: p.subagents,
     replies: p.replies,

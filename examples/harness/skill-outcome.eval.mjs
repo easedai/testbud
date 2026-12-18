@@ -51,8 +51,10 @@ export default defineEval({
       with_skill: { project: { files: { ...BASE, "SKILL.md": SKILL } } },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => {
-      const msg = (run.file("COMMIT_MSG") ?? "").trim();
+    score: (run, ctx) => {
+      const read = run.file("COMMIT_MSG");
+      if (read.state === "unreadable") return ctx.cannotTell(read.why);
+      const msg = read.state === "present" ? read.text.trim() : "";
       return {
         followed: /^(feat|fix|chore|docs|refactor|test)(\(|:)/.test(msg),
       };

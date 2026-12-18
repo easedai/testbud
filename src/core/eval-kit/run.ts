@@ -32,14 +32,57 @@ export const agentText = (s: string): AgentText =>
 
 const Files = Schema.Record(Schema.String, Schema.String);
 
+const PROMPT = Schema.String.check(
+  Schema.makeFilter((p) =>
+    p.trim().length > 0
+      ? undefined
+      : "prompt is blank: give the agent the task this run measures",
+  ),
+);
+
+const PLUGINS = Schema.Array(Schema.String).check(
+  Schema.makeFilter((ps) =>
+    ps.length > 0
+      ? undefined
+      : "plugin is an empty list: name a plugin dir, or leave plugin out",
+  ),
+);
+
+const TIMEOUT_MS = Schema.Finite.check(
+  Schema.makeFilter((ms) =>
+    ms > 0
+      ? undefined
+      : `timeoutMs is ${String(ms)}: a run needs a time above 0 ms; leave timeoutMs out for the harness's default`,
+  ),
+);
+
+/** Why two fields of a request cannot stand together, or undefined. */
+function requestClash(r: {
+  readonly plugin?: unknown;
+  readonly skillsDir?: unknown;
+  readonly stubSkillBodies?: boolean;
+}): string | undefined {
+  if (r.plugin !== undefined && r.skillsDir !== undefined)
+    return "plugin and skillsDir are both set: a run installs a plugin dir or a loose skills dir; keep one";
+  if (
+    r.stubSkillBodies === true &&
+    r.plugin === undefined &&
+    r.skillsDir === undefined
+  )
+    return "stubSkillBodies is set, but the request installs no skills to stub: add plugin or skillsDir, or drop stubSkillBodies";
+  return undefined;
+}
+
 /**
  * The harness-neutral request for one agent run, as a schema: every request a
- * task returns is decoded with it when the run is PLANNED, unknown keys refused.
+ * task returns is decoded with it when the run is PLANNED, unknown keys
+ * refused, and so is a request that could not run as written (a blank prompt,
+ * a timeout of 0, a plugin beside a skills dir, stubs with no skills).
  */
 export const RunRequestSchema = Schema.Struct({
-  prompt: Schema.String,
-  /** A plugin dir installed for the run. */
-  plugin: Schema.optional(Schema.String),
+  prompt: PROMPT,
+  /** A plugin dir installed for the run, or several. */
+  plugin: Schema.optional(Schema.Union([Schema.String, PLUGINS])),
   skillsDir: Schema.optional(Schema.String),
   /** The project the agent starts in: a dir, or literal files. */
   project: Schema.optional(
@@ -50,8 +93,14 @@ export const RunRequestSchema = Schema.Struct({
   effort: Schema.optional(Schema.Union([Schema.String, Schema.Finite])),
   tools: Schema.optional(Schema.Array(Schema.String)),
   stubSkillBodies: Schema.optional(Schema.Boolean),
-  timeoutMs: Schema.optional(Schema.Finite),
-});
+  timeoutMs: Schema.optional(TIMEOUT_MS),
+}).check(Schema.makeFilter(requestClash));
+
+/** The plugin dirs a request installs, one or several, as a list. */
+export function pluginsOf(r: Pick<RunRequest, "plugin">): readonly string[] {
+  if (r.plugin === undefined) return [];
+  return typeof r.plugin === "string" ? [r.plugin] : r.plugin;
+}
 
 /**
  * The request for one agent run. Written out rather than derived from
@@ -61,9 +110,14 @@ export const RunRequestSchema = Schema.Struct({
  * @public
  */
 export interface RunRequest {
+  /** The task, not blank. */
   readonly prompt: string;
-  /** A plugin dir installed for the run. */
-  readonly plugin?: string;
+  /**
+   * A plugin dir installed for the run, or several (a list that is not empty).
+   * Not beside `skillsDir`.
+   */
+  readonly plugin?: string | readonly string[];
+  /** A loose dir of `<name>/SKILL.md` skills, installed as one plugin. Not beside `plugin`. */
   readonly skillsDir?: string;
   /** The project the agent starts in: a dir, or literal files. */
   readonly project?:
@@ -73,13 +127,17 @@ export interface RunRequest {
   readonly model?: string;
   readonly effort?: string | number;
   readonly tools?: readonly string[];
+  /** Install each skill with its body stubbed: needs `plugin` or `skillsDir`. */
   readonly stubSkillBodies?: boolean;
+  /** How long the run may go, in ms, above 0; absent: the harness's default. */
   readonly timeoutMs?: number;
 }
 
 /**
  * What `run.sh` saw. Only a command that RAN has an exit code: "could not run"
- * and "ran and failed" are separate states, never one empty string.
+ * and "ran and failed" are separate states, never one empty string. New
+ * states may be added in a minor release, so a `switch` over `state` keeps a
+ * `default` branch.
  *
  * @public
  */
@@ -94,23 +152,38 @@ export type ShResult =
   | { readonly state: "not-started"; readonly why: string };
 
 /**
- * What one finished run carries.
+ * What `run.file` read: the file's text, no file there, or a file it could
+ * not read (a directory, no permission). Narrow on `state`; new states may be
+ * added in a minor release, so a `switch` over it keeps a `default` branch.
+ *
+ * @public
+ */
+export type RunFile =
+  | { readonly state: "present"; readonly text: AgentText }
+  | { readonly state: "absent" }
+  | { readonly state: "unreadable"; readonly why: string };
+
+/**
+ * What one finished run carries. Only a run that COMPLETED reaches a scorer
+ * (one the timeout killed, a crash, a turn the harness marked failed is
+ * dropped as errored first), so there is no exit code or timeout flag here.
+ * Fields are added in minor releases: build a test's run with `fakeRun`
+ * (`testbud/eval/testing`) rather than a literal of every field.
  *
  * @public
  */
 export interface Run {
-  readonly toolCalls: readonly ToolCall[];
+  /** The tools the agent called, or why the harness captured none (a run that was not streamed). */
+  readonly toolCalls: Facts<ToolCall>;
   readonly output: AgentText;
   readonly replies: Facts<string>;
   /** The harness's turn count, or why it reported none (a run the timeout killed). */
   readonly turns: Reported<number>;
   readonly skills: SkillFacts;
   readonly cwd: string;
-  readonly exitCode: number;
-  readonly timedOut: boolean;
   readonly usage: RunUsage;
-  /** A file in the final tree, or null. */
-  file(path: string): AgentText | null;
+  /** A file in the final tree, as {@link RunFile} says. */
+  file(path: string): RunFile;
   /** A command in the final tree, inside the trial's sandbox. */
   sh(command: string): ShResult;
 }

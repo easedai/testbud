@@ -66,6 +66,8 @@ export { isEvalInputFile } from "./source-kinds.js";
 /**
  * Lock mode: never touch the lock / verify-only (CI) / record-and-write (local).
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form has one lock: `lock` on its definition and `testbud eval --check` / `--update`.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type LockMode = "off" | "check" | "update";
@@ -76,6 +78,8 @@ export type LockMode = "off" | "check" | "update";
  * the dir/epoch from defaults/config; set these to drive the lock programmatically
  * (or to point a test at a throwaway dir). Each field falls back to its env/default.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form has one lock: `lock` on its definition and `testbud eval --check` / `--update`.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface EvalLockOptions {
@@ -107,8 +111,11 @@ export const DEFAULT_LOCK_DIR = ".testbud/eval-locks";
  * trial count (a sample-size knob, not a behavior input), and per-run env noise.
  */
 export interface EvalLockInputs {
-  /** Model id used (folded in; a floating alias can't detect weight drift — warned). */
-  readonly model: string;
+  /**
+   * Model id used (folded in; a floating alias can't detect weight drift —
+   * warned), or undefined where the harness picks its own model.
+   */
+  readonly model: string | undefined;
   /**
    * Reasoning budget (`--effort`) the run was pinned to, or undefined for the
    * harness default. Hashed because it steers the model — the criterion this
@@ -169,8 +176,12 @@ export interface EvalLock {
    * with a note on every `--check`.
    */
   readonly specHash?: string;
-  /** The model id the report was produced against (for the drift warning). */
-  readonly model: string;
+  /**
+   * The model id the report was produced against (for the drift warning and
+   * the stale message); undefined (absent on disk) where the harness picked
+   * its own.
+   */
+  readonly model: string | undefined;
   /**
    * The effort the report was produced at, or undefined for the harness default
    * (provenance; already in the hash). Recorded because the complaint that
@@ -310,7 +321,7 @@ export function buildLock(args: {
   readonly name: string;
   readonly inputsHash: string;
   readonly specHash: string;
-  readonly model: string;
+  readonly model: string | undefined;
   readonly effort?: string | number;
   readonly harnessVersionKey: string;
   readonly evalApiVersion: number;

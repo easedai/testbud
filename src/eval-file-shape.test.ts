@@ -123,7 +123,11 @@ export function declaredKeys(sf: ts.SourceFile): string[] {
 }
 
 /** The batteries a six-concept eval spreads in, as `testbud/eval` exports them. */
-const BATTERIES = ["triggerRate", "abTest"] as const;
+const BATTERIES = [
+  "triggerRate",
+  "abTest",
+  "experimental_selectionMatrix",
+] as const;
 const BATTERY_NAMES: ReadonlySet<string> = new Set(BATTERIES);
 
 /** The four pieces a hand-written six-concept eval spells out. */
@@ -237,7 +241,7 @@ describe("the gate fires on the shape it replaced", () => {
       importedNames(
         parse(
           "x.eval.mjs",
-          `import { defineEval, check } from "testbud";\nimport { assertRates } from "testbud/eval";\n`,
+          `import { check } from "testbud";\nimport { defineEval, assertRates } from "testbud/eval";\n`,
         ),
       ).filter((n) => (PAID as readonly string[]).includes(n)),
       [],

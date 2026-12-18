@@ -1,7 +1,5 @@
 # `testbud/eval/score` and `testbud/eval/testing`
 
-> **Beta.** Usable, but may change in a minor release. See [STABILITY.md](../../STABILITY.md).
-
 The pieces an eval scores its runs with, and the kit to test them without a
 model run.
 
@@ -28,25 +26,26 @@ it. So every piece here keeps the gap visible:
 
 ## What is in `testbud/eval/score`
 
-| Kind       | Name                           | What it gives                                                                                |
-| ---------- | ------------------------------ | -------------------------------------------------------------------------------------------- |
-| scorer     | `whichSkill()`                 | the first skill that fired, `null` when none did; cannot tell where firing is not observable |
-| scorer     | `cost()`                       | the run's reported cost in USD; cannot tell when the harness reported none                   |
-| scorer     | `passes(check)`                | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                |
-| statistic  | `rate()`                       | the share of `true` scores, with its Wilson interval                                         |
-| statistic  | `abDelta(arm, options)`        | where a treatment arm stands against a baseline arm, only when the test finds a signal       |
-| statistic  | `usage()`                      | mean cost and mean duration over the scored runs, each its own `Stat`                        |
-| combinator | `summary({ ... })`             | several statistics under your names, as one report record                                    |
-| combinator | `where(keep, stat)`            | a statistic over only the cases `keep` accepts                                               |
-| combinator | `groupBy(label, groups, stat)` | one statistic per group; a group with no run is unmeasured, never left out                   |
-| combinator | `onCase(scorer, f)`            | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                    |
-| combinator | `cross(cases, variants)`       | every case once per variant: an A/B is this                                                  |
-| test       | `wilson(k, n, alpha?)`         | the Wilson score interval for `k` successes in `n` trials                                    |
-| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)     |
+| Kind       | Name                           | What it gives                                                                                                      |
+| ---------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| scorer     | `experimental_skillFired(id)`  | whether skill `id` fired without an error (an errored call is `false`); cannot tell where firing is not observable |
+| scorer     | `whichSkill()`                 | the first skill that fired, `null` when none did; cannot tell where firing is not observable                       |
+| scorer     | `cost()`                       | the run's reported cost in USD; cannot tell when the harness reported none                                         |
+| scorer     | `passes(check)`                | a check as a boolean: pass is `true`, fail is `false`, unknown is cannot tell                                      |
+| statistic  | `rate()`                       | the share of `true` scores, with its Wilson interval                                                               |
+| statistic  | `abDelta(arm, options)`        | where a treatment arm stands against a baseline arm, only when the test finds a signal                             |
+| statistic  | `usage()`                      | mean cost and mean duration over the scored runs, each its own `Stat`                                              |
+| combinator | `summary({ ... })`             | several statistics under your names, as one report record                                                          |
+| combinator | `where(keep, stat)`            | a statistic over only the cases `keep` accepts                                                                     |
+| combinator | `groupBy(label, groups, stat)` | one statistic per group; a group with no run is unmeasured, never left out                                         |
+| combinator | `onCase(scorer, f)`            | a scorer re-keyed onto a wider case (an A/B wraps each case with its arm)                                          |
+| combinator | `cross(cases, variants)`       | every case once per variant: an A/B is this                                                                        |
+| test       | `wilson(k, n, alpha?)`         | the Wilson score interval for `k` successes in `n` trials                                                          |
+| test       | `welch(a, b)`                  | Welch's t-test between two samples (at least 2 values each, not all equal on both sides)                           |
 
 ### When `abDelta` gives a verdict
 
-Its options are `AbDeltaOptions`: the `baseline` and `treatment` arms, which direction is `better`, and the significance level `alpha` (0.05 when omitted).
+Its options are `AbDeltaOptions`: the `baseline` and `treatment` arms, which direction is `better`, and the significance level `alpha` (0.05 when omitted). What each run scores for it is a `Score`: a number, or a boolean counted as 1 or 0. The check `passes` takes has the type `PassCheck`, the shape of any `check.*` from `testbud`.
 
 `abDelta` answers `"better"` or `"worse"` only when the two arms differ beyond
 noise; otherwise it is cannot tell. The test follows the score's type:
@@ -88,7 +87,16 @@ const solved = runReport(
     { case: {}, index: 0, trial: 0, value: true, usage },
     { case: {}, index: 1, trial: 0, value: false, usage },
   ],
-  [{ case: {}, index: 2, trial: 0, reason: "errored", why: "rate limit" }],
+  [
+    {
+      case: {},
+      index: 2,
+      trial: 0,
+      reason: "errored",
+      cause: { kind: "harness-error" },
+      why: "rate limit",
+    },
+  ],
 );
 
 solved.need(); // throws: 1 of 3 planned runs left no evidence
@@ -98,3 +106,34 @@ solved.need({ missing: 0.34 }).rate; // 0.5
 A score that is `NaN`, `Infinity` or `undefined` becomes an errored run, as it
 does in the engine. A bare number or boolean in a report, outside a `Stat`,
 throws: it would carry no coverage beside it.
+
+## Test a scorer, `cases` and `task`
+
+`fakeRun(partial)` is a finished run in which nothing happened (no reply, no
+tool call, no skill fired, every usage fact unreported, no file), with the
+fields you give instead. Build a test's run with it rather than a literal:
+`Run` gains fields in minor releases, and `fakeRun` gives each a default.
+Its argument type is `FakeRunInput`: any `Run` field, with `output` as a
+plain string. `fakeContext(case)` is the context a scorer gets beside the
+run, and `fakeIo({ plugin, skills, skillIds, files })` (a `FakeIoInput`) is
+the declared inputs your `cases(io)` and `task(case, io)` read.
+
+```ts
+import { experimental_skillFired } from "testbud/eval/score";
+import { fakeContext, fakeIo, fakeRun } from "testbud/eval/testing";
+
+const run = fakeRun({
+  skills: {
+    observable: true,
+    fired: [{ id: "demo:greet", isError: false, resultText: "" }],
+  },
+});
+await experimental_skillFired("demo:greet")(run, fakeContext({})); // true
+
+const io = fakeIo({
+  plugin: "demo",
+  skills: ["greet"],
+  skillIds: ["demo:greet"],
+});
+io.skillIds("./plugin"); // ["demo:greet"]
+```

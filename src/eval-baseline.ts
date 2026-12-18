@@ -29,6 +29,8 @@ export const BASELINE_VERSION = 1;
 /**
  * The committed baseline: the recorded `EvalReport`s, keyed by report name.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface BaselineFile {
@@ -95,6 +97,8 @@ export interface BaselineDiff {
  * Tuning for diffing an eval run against a recorded baseline: the significance
  * level and which metrics are better when lower.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface DiffOptions {

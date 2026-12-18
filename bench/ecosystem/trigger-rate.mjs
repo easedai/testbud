@@ -16,8 +16,7 @@
 // A real model is spawned only inside a testbud runner (testbud#586), so this
 // script runs its measurement through the programmatic door, which also prints
 // the report and sets the exit code on a failure.
-import { defineEval } from "../../dist/entries/index.js";
-import { paid_runEval } from "../../dist/entries/eval.js";
+import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
 
 const here = new URL("./skills/caveman-plugin", import.meta.url);
 const pluginDir = decodeURIComponent(here.pathname);

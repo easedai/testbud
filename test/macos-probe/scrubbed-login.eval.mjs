@@ -10,7 +10,7 @@
  * it through and the one trial answers. Without one, the preflight stops the run before trial 1
  * with the `claude setup-token` cure, so the assert below is never reached.
  */
-import { defineEval } from "../../dist/entries/index.js";
+import { defineEval } from "../../dist/entries/eval.js";
 
 const WORD = "TESTBUD-PONG";
 

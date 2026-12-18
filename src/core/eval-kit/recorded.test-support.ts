@@ -92,6 +92,7 @@ export const errored = <C>(c: C, index: number): Dropped<C> => ({
   index,
   trial: 0,
   reason: "errored",
+  cause: { kind: "harness-error" },
   why: "rate limit",
 });
 

@@ -114,7 +114,7 @@ Based on what the user asked for:
 
 - 🔴 **Never add a `keyFiles` entry — not one, not even to a spec that already
   has the field.** It is deprecated (`testbud lint` reports it as
-  `deprecated-key-files`) and removed in the next major: it compiles a file
+  `deprecated-key-files`) and removed in a future major: it compiles a file
   map into the instruction file loaded on every request, and the agent finds
   files itself.
 - Asked to add a file? Place it by the first of these that fits, and say why:

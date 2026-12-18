@@ -2,19 +2,18 @@
  * `testbud eval` on a six-concept description (`cases`, `task`, `score`,
  * `report`): the engine (`src/core/eval-kit/`) plans, runs and gates it on the
  * harness's live run port (`./eval-kit-live.ts`), and this maps how it ended
- * to a run's outcome and the lines it prints. Missing evidence (`incomplete`)
- * and a claim that is not TRUE (`failed`) both fail the run.
+ * to a run's outcome and the lines it prints. Missing evidence (`incomplete`,
+ * exit 3) and a claim that is not TRUE (`failed`, exit 1) both fail the run,
+ * and stay apart so CI can tell them apart.
  */
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { EvalHost } from "./core/eval-host.js";
 import type { UsageSummary } from "./core/eval-kit/bill.js";
 import { isKitDef, type EvalDef } from "./core/eval-kit/def.js";
 import { runKitEval, type KitOutcome } from "./core/eval-kit/engine.js";
-import {
-  KIT_DEFAULT_MODEL,
-  kitRun,
-  type KitRunMachine,
-} from "./eval-kit-live.js";
+import { evalModel } from "./core/eval-kit/resolve.js";
+import type { RunDefaults } from "./core/live-driver.js";
+import { kitRun, type KitRunMachine } from "./eval-kit-live.js";
 import { kitLock } from "./eval-kit-lock.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import { recordCheck } from "./check-count.js";
@@ -73,7 +72,7 @@ export async function runKitForm(
     def,
     name: def.name ?? w.lockName,
     harness: w.adapter.name,
-    model: def.model ?? KIT_DEFAULT_MODEL,
+    model: lockModel(def, port.defaults),
     effort: def.effort,
   });
   const outcome = await runKitEval(
@@ -85,6 +84,16 @@ export async function runKitForm(
   recordCheck(verdict.checks);
   return { ...verdict, warnings: budgetWarning(def.maxCostUsd, outcome) };
 }
+
+/**
+ * The model the eval itself names, as resolved on this harness: none where
+ * the harness picks its own, so the lock never claims one. Pure.
+ */
+const lockModel = (
+  def: EvalDef<unknown, unknown, unknown>,
+  defaults: RunDefaults | undefined,
+): string | undefined =>
+  defaults === undefined ? def.model : evalModel(def, defaults);
 
 /**
  * The line that says `maxCostUsd` did not count a run whose harness reported
@@ -132,7 +141,7 @@ function endOf(
         lines: [],
       };
     case "incomplete":
-      return lost(outcome, `✗ ${label}: incomplete: ${outcome.why}`);
+      return incomplete(outcome, label);
     case "failed":
       return lost(outcome, `✗ ${label}: ${outcome.why}`, outcome.report);
     case "measured":
@@ -140,6 +149,18 @@ function endOf(
       return ran(outcome);
   }
 }
+
+/** Runs were lost beyond the declared share: no claim was judged (exit 3). */
+const incomplete = (
+  o: Readonly<{ why: string; bill: UsageSummary }>,
+  label: string,
+): Omit<KitVerdict, "checks" | "warnings"> => ({
+  outcome: {
+    kind: "incomplete",
+    message: `✗ ${label}: incomplete, not a failed claim: ${o.why}`,
+  },
+  lines: [spentLine(o)],
+});
 
 const REPLAYED = "replayed from the eval lock: no run started";
 
@@ -160,7 +181,7 @@ function ran(
   };
 }
 
-/** A failed run, exit 1: the claim was not TRUE, or its evidence is missing. */
+/** A failed run, exit 1: a claim was not TRUE. */
 function lost(
   spent: { readonly bill: UsageSummary; readonly replayed?: true },
   message: string,

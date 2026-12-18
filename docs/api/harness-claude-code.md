@@ -2,7 +2,7 @@
 
 The Claude Code pieces of a harness test: the adapter object, the plugin loader,
 the scripted Anthropic Messages mock, the parsers of Claude Code's output, the
-skill-selection matrix, and the typed spec builders checked against Claude Code's
+older skill-selection matrix's gate and types, and the typed spec builders checked against Claude Code's
 tool catalog.
 
 **For:** test authors targeting Claude Code. The harness-agnostic runners and
@@ -75,50 +75,57 @@ for (const event of fileToolEvents("src/index.ts")) {
 ### Catch one skill stealing a sibling's prompts
 
 Per-skill trigger rate asks each skill in isolation, so it cannot catch one skill
-taking a **sibling's** prompt. The `measureSelectionMatrix` eval runs each skill's own
-prompts against the whole installed set and records which skill fired: an N×N
-matrix whose diagonal is recall and whose off-diagonal mass is collision. It is
-Claude Code only, because only Claude Code reports which skill the selector chose;
-on another harness the report says `available: false` rather than passing. The
-selection matrix is still on the older eval shape and moves to the new one later.
+taking a **sibling's** prompt. The selection matrix runs each skill's own
+prompts against the whole installed set and records which skill fired: its
+diagonal is recall and its off-diagonal mass is collision. It is the battery
+`experimental_selectionMatrix` on [`testbud/eval`](eval.md#gate-that-a-plugins-skills-do-not-steal-each-others-prompts);
+a skill is spelled as it fires on Claude Code, `<plugin>:<skill>`.
 
 <!-- testbud:check -->
 
 ```ts
-import { defineEval } from "testbud";
-import {
-  assertNoCollision,
-  type SelectionReport,
-} from "testbud/harness/claude-code";
+import { defineEval, experimental_selectionMatrix } from "testbud/eval";
 
 export default defineEval({
-  measureSelectionMatrix: { pluginDir: "./my-plugin", trials: 1 },
-  // `report` is annotated: an unannotated callback is typed from the first
-  // `defineEval` overload and becomes an `EvalReport`.
-  assert: (report: SelectionReport) =>
-    assertNoCollision(report, { maxOffDiagonal: 0.2 }), // per-skill collision ceiling
-  // or the plugin-wide rate: assertNoCollision(report, { maxPluginCollision: 0.1 })
+  ...experimental_selectionMatrix({
+    plugin: "./my-plugin",
+    prompts: {
+      "my-plugin:greet": ["say hi to the team"],
+      "my-plugin:wave": ["wave at the camera"],
+    },
+  }),
+  trials: 1,
+  assert: (r) => [
+    r.collision.every((c) => c.atMost(0.2, (v) => v.rate)), // per-skill ceiling
+    r.collisionRate.atMost(0.1, (v) => v.rate), // the plugin-wide rate
+  ],
 });
 ```
 
-This calls a real model, so it runs only inside `npx testbud eval <file>`. Prompts are derived from each skill's description
-unless you pass `prompts` (a `{ skill: { prompts: [...] } }` map).
+This calls a real model, so it runs only inside `npx testbud eval <file>`.
 
-- **Zero-setup** — omit `prompts` and they're derived from descriptions (the same
-  generator the `audit` trigger tier uses). Body-stubbed, so it measures
-  _selection_ cheaply (the skill's procedure never runs).
-- **`assertNoCollision`** — with no options it demands **zero** collision;
-  `maxOffDiagonal` caps each skill's collision rate, `maxPluginCollision` caps the
-  plugin-wide rate. It **throws on a green that tested nothing** (unavailable
-  harness / zero runs), never a silent pass.
+- **Body-stubbed**, so it measures _selection_ cheaply (the skill's procedure
+  never runs).
+- **Unknown is not a pass.** A run whose firing the harness cannot report is
+  cannot tell, and a claim over it is unknown.
 - It's the behavioral confirmation of the deterministic
   [`description-overlap`](../rules/description-overlap.md) lint rule: the rule says
   "these two look confusable," the matrix says "they collide X% of the time."
+- The older `defineEval({ measureSelectionMatrix })` key, its prompts derived
+  from the descriptions, and `assertNoCollision` still work and are
+  `@deprecated`: [migrating](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
 
 ### Get a compile-time error for a bad tool and purity pair
 
+Type the one builder from `testbud/spec` with this harness's tool vocabulary.
+The `experimental_agent` and `experimental_skill` this entry still exports are
+the same builder typed this way, and are `@deprecated`.
+
 ```ts
-import { experimental_agent } from "testbud/harness/claude-code";
+import { experimental_agent as untyped, type AgentBuilder } from "testbud/spec";
+import type { ClaudeCodeToolVocabulary } from "testbud/harness/claude-code";
+
+const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary> = untyped;
 
 experimental_agent({
   name: "reader",
@@ -158,8 +165,8 @@ experimental_agent({
 
 ### Skill selection
 
-- `assertNoCollision`: throw when a skill's prompts are taken by a sibling above a ceiling, or when nothing was measured.
-- `SelectionMatrixOptions`: options of the `measureSelectionMatrix` eval (with `pluginDir`), including curated `prompts`.
+- `assertNoCollision` (deprecated: claims over `experimental_selectionMatrix` on `testbud/eval`): throw when a skill's prompts are taken by a sibling above a ceiling, or when nothing was measured.
+- `SelectionMatrixOptions`: options of the deprecated `measureSelectionMatrix` eval key (with `pluginDir`), including curated `prompts`.
 - `TriggerPromptSet`: the curated `prompts`: bare skill name to its `SkillPrompts`.
 - `SkillPrompts`: one skill's `prompts` that should fire it and `irrelevant` prompts that should not.
 - `SelectionOptions`: model, trials, concurrency and effort, shared with the audit's trigger tier.
@@ -168,8 +175,9 @@ experimental_agent({
 
 ### Typed spec builders
 
-- `experimental_agent`: the same builder as in [`testbud/spec`](spec.md), typed `AgentBuilder<ClaudeCodeToolVocabulary>`, so `tools` are checked against Claude Code's tool catalog at each purity level.
-- `experimental_skill`: the same skill builder, typed `SkillBuilder<ClaudeCodeToolVocabulary>`, with the same check.
+- `experimental_agent` (`@deprecated`): the builder from [`testbud/spec`](spec.md) typed `AgentBuilder<ClaudeCodeToolVocabulary>`; write that annotation yourself, as in the example above.
+- `experimental_skill` (`@deprecated`): the skill builder typed `SkillBuilder<ClaudeCodeToolVocabulary>`, the same way.
+- `ClaudeCodeToolVocabulary`: Claude Code's tools split by the purity floor that admits each; the type argument that checks a builder's `tools` against this harness.
 - `claudeCodeAdapter.experimental_skillTarget({ context: "fork", agent: { tools }, model? })`: the Claude Code entry for a skill's `harnesses`, which makes `purity: "pure"` compile to a forked skill plus an agent with only those tools; see [pure skills](../skills.md#pure-skills--purity--experimental).
 - `ClaudeCodeSkillOptions`: what `experimental_skillTarget` takes: `context: "fork"`, `agent.tools` (a non-empty list of read-only built-in tools) and an optional `model` for the fork.
 - `ClaudeCodeToolVocabulary`: the tool vocabulary behind that check.

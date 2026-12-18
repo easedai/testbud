@@ -55,7 +55,7 @@ export type CodexTurn = {
 
 // Warning: (ae-forgotten-export) The symbol "BuiltInEvalDriver" needs to be exported by the entry point codex.d.ts
 //
-// @public
+// @public @deprecated
 export const paid_codexEvalDriver: BuiltInEvalDriver;
 
 // @public

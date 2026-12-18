@@ -147,7 +147,7 @@ export interface HookProtocol {
    * (`honours: "inject"`), which is asserted to reproduce this list exactly. It
    * lives on the DIALECT rather than here because three sibling event facts
    * already did, and because the browser-side engine is handed a dialect and
-   * never a protocol. Kept for third-party adapters; goes in the next major.
+   * never a protocol. Kept for third-party adapters; goes in a future major.
    */
   readonly injectableEvents: readonly string[];
   /**

@@ -3,8 +3,14 @@
  * accepts at least one lost run, each piece a function, a reason that is not
  * blank, and no key the definition does not know.
  */
-import { describe, expect, it } from "vitest";
-import { isKitDef, parseDef } from "./def.js";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import {
+  isKitDef,
+  KitEnvSchema,
+  looksSecret,
+  parseDef,
+  type EvalDef,
+} from "./def.js";
 
 const valid = (): Record<string, unknown> => ({
   cases: () => [{}],
@@ -13,6 +19,16 @@ const valid = (): Record<string, unknown> => ({
   score: () => 1,
   report: () => ({}),
 });
+
+/** The refusal's words for `patch`, or "" when it parses. */
+const refusal = (patch: Record<string, unknown>): string => {
+  try {
+    parseDef({ ...valid(), ...patch });
+    return "";
+  } catch (e) {
+    return e instanceof TypeError ? e.message : `not a TypeError: ${String(e)}`;
+  }
+};
 
 const refused = (patch: Record<string, unknown>): boolean => {
   try {
@@ -75,6 +91,102 @@ describe("parseDef", () => {
     expect(() => {
       parseDef("eval");
     }).toThrow(TypeError);
+  });
+});
+
+describe("parseDef: env", () => {
+  it("the written-out env is the type its schema decodes", () => {
+    // Guards: the public env type and the schema that parses it cannot drift.
+    expectTypeOf<
+      NonNullable<EvalDef<unknown, unknown, unknown>["env"]>
+    >().toEqualTypeOf<typeof KitEnvSchema.Type>();
+  });
+
+  it.each([
+    ["a number", 42],
+    ["a misspelt kind", { kind: "dokcer" }],
+    ["docker", { kind: "docker" }],
+    ["local with no inherit", { kind: "local" }],
+    ["inherit all with no reason", { kind: "local", inherit: "all" }],
+    ["a blank reason", { kind: "local", inherit: "all", reason: " " }],
+    [
+      "a seed on the real HOME",
+      {
+        kind: "local",
+        inherit: "all",
+        reason: "r",
+        home: { kind: "files", files: {} },
+      },
+    ],
+    ["a deprecated spelling", { kind: "ephemeral" }],
+  ])("refuses env as %s, naming the field and its spellings", (_what, env) => {
+    // Guards (P1): a bad env is refused when the eval is defined, never at its first run.
+    expect(refusal({ env })).toMatch(
+      /^definition: env must be .*inherit: "none"/,
+    );
+  });
+
+  it.each([
+    { kind: "local", inherit: "none" },
+    {
+      kind: "local",
+      inherit: "none",
+      home: { kind: "files", files: { ".x": "1" } },
+    },
+    { kind: "local", inherit: "all", reason: "measures my own config" },
+  ])("accepts env %j", (env) => {
+    // Guards: each local spelling parses.
+    expect(refusal({ env })).toBe("");
+  });
+});
+
+describe("parseDef: sandbox", () => {
+  it.each([
+    "nope",
+    false,
+    { off: "vm" },
+    { dangerouslyUnsandboxed: "" },
+    { external: "vm", extra: 1 },
+  ])("refuses sandbox %j, naming its spellings", (sandbox) => {
+    // Guards (P1): a bad sandbox is refused when the eval is defined, in every door's words.
+    expect(refusal({ sandbox })).toMatch(/^definition: sandbox must be "auto"/);
+  });
+
+  it.each([
+    "auto",
+    "strict",
+    { external: "a VM" },
+    { dangerouslyUnsandboxed: "a fake runner" },
+  ])("accepts sandbox %j", (sandbox) => {
+    // Guards: each spelling every runner takes parses here too.
+    expect(refusal({ sandbox })).toBe("");
+  });
+});
+
+describe("parseDef: lock.env", () => {
+  it.each([
+    "STRIPE_API_KEY",
+    "GH_TOKEN",
+    "DB_PASSWORD",
+    "client-secret",
+    "NPM_AUTH_TOKEN",
+  ])("refuses %s, which reads as a secret", (name) => {
+    // Guards (P2): the lock stores a hash of the value, so a secret's name is refused with the fix.
+    expect(refusal({ lock: { env: [name] } })).toContain(
+      `lock.env names ${JSON.stringify(name)}, which reads as a secret`,
+    );
+  });
+
+  it("accepts a name that only contains a secret word inside another", () => {
+    // Guards: words are split on _ and -, so MONKEY_MODE is not a KEY.
+    expect(
+      refusal({ lock: { env: ["KIT_KNOB", "MONKEY_MODE", "TOKENIZER"] } }),
+    ).toBe("");
+  });
+
+  it("reads a name's words in any case", () => {
+    // Guards: a lower-case secret name is a secret name.
+    expect([looksSecret("api_key"), looksSecret("PWD")]).toEqual([true, false]);
   });
 });
 

@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import ts from "typescript";
 import {
   scaffoldTest,
@@ -80,6 +80,58 @@ function readImport(n: ts.ImportDeclaration, into: Map<string, string>): void {
  * undefined when it exports no such call or awaits anything at the top level.
  * Read from the syntax tree, so a comment or a string cannot pass for it.
  */
+/**
+ * The deprecation suggestions TypeScript reports on `content` with `testbud`
+ * resolved to the built package (`dist/entries`), overloads included: what an
+ * editor would strike through.
+ */
+function deprecatedImports(content: string): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "scaffold-deprecated-"));
+  try {
+    const file = join(dir, "s.eval.ts");
+    writeFileSync(file, content);
+    const entries = resolve("dist/entries");
+    const options: ts.CompilerOptions = {
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+      target: ts.ScriptTarget.ES2022,
+      strict: true,
+      noEmit: true,
+      types: ["node"],
+      typeRoots: [resolve("node_modules/@types")],
+      paths: {
+        testbud: [join(entries, "index.d.ts")],
+        "testbud/*": [join(entries, "*.d.ts")],
+      },
+    };
+    const host: ts.LanguageServiceHost = {
+      getCompilationSettings: () => options,
+      getScriptFileNames: () => [file],
+      getScriptVersion: () => "1",
+      getScriptSnapshot: (f) =>
+        ts.sys.fileExists(f)
+          ? ts.ScriptSnapshot.fromString(ts.sys.readFile(f) ?? "")
+          : undefined,
+      getCurrentDirectory: () => dir,
+      getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
+      fileExists: (f) => ts.sys.fileExists(f),
+      readFile: (f) => ts.sys.readFile(f),
+    };
+    const service = ts.createLanguageService(host);
+    const unresolved = service
+      .getSemanticDiagnostics(file)
+      .filter((d) => d.code === 2307);
+    if (unresolved.length > 0)
+      throw new Error("a testbud import did not resolve to dist/entries");
+    return service
+      .getSuggestionDiagnostics(file)
+      .filter((d) => d.reportsDeprecated === true)
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, " "));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function describedKeys(content: string): (string | undefined)[] | undefined {
   const sf = ts.createSourceFile(
     "s.eval.mjs",
@@ -162,7 +214,8 @@ describe("scaffoldTest — skill (eval tier)", () => {
     // Guards: testbud#586 — the old scaffold ran the eval in its module body,
     // so the file the user got from `init` was refused by the runner.
     expect(describedKeys(scaffoldTest(input).content)).toEqual([
-      "measureTriggerRate",
+      undefined, // the spread battery
+      "trials",
       "assert",
     ]);
   });
@@ -170,10 +223,17 @@ describe("scaffoldTest — skill (eval tier)", () => {
   it("carries the namespaced id, the precision prompts and the rate gate", () => {
     const { content } = scaffoldTest(input);
     expect(content).toContain('"testbud:strengthen"');
-    expect(content).toContain("irrelevantPrompts");
-    expect(content).toContain("assertRates(report, { min: 0.8");
-    expect(content).toContain("fired: check.skill(skill)");
+    expect(content).toContain("irrelevant: [");
+    expect(content).toContain("r.rate.atLeast(0.8");
     expect(content).not.toContain("paid_");
+  });
+
+  it("imports only names that are not deprecated", () => {
+    // Guards: the starter a user gets from `init` must not open full of
+    // strike-throughs (great agent flow): every import resolves to an export of
+    // the built entry whose declaration carries no @deprecated tag.
+    const { content } = scaffoldTest(input);
+    expect(deprecatedImports(content)).toEqual([]);
   });
 
   it("falls back to a <plugin> placeholder when the plugin name is unknown", () => {

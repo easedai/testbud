@@ -8,6 +8,17 @@ import {
   UNANSWERED_STUB_VERB_EXIT,
   type AnyReport,
 } from "./eval-entry.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
+
+/**
+ * The exit code of an `incomplete` eval: its evidence is missing (runs were
+ * lost beyond the declared `missing` share), so its claims were never judged.
+ * Apart from 1, a claim that is not TRUE, so CI can tell "the harness got
+ * worse" from "the measurement did not happen" (a judge outage, a run that
+ * timed out). 2 is the verb's usage error, 77 a skip, 78 the unanswered-stub
+ * sentinel.
+ */
+export const INCOMPLETE_EXIT_CODE = 3;
 
 /**
  * How a run of one eval description ended. Every way it can end is a variant, so
@@ -15,8 +26,12 @@ import {
  * their reason, `failed` its exit code, and `measured` is a run whose
  * description declares no `assert` — it measured, and nothing could fail it
  * (testbud#422), so it is not `passed` either. Exit 0, like `passed`.
+ * `incomplete` is a run whose evidence is missing: more runs were lost (a
+ * judge with no verdict, a run that failed) than its `missing` share allows,
+ * so no claim was judged. Exit 3, never read as a failed claim.
  * `R` is the report: one of the measurements' reports, or what a
- * six-concept eval's `report` built.
+ * six-concept eval's `report` built. New ways to end may be added in a minor
+ * release, so a `switch` over `kind` keeps a `default` branch.
  *
  * @public
  */
@@ -29,6 +44,7 @@ export type EvalOutcome<R = AnyReport> =
       readonly message: string;
       readonly report: R | undefined;
     }
+  | { readonly kind: "incomplete"; readonly message: string }
   | { readonly kind: "skipped"; readonly reason: string }
   | { readonly kind: "refused"; readonly message: string };
 
@@ -40,6 +56,8 @@ export function exitCodeOf(outcome: EvalOutcome<unknown>): number {
       return 0;
     case "failed":
       return outcome.code;
+    case "incomplete":
+      return INCOMPLETE_EXIT_CODE;
     case "skipped":
       return 77;
     case "refused":
@@ -56,4 +74,71 @@ export function exitCodeOf(outcome: EvalOutcome<unknown>): number {
 export function publicExitCodeOf(outcome: EvalOutcome<unknown>): number {
   const code = exitCodeOf(outcome);
   return code === UNANSWERED_STUB_EXIT_CODE ? UNANSWERED_STUB_VERB_EXIT : code;
+}
+
+/**
+ * The line `testbud eval` prints for the files that exited
+ * {@link INCOMPLETE_EXIT_CODE}: their evidence was lost beyond the declared
+ * `missing` share, so no claim was judged. None when no file did. Pure.
+ */
+export function incompleteNote(
+  results: readonly { readonly file: string; readonly code: number | null }[],
+): readonly string[] {
+  const files = results
+    .filter((r) => r.code === INCOMPLETE_EXIT_CODE)
+    .map((r) => r.file);
+  return files.length === 0
+    ? []
+    : [
+        `\n✗ testbud eval: incomplete, not a failed claim: ${files.join(", ")} — ` +
+          "runs were lost beyond the declared `missing` share, so no claim was judged. " +
+          `(Each file exited ${String(INCOMPLETE_EXIT_CODE)}.)`,
+      ];
+}
+
+/**
+ * How the failing files of a `testbud eval` run end the verb. `claim`: a file
+ * failed for a reason other than lost evidence (exit 1). `incomplete`: every
+ * failing file lost its evidence, so no claim was judged (exit 3), the code a
+ * six-concept eval's own outcome gives. `none`: nothing failed. A false claim
+ * outranks lost evidence, so 3 never hides a 1. Pure.
+ */
+export function failingEnd(
+  results: readonly {
+    readonly status: string;
+    readonly code: number | null;
+  }[],
+): "claim" | "incomplete" | "none" {
+  const failing = results.filter((r) => r.status === "fail");
+  if (failing.some((r) => r.code !== INCOMPLETE_EXIT_CODE)) return "claim";
+  return failing.length > 0 ? "incomplete" : "none";
+}
+
+/** An error as the text a person reads: its stack when it has one. Pure. */
+export function errorText(err: unknown): string {
+  return err instanceof Error ? (err.stack ?? err.message) : String(err);
+}
+
+/**
+ * How a description's `assert` that threw ends the run: `failed`, exit 1,
+ * except a `CannotTellError` (a claim with no evidence: `assertRates` over
+ * lost runs, a check that could not tell), which is `incomplete`, exit 3, as
+ * no claim was judged. Pure.
+ */
+export function thrownOutcome<R>(
+  err: unknown,
+  label: string,
+  report: R,
+): Extract<EvalOutcome<R>, { readonly kind: "failed" | "incomplete" }> {
+  return err instanceof CannotTellError
+    ? {
+        kind: "incomplete",
+        message: `✗ ${label}: incomplete, no claim judged — ${err.message}`,
+      }
+    : {
+        kind: "failed",
+        code: 1,
+        message: `✗ ${label}: assert failed — ${errorText(err)}`,
+        report,
+      };
 }

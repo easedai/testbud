@@ -76,6 +76,7 @@ export const SURFACES = [
       "stat",
       "abTest",
       "triggerRate",
+      "experimental_selectionMatrix",
     ],
   },
 ];

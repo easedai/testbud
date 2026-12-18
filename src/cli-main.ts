@@ -127,6 +127,7 @@ import {
   UNANSWERED_STUB_EXIT_CODE,
   UNANSWERED_STUB_VERB_EXIT,
 } from "./eval-entry.js";
+import { failingEnd, incompleteNote } from "./eval-outcome.js";
 import { z } from "zod";
 import { applyConfigFlags } from "./cli-flags.js";
 import { parsePresetFlags } from "./core/config-schema.js";
@@ -5038,7 +5039,7 @@ function formatTriggerNudge(triggerableSkills: number): string {
   const n = triggerableSkills;
   return (
     `ℹ Do your ${String(n)} skill${n === 1 ? "" : "s"} actually fire? The deterministic read can't tell; ` +
-    `run \`audit\` interactively to measure, or add a \`*.eval.mjs\` declaring \`measureTriggerRate\` (testbud).`
+    `run \`audit\` interactively to measure, or add a \`*.eval.mjs\` spreading \`triggerRate\` (testbud).`
   );
 }
 
@@ -10357,12 +10358,21 @@ async function handleRunScripts(
   // that every SELECTED file ran.
   const floor = Math.min(minRequired, toRun.length);
   const belowFloor = ranCount < floor;
-  if (belowFloor) {
-    console.error(
-      `\n✗ testbud ${kind}: --min=${String(minRequired)} but only ${String(ranCount)} of ` +
-        `${String(toRun.length)} matched ${kind} file(s) ran — ${String(skipped)} skipped or never loaded.`,
-    );
-  }
+  // An eval whose evidence is missing judged no claim: it still fails the
+  // command, but it is named apart from a claim that is not true, so a reader
+  // does not take an outage for a regression.
+  const notes = [
+    ...(belowFloor
+      ? [
+          `\n✗ testbud ${kind}: --min=${String(minRequired)} but only ${String(ranCount)} of ` +
+            `${String(toRun.length)} matched ${kind} file(s) ran — ${String(skipped)} skipped or never loaded.`,
+        ]
+      : []),
+    ...(kind === "eval" ? incompleteNote(results) : []),
+  ];
+  notes.forEach((line) => {
+    console.error(line);
+  });
 
   // An eval whose stubs left a call unanswered measured an answer nobody wrote.
   // That is not a failed assertion but a non-measurement, and it must fail the
@@ -10380,7 +10390,11 @@ async function handleRunScripts(
     );
     stopRun(EXIT.cannotRun);
   }
-  if (anyFailed(results)) stopRun(EXIT.problemFound);
+  // An eval file whose evidence was lost failed, but judged no claim: it ends
+  // the verb with exit 3 (below, after every louder reason), never 1.
+  const failing = kind === "eval" ? failingEnd(results) : "none";
+  if (kind !== "eval" && anyFailed(results)) stopRun(EXIT.problemFound);
+  if (failing === "claim") stopRun(EXIT.problemFound);
 
   // 🔴 A SKIP THE AUTHOR NEVER DECLARED IS NOT A SKIP — and the discriminator was
   // already sitting in the result. `skip()` exits 77 (`SKIP_EXIT_CODE`); a script
@@ -10428,6 +10442,7 @@ async function handleRunScripts(
     );
     stopRun(EXIT.problemFound);
   }
+  if (failing === "incomplete") stopRun(EXIT.incomplete);
 }
 
 /**

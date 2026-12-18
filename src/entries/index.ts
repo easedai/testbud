@@ -227,6 +227,14 @@ import {
   type TestableAdapter,
 } from "../harness-test.js";
 import { worldHost } from "../host/world-host.io.js";
+import {
+  defineEval as defineEvalImpl,
+  type AnyEvalDefinitionInput,
+  type EvalDefinition,
+  type EvalKind,
+  type KitEvalDefinition,
+  type KitEvalInput,
+} from "../eval-define.js";
 export { sandboxAvailable } from "../host/real-confiner.io.js";
 
 /**
@@ -294,10 +302,23 @@ export { readSkillContract } from "../skill-contract.js";
 export type { SkillContract, SkillContractOptions } from "../skill-contract.js";
 
 // --- declaring an eval (free: a description cannot spend) ---
-// `defineEval` is on the FREE barrel: a description cannot spend, so an eval
-// file needs nothing that bills. It describes the run; `testbud eval` performs
-// it. `testbud/eval` re-exports the same function beside the eval kit's pieces.
-export { defineEval } from "../eval-define.js";
+// `defineEval`'s home is `testbud/eval`, beside the pieces it takes: a name is
+// exported by one entry. This root copy stays for the old import, deprecated as
+// its OWN declaration, because a `@deprecated` tag on a bare re-export reaches
+// no editor and no linter.
+
+/**
+ * Declare what a `*.eval.*` file measures; `testbud eval` runs it.
+ *
+ * @deprecated Import defineEval from "testbud/eval".
+ * @public
+ */
+export const defineEval: {
+  (
+    def: AnyEvalDefinitionInput,
+  ): { [K in EvalKind]: EvalDefinition<K> }[EvalKind];
+  <C, V, R>(def: KitEvalInput<C, V, R>): KitEvalDefinition<C, V, R>;
+} = defineEvalImpl;
 export type {
   EvalDefinition,
   AnyEvalDefinitionInput,

@@ -5173,7 +5173,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 19
+      "count": 18
     },
     "max-params": {
       "count": 6
@@ -5827,18 +5827,9 @@
   },
   "src/judge.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
+      "count": 1
     },
     "boundaries/dependencies": {
-      "count": 1
-    },
-    "functional/no-let": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
       "count": 1
     }
   },

@@ -26,6 +26,7 @@ import {
   RULE_IDS_NOT_IN_STRINGS,
 } from "./eslint-rules/fence-names.mjs";
 import { ZOD_GRANDFATHERED } from "./eslint-rules/zod-grandfathered.mjs";
+import { OLDER_EVAL_SHAPE } from "./eslint-rules/older-eval-shape.mjs";
 import {
   APP_LIBRARIES,
   AS_UNKNOWN_AS,
@@ -617,7 +618,7 @@ const ONE_EXIT_DOOR = ["exit", "exitCode"].map((property) => ({
 const ONE_LOSS_DOOR = {
   property: "runError",
   message:
-    "Ask lostBecause(out, driver) (src/core/run-loss.ts): a driver's runError only adds reasons, and a timeout kill or a non-zero exit is lost whatever it says.",
+    "Ask classifyRun(out, driver) (src/core/run-loss.ts): a driver's runError only adds reasons, and a timeout kill or a non-zero exit is lost whatever it says.",
 };
 
 export default [
@@ -703,6 +704,11 @@ export default [
     rules: {
       "local/experimental-name": "error",
       ...tseslint.configs["strict-type-checked"]?.rules,
+      // The older eval shape: deprecated for users, still run by testbud itself.
+      "@typescript-eslint/no-deprecated": [
+        "error",
+        { allow: OLDER_EVAL_SHAPE },
+      ],
       // TypeScript handles these better than ESLint
       "no-undef": "off",
       "no-unused-vars": "off",
@@ -1181,7 +1187,7 @@ export default [
   // processes with an exit protocol of their own (a hook's 2 is a block, a
   // harness skip is 77), not CLI verbs.
   //
-  // One loss door: whether a run was lost is `lostBecause` (src/core/run-loss.ts),
+  // One loss door: whether a run was lost is `classifyRun` (src/core/run-loss.ts),
   // which counts a timeout kill or a non-zero exit before a driver's `runError`,
   // so no caller can let a driver call a crashed run clean. Flat config replaces
   // the rule's options per block, so each block below restates what still holds

@@ -42,6 +42,8 @@ function fail(message: string): never {
  * `measureTriggerRate` default) prints an `underpowered:` warning and stays
  * green. `minDetectableDrop` opts into failing instead: see {@link PowerGate}.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type RegressionGate = DiffOptions &
@@ -54,6 +56,8 @@ export type RegressionGate = DiffOptions &
 /**
  * The opt-in power floor of {@link assertNoRegression} (#775).
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface PowerGate {

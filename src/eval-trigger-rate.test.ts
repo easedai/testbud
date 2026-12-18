@@ -27,6 +27,8 @@ import {
   type ReduceInput,
 } from "./core/eval-kit/samples.js";
 import type { SkillFacts } from "./core/harness-driver.js";
+import { evalModel, type DefFallbacks } from "./core/eval-kit/resolve.js";
+import type { RunDefaults } from "./core/live-driver.js";
 
 /** One harness's view of the same plugin: its skills as each fires there. */
 interface Spelling {
@@ -297,11 +299,12 @@ test("the request carries the prompt and the plugin, and tools only when given",
   expect(tooled.task(c, NAMESPACED.io).tools).toEqual(["Read", "Skill"]);
 });
 
-test("the score declares that it needs skill firing", () => {
-  // Guards: V-meta, an adapter that cannot observe firing running the eval anyway.
-  expect(triggerRate(valid(NAMESPACED)).score.meta?.requires).toContain(
-    "skillFiring",
-  );
+test("the score needs a firing the harness can at least infer, nothing more", () => {
+  // Guards: V-meta, an adapter that cannot observe firing running the eval anyway,
+  // and a trigger rate refused where firing is inferred, which it can measure.
+  expect(triggerRate(valid(NAMESPACED)).score.meta?.requires).toEqual([
+    "skillFiringInferred",
+  ]);
 });
 
 test("a generated skill list types the skill; a computed one is left to run time", () => {
@@ -318,4 +321,21 @@ test("a generated skill list types the skill; a computed one is left to run time
     "demo:greetx",
     "demo:gret",
   ]);
+});
+
+test("the battery measures on Sonnet, and the eval's own model wins in either spread order", () => {
+  const parts = triggerRate(valid(NAMESPACED));
+  const passed: RunDefaults = {
+    model: { kind: "passed", model: "harness-default" },
+    tools: [],
+    timeoutMs: 1,
+  };
+  const at = (def: DefFallbacks) => evalModel(def, passed);
+  // Guards: firing measured on the harness's cheapest model reads as a weaker description.
+  expect(at({ ...parts })).toBe("sonnet");
+  // Guards: an author's model wins wherever it is written.
+  expect([
+    at({ model: "opus", ...parts }),
+    at({ ...parts, model: "opus" }),
+  ]).toEqual(["opus", "opus"]);
 });

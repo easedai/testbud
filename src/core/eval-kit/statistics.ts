@@ -69,7 +69,7 @@ export interface RateValue {
 /**
  * The share of boolean scores that are true, with its Wilson interval; over no scored run it is unmeasured.
  *
- * @beta
+ * @public
  */
 export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
   typed<boolean, Stat<RateValue>, C>(
@@ -91,7 +91,8 @@ export const rate = <C = unknown>(): Aggregator<boolean, Stat<RateValue>, C> =>
 /**
  * Mean, spread and counts of one set of numeric or boolean scores. `std` and
  * `se` are ABSENT over one run (a spread needs two values), never 0;
- * `successes` exists only when every score is boolean.
+ * `successes` exists only when every score is boolean. Fields may be added in
+ * a minor release.
  *
  * @public
  */
@@ -150,7 +151,7 @@ const meanOf = <C>(id: string) =>
 /**
  * Mean cost and mean duration over the scored runs; totals over every run are the engine's bill.
  *
- * @beta
+ * @public
  */
 export const usage = <C = unknown>(): Aggregator<unknown, UsageValue, C> =>
   aggregator<unknown, UsageValue, C>({ id: "testbud:usage" }, (s, info) => ({

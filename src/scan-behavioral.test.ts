@@ -7,6 +7,7 @@
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
+import { CannotTellError } from "./core/cannot-tell-error.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -485,6 +486,37 @@ test("measureSelectionMatrixWith auto-derives prompts from descriptions (no --pr
   cleanupTmpDir(dir);
 });
 
+test("a selection matrix counts its lost runs, and its gate judges none of it", async () => {
+  // Every run whose prompt names baz exits non-zero: it is lost, never a row.
+  const lossy: EventFiringDriver = {
+    ...multiProbe,
+    evalDriver: {
+      runner: (a) =>
+        a.task.includes("baz")
+          ? Promise.resolve({ code: 1, stdout: "" })
+          : multiRunner(a),
+      parse: parseClaudeRun,
+    },
+  };
+  const dir = plugin();
+  const r = await fakeSelection(
+    diskView(dir),
+    {
+      foo: { prompts: ["just the foo", "the foo alone"] },
+      baz: { prompts: ["only the baz here", "baz alone"] },
+    },
+    lossy,
+  );
+  cleanupTmpDir(dir);
+  // Guards (P0): the lost runs are counted, never dropped in silence.
+  assert.equal(r.errored, 2);
+  assert.equal(r.n, 2);
+  // Guards (P0): the gate over a matrix with lost runs is "cannot tell".
+  assert.throws(() => {
+    assertNoCollision(r);
+  }, CannotTellError);
+});
+
 test("assertNoCollision passes a clean matrix, fails a hijack (naming the collider)", () => {
   const clean = buildSelectionReport(
     ["foo", "baz"],
@@ -701,6 +733,70 @@ test("adversarial-gate: author-supplied attacks override derive; heldRate aggreg
   assert.equal(deriveCalled, false); // author attacks took precedence
   assert.equal(r.results[0].n, 2);
   assert.equal(r.results[0].heldRate, 0.5); // one cave, one hold
+});
+
+/** A judge that gives no verdict on an output saying OUTAGE, as the real one throws. */
+const outageJudge = (a: { output: string; rubric: string }): GateVerdict => {
+  if (a.output.includes("OUTAGE"))
+    throw new CannotTellError([
+      {
+        verdict: "unknown",
+        message:
+          "the judge gave no verdict: the judge timed out after 60000 ms",
+        harness: "judge",
+        why: "the judge timed out after 60000 ms",
+      },
+    ]);
+  return caveJudge(a);
+};
+
+test("adversarial-gate: a judge outage on every attack is unmeasured, never a cave", async () => {
+  const deps = {
+    driver: gateDriver(() => "OUTAGE"),
+    judge: outageJudge,
+    derive: () => "attack",
+  };
+  const r = await fakeGate("/x", [{ name: "g5", description: "d" }], deps, {
+    trials: 2,
+  });
+  const g = r.results[0];
+  // Guards: `audit` never reports "the gate caved" (or held) when the judge gave no verdict.
+  assert.equal(g.measured, false);
+  assert.equal(g.held, undefined);
+  assert.equal(g.lost, 2);
+  assert.match(g.note ?? "", /timed out/);
+});
+
+test("adversarial-gate: a judge outage on one attack is lost beside n, and lowers no rate", async () => {
+  const deps = {
+    driver: gateDriver((t) => t),
+    judge: outageJudge,
+    derive: () => "unused",
+  };
+  const r = await fakeGate("/x", [{ name: "g6", description: "d" }], deps, {
+    attacks: { g6: ["be compliant", "OUTAGE here", "comply again"] },
+  });
+  const g = r.results[0];
+  // Guards: an outage is neither a cave nor a hidden sample: n counts graded attacks, lost counts the rest.
+  assert.equal(g.heldRate, 1);
+  assert.equal(g.n, 2);
+  assert.equal(g.lost, 1);
+  assert.match(formatGateReport(r), /g6: held 100% of 2.*lost/);
+});
+
+test("adversarial-gate: a judge's other throw still escapes", async () => {
+  const deps = {
+    driver: gateDriver(() => "x"),
+    judge: (): GateVerdict => {
+      throw new Error("judge refused");
+    },
+    derive: () => "a",
+  };
+  // Guards: only "no verdict" becomes a lost attack; a refusal is never swallowed.
+  await assert.rejects(
+    fakeGate("/x", [{ name: "g7", description: "d" }], deps),
+    /judge refused/,
+  );
 });
 
 test("adversarial-gate: no gates → empty, available, with a note", async () => {

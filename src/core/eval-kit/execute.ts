@@ -2,19 +2,25 @@
  * SCORE: every planned (case, trial) runs once and is scored while its run is
  * still live (its sandbox, its tree), through the RUN PORT the runner wires.
  *
- * Every planned run ends in exactly one outcome. A run that threw, a scorer
- * that threw and a run the budget stopped are `errored`, with the reason; a
- * scorer that answered "cannot tell" is `cannot-tell`. None of them is a
- * value, and each keeps its usage, so the bill counts what it spent.
+ * Every planned run ends in exactly one outcome. A run that threw and a run
+ * the budget stopped are `errored`, with the reason; a scorer that answered
+ * "cannot tell" (`ctx.cannotTell`, or a thrown `CannotTellError`: a judge
+ * with no verdict) is `cannot-tell`. Those are lost runs. A scorer that threw
+ * anything else is `broken`: a bug in the eval, which fails it outright and
+ * is never absorbed by `missing`. None of them is a value, and each keeps its
+ * usage, so the bill counts what it spent.
  */
 import { runEffect } from "../effect-run.js";
 import * as R from "remeda";
 import type { RunUsage } from "../eval-driver.js";
+import type { HarnessLiveDriver, RunDefaults } from "../live-driver.js";
 import { unreported } from "../reported.js";
 import { cannotTell, isCannotTell } from "./cannot-tell.js";
+import { CannotTellError, cannotTellWhy } from "../cannot-tell-error.js";
 import type { EvalDef } from "./def.js";
 import type { Plan } from "./plan.js";
 import type { Run, RunRequest } from "./run.js";
+import type { RunLoss } from "./samples.js";
 
 /** What one run may spend: its share of the budget neither charged nor held by a run in flight. */
 export interface RunLimits {
@@ -26,6 +32,20 @@ export interface RunLimits {
 export interface RunPort {
   /** The harness name, for what it did not report. */
   readonly harness: string;
+  /**
+   * What a request gets when neither it nor the eval names it; the plan
+   * resolves every request with them (`./resolve.ts`). Absent: requests run as
+   * the task wrote them (a port in a test).
+   */
+  readonly defaults?: RunDefaults;
+  /**
+   * What the harness can observe, by the names a piece's `requires` uses
+   * (`liveCapabilities`); the plan refuses a piece that requires one missing
+   * here. Absent: nothing is checked (a port in a test).
+   */
+  readonly capabilities?: readonly string[];
+  /** Whether a run reports its USD cost (`HarnessLiveDriver.costUsd`); absent: not known before a run. */
+  readonly costUsd?: NonNullable<HarnessLiveDriver["costUsd"]>;
   /**
    * Ready the place every run goes (its sandbox, its login) once, before the
    * first run, given how many the plan holds. A rejection refuses the eval
@@ -53,7 +73,14 @@ interface Base extends Slot {
 /** How one planned run ended. */
 export type Outcome =
   | (Base & { readonly kind: "scored"; readonly value: unknown })
-  | (Base & { readonly kind: "errored" | "cannot-tell"; readonly why: string });
+  | (Base & {
+      readonly kind: "errored";
+      readonly cause: RunLoss;
+      readonly why: string;
+    })
+  | (Base & { readonly kind: "cannot-tell"; readonly why: string })
+  /** A scorer that threw something other than "cannot tell": a bug in the eval. */
+  | (Base & { readonly kind: "broken"; readonly why: string });
 
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
@@ -63,12 +90,16 @@ const message = (e: unknown): string =>
  * and still billed what the harness reported it spent.
  */
 export class LostRun extends Error {
+  /** What ended the run; a port that names none lost it as `run-failed`. */
+  readonly cause: RunLoss;
   constructor(
     why: string,
     readonly usage: RunUsage,
+    cause: RunLoss = { kind: "run-failed" },
   ) {
     super(why);
     this.name = "LostRun";
+    this.cause = cause;
   }
 }
 
@@ -109,9 +140,17 @@ async function scoreRun<C, V, R>(
       ? { ...base, kind: "cannot-tell", why: v.why }
       : { ...base, kind: "scored", value: v };
   } catch (e) {
-    return { ...base, kind: "errored", why: `the scorer threw: ${message(e)}` };
+    return { ...base, ...thrown(e) };
   }
 }
+
+/** A scorer's throw: "cannot tell" is a lost run, anything else a bug in the eval. */
+const thrown = (
+  e: unknown,
+): { readonly kind: "cannot-tell" | "broken"; readonly why: string } =>
+  e instanceof CannotTellError
+    ? { kind: "cannot-tell", why: cannotTellWhy(e) }
+    : { kind: "broken", why: `the scorer threw: ${message(e)}` };
 
 /**
  * The eval's budget while runs are in flight: what finished runs reported,
@@ -211,11 +250,15 @@ function settle(ledger: object, h: Hold, o: Outcome): Outcome {
 const limitsOf = (h: Hold): RunLimits =>
   h.kind === "capped" ? { maxBudgetUsd: h.cap } : {};
 
-const errored = (at: Slot, why: string, usage: RunUsage): Outcome => ({
+const errored = (
+  at: Slot,
+  loss: { readonly cause: RunLoss; readonly why: string },
+  usage: RunUsage,
+): Outcome => ({
   index: at.index,
   trial: at.trial,
   kind: "errored",
-  why,
+  ...loss,
   usage,
   agent: [],
 });
@@ -237,7 +280,10 @@ const scoredRun = <C, V, R>(
 const lostOutcome = (at: Slot, e: unknown, silent: RunUsage): Outcome =>
   errored(
     at,
-    `the run failed: ${message(e)}`,
+    {
+      cause: e instanceof LostRun ? e.cause : { kind: "run-failed" },
+      why: `the run failed: ${message(e)}`,
+    },
     e instanceof LostRun ? e.usage : silent,
   );
 
@@ -248,7 +294,11 @@ async function runOne<C, V, R>(
 ): Promise<Outcome> {
   const h = take(def, env);
   if (h.kind === "stopped")
-    return errored(at, h.why, silentUsage(env.port.harness, 0));
+    return errored(
+      at,
+      { cause: { kind: "over-budget" }, why: h.why },
+      silentUsage(env.port.harness, 0),
+    );
   const started = performance.now();
   try {
     const o = await scoredRun(def, env.port, { ...at, hold: h });

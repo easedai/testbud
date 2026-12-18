@@ -5,9 +5,12 @@
 /**
  * `testbud/eval/testing` — testing an eval's own pieces without a model run:
  * `runReport` reduces recorded runs through a statistic or a whole report
- * exactly as the engine does, so a user can unit-test what they wrote.
+ * exactly as the engine does, and `fakeRun` and `fakeIo` stand in for a run
+ * and the declared inputs, so a user can unit-test what they wrote.
  *
  * The name follows the `@angular/core/testing` convention: "X and its tests"
  * is a second level under X.
  */
 export { runReport } from "../../core/eval-kit/run-report.js";
+export { fakeContext, fakeIo, fakeRun } from "../../core/eval-kit/fake.js";
+export type { FakeIoInput, FakeRunInput } from "../../core/eval-kit/fake.js";

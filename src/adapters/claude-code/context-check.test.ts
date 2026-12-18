@@ -371,7 +371,7 @@ describe("a missing instruction file fails the eval", () => {
     );
     expect(
       runFailure("x.eval.mjs", "runEval", report([missing]), {}),
-    ).toMatchObject({ code: 1 });
+    ).toMatchObject({ kind: "incomplete" });
     expect(
       runFailure("x.eval.mjs", "runEval", report([missing]), {})?.message,
     ).toContain("not scored");

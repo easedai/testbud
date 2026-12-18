@@ -8,8 +8,7 @@
  * Compiled with `tsc --noEmit` (npm run test:types); never executed.
  * `// @ts-expect-error` marks must-NOT-compile cases.
  */
-import { defineEval } from "../../dist/entries/index.js";
-import { paid_runEval } from "../../dist/entries/eval.js";
+import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
 import { stat } from "../../dist/core/eval-kit/stat-build.js";
 
 const rate = stat<number, number, { readonly want: string }>(
@@ -41,13 +40,10 @@ defineEval({
   assert: (r) => r.recall.atLeast(0.9),
 });
 
+// One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
+// prettier-ignore
 // @ts-expect-error -- `trials` is required: an eval says how often it repeats.
-defineEval({
-  cases: () => [{ want: "yes" }],
-  task: (c: { readonly want: string }) => ({ prompt: c.want }),
-  score: () => 1,
-  report: () => ({}),
-});
+defineEval({ cases: () => [{ want: "yes" }], task: (c: { readonly want: string }) => ({ prompt: c.want }), score: () => 1, report: () => ({}) });
 
 // One line, so TypeScript 5 (the call) and 7 (the field) report it where the directive is.
 // prettier-ignore

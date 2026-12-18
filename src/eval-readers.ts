@@ -38,6 +38,8 @@ function fail(message: string): never {
 /**
  * One metric's standing of an arm against its baseline.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface ArmComparison {
@@ -68,6 +70,8 @@ export interface ArmComparison {
  * compared prompt by prompt. A prompt only one run measured is left out — it
  * says nothing about the change.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface TriggerDiff {
@@ -287,6 +291,8 @@ function assertFalsePositive(report: TriggerRateReport, max: number): void {
  * The options of `assertRates` over a trigger-rate report: recall, false
  * positives, precision.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface TriggerRateGate {

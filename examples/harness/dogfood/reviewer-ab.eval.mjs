@@ -54,8 +54,7 @@
  * `subagent(code-reviewer)` — they're nested checks — so the report keys them
  * `subagent(code-reviewer)`, `… #2`, `… #3`, in the order (1)/(2)/(3) above.)
  */
-import { defineEval } from "../../../dist/entries/index.js";
-import { compare } from "../../../dist/entries/eval.js";
+import { defineEval, compare } from "../../../dist/entries/eval.js";
 import { check } from "../../../dist/check.js";
 import { fileURLToPath } from "node:url";
 

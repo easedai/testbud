@@ -8,6 +8,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { assertRates } from "./eval-rate-gate.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
 import type {
   EvalReport,
   MetricStat,
@@ -100,4 +101,41 @@ test('bound: "lower" refuses a metric that is not 0/1: it has no Wilson interval
   assert.throws(() => {
     assertRates(graded, { metric: "score", min: 0.8, bound: "lower" });
   }, /`bound: "lower"` needs a 0\/1 metric; score is not/);
+});
+
+// The review of PR #1271 (P0-2): 18 lost runs left a rate over the 2 that
+// finished, and `assertRates` passed it. A report with lost evidence is
+// judged by no threshold: "cannot tell", which the runner ends incomplete.
+test("assertRates judges no rate over a report with lost runs or trials", () => {
+  const thin: TriggerRateReport = {
+    ...trigger(1, 1),
+    errored: 18,
+    falsePositiveRate: 0,
+    perIrrelevant: [{ prompt: "y", fired: 0, trials: 1, rate: 0 }],
+  };
+  // Guards (P0): a trigger rate over the runs that finished is "cannot tell".
+  assert.throws(() => {
+    assertRates(thin, { min: 0.8, maxFalsePositive: 0.1 });
+  }, CannotTellError);
+  const lostTrial: EvalReport = {
+    ...oneArm({ ok: tally(2, 2) }),
+  };
+  const arm = lostTrial.arms.default;
+  const withLoss: EvalReport = {
+    ...lostTrial,
+    arms: {
+      default: {
+        ...arm,
+        lost: [{ trial: 2, why: "the timeout killed the run" }],
+      },
+    },
+  };
+  // Guards (P0): an arm with a lost trial is "cannot tell", even at 100%.
+  assert.throws(() => {
+    assertRates(withLoss, { metric: "ok", min: 1 });
+  }, CannotTellError);
+  // Guards: the same report with no lost trial is judged as before.
+  assert.doesNotThrow(() => {
+    assertRates(lostTrial, { metric: "ok", min: 1 });
+  });
 });

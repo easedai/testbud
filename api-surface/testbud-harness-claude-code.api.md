@@ -6,11 +6,11 @@
 
 import type { AnyNonEmptyArray } from 'ts-essentials';
 
-// @public
-export function assertNoCollision(report: SelectionReport, opts?: {
-    maxOffDiagonal?: number;
-    maxPluginCollision?: number;
-}): void;
+// @public @deprecated
+export const assertNoCollision: (report: SelectionReport, opts?: {
+    readonly maxOffDiagonal?: number;
+    readonly maxPluginCollision?: number;
+}) => void;
 
 // @public
 export function claudeAvailable(): boolean;
@@ -78,12 +78,12 @@ export type ClaudeCodeUnboundedTool = ClaudeCodeAdapter["unboundedTools"][number
 
 // Warning: (ae-forgotten-export) The symbol "AgentBuilder" needs to be exported by the entry point claude-code.d.ts
 //
-// @beta
+// @beta @deprecated
 export const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary>;
 
 // Warning: (ae-forgotten-export) The symbol "SkillBuilder" needs to be exported by the entry point claude-code.d.ts
 //
-// @beta
+// @beta @deprecated
 export const experimental_skill: SkillBuilder<ClaudeCodeToolVocabulary>;
 
 // @public
@@ -197,6 +197,7 @@ export interface SelectionOptions {
 export interface SelectionReport {
     readonly available: boolean;
     readonly collisionRate: number;
+    readonly errored?: number;
     readonly matrix: readonly (readonly number[])[];
     // (undocumented)
     readonly n: number;

@@ -33,7 +33,7 @@ import type {
 import type { EvalHost } from "./core/eval-host.js";
 import { confinedOrRefused } from "./scan-behavioral.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
-import { lostBecause } from "./core/run-loss.js";
+import { classifyRun } from "./core/run-loss.js";
 
 /**
  * The harness CLI did not run, as distinct from running and finding nothing.
@@ -254,7 +254,7 @@ async function draftIn(
  * machine-verifiable references found" — a valid-looking answer to a question
  * nothing ever asked (found on review of #265). Thrown rather than returned
  * empty, because "the run failed" and "the model found nothing" are different
- * answers and the caller has to be able to say which. `lostBecause` decides
+ * answers and the caller has to be able to say which. `classifyRun` decides
  * it as every scored run is decided: the exit code and the timeout first,
  * then the driver's own reader for a failure the exit code does not carry — a
  * refusal or a turn error inside a zero-exit run.
@@ -268,9 +268,9 @@ function readDraft(
       `the harness CLI exited ${String(out.code)}${out.stderr ? `: ${out.stderr.trim().slice(0, 200)}` : " with no output"}`,
     );
   }
-  const lost = lostBecause(out, reader);
-  if (lost !== null) throw new DraftRunFailed(lost);
-  return parseDraftJson(reader.parse(out).output);
+  const classified = classifyRun(out, reader);
+  if (classified.kind === "lost") throw new DraftRunFailed(classified.loss.why);
+  return parseDraftJson(reader.parse(classified.out).output);
 }
 
 /** Injectable drafter — the real one calls a model; tests pass a fake. */

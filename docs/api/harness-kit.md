@@ -206,12 +206,13 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `AgentRunner`: runs one trial and returns its raw output.
 - `AgentRunArgs`: the per-trial arguments an `AgentRunner` receives. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`.
 - `ModelOutputParser`: maps a trial's raw output to run facts.
-- `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage.
+- `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage. Set `toolCallsNotCaptured: { why }` when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool".
 - `RunOut`: a trial's raw output: exit code, streams and timeout flag.
 - `HarnessMockHandle`: a running mock model, what `HarnessTestDriver.startMock` returns: its URL, the requests it received, and the script turns it served. Its optional `toolCalls` is for a harness whose output does not carry its tool calls: the mock joins each scripted call with the result the agent sent back, and the run reports those calls instead of parsing them from the output.
 - `HarnessLiveDriver`: what `liveDriver()` returns, for an adapter whose audit runs executing checks against the real binary.
 - `ModelAccess`: what `HarnessLiveDriver.access` returns: whether a real model is reachable, and on whose bill.
 - `SkillFiringSignal`: how a skill firing shows in the harness's trace: a discrete `event`, or `inferred` with a caveat.
+- `RunDefaults`, `RunModelDefault`: what `HarnessLiveDriver.runDefaults` declares, the model, tools and timeout a run gets when neither its request nor its eval names them. The model is `passed` to the harness, or `harness-picks` where the harness takes none (a model the eval names is then refused before any run). A driver without `runDefaults` gets the values evals used before the field existed.
 
 ### OpenAI Responses wire
 

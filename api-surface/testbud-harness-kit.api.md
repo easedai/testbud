@@ -267,6 +267,12 @@ export interface HarnessImageRecipe {
 // @public
 export interface HarnessLiveDriver {
     access(env: Readonly<Record<string, string | undefined>>): ModelAccess;
+    readonly costUsd?: {
+        readonly kind: "reported";
+    } | {
+        readonly kind: "unreported";
+        readonly why: string;
+    };
     readonly evalDriver: EvalDriver;
     // Warning: (ae-forgotten-export) The symbol "Trace" needs to be exported by the entry point kit.d.ts
     firedFor(skill: string, plugin: {
@@ -274,6 +280,7 @@ export interface HarnessLiveDriver {
     }): (t: Trace) => boolean;
     readonly firing: SkillFiringSignal;
     readonly installsStubs: boolean;
+    readonly runDefaults?: RunDefaults;
     skillId?(skill: string, plugin: {
         readonly name: string | null;
     }): string;
@@ -793,6 +800,9 @@ export interface ParsedModelRun {
     readonly subagents: SubagentTrace[];
     // (undocumented)
     readonly toolCalls: ToolCall[];
+    readonly toolCallsNotCaptured?: {
+        readonly why: string;
+    };
     // Warning: (ae-forgotten-export) The symbol "Reported" needs to be exported by the entry point kit.d.ts
     readonly turns: number | Reported<number>;
     // Warning: (ae-forgotten-export) The symbol "EvalUsage" needs to be exported by the entry point kit.d.ts
@@ -912,11 +922,28 @@ export interface RetiredTerm {
 }
 
 // @public
+export interface RunDefaults {
+    // (undocumented)
+    readonly model: RunModelDefault;
+    readonly timeoutMs: number;
+    readonly tools: readonly string[];
+}
+
+// @public
 export interface RunEnvPolicy {
     readonly keep: readonly string[];
     readonly keepHomeFiles: readonly KeptHomeFile[];
     readonly sessionIdentity: readonly string[];
 }
+
+// @public
+export type RunModelDefault = {
+    readonly kind: "passed";
+    readonly model: string;
+} | {
+    readonly kind: "harness-picks";
+    readonly why: string;
+};
 
 // @public
 export interface RunOut {

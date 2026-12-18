@@ -123,7 +123,7 @@ first question to ask of a skill, and there are five more:
 | [Does it fire?](#does-it-fire)                                          | `triggerRate`                   | [`oh-my-claudecode-eval.eval.mjs`](../../examples/harness/oh-my-claudecode-eval.eval.mjs)                                                              |
 | [Is its output right?](#is-its-output-right)                            | `abTest` + `score`              | [`skill-outcome.eval.mjs`](../../examples/harness/skill-outcome.eval.mjs)                                                                              |
 | [What does it cost?](#what-does-it-cost)                                | `cost()` + `usage()`            | [`skill-cost.eval.mjs`](../../examples/harness/skill-cost.eval.mjs), [`skill-compression.eval.mjs`](../../examples/harness/skill-compression.eval.mjs) |
-| [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `measureSelectionMatrix`        | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs)                                                      |
+| [Does it steal a sibling's prompts?](#does-it-steal-a-siblings-prompts) | `experimental_selectionMatrix`  | [`skill-selection-collision.eval.mjs`](../../examples/harness/skill-selection-collision.eval.mjs)                                                      |
 | [What does it try to do?](#what-does-it-try-to-do)                      | `interceptTools` + `check.tool` | [`intercept-tools.eval.mjs`](../../examples/harness/intercept-tools.eval.mjs)                                                                          |
 | [Does a real side effect land?](#does-a-real-side-effect-land)          | experimental service container  | [guide](../evals.md#experimental-real-side-effect-testing)                                                                                             |
 
@@ -150,8 +150,10 @@ arms: {
   no_skill: { project: { files: BASE } },
   with_skill: { project: { files: { ...BASE, "SKILL.md": SKILL } } },
 },
-score: (run) => {
-  const msg = (run.file("COMMIT_MSG") ?? "").trim();
+score: (run, ctx) => {
+  const read = run.file("COMMIT_MSG"); // present, absent, or unreadable
+  if (read.state === "unreadable") return ctx.cannotTell(read.why);
+  const msg = read.state === "present" ? read.text.trim() : "";
   return { followed: /^(feat|fix|chore|docs|refactor|test)(\(|:)/.test(msg) };
 },
 better: { followed: "higher" },
@@ -186,27 +188,28 @@ For the bill alone, `score: cost()` and `report: usage()` from
 
 Trigger rate asks each skill alone. The selection matrix installs the whole
 plugin, runs each skill's prompts against all of them, and records which skill
-fired. Claude Code only, because only Claude Code reports the selector's
-choice. The selection matrix is still on the older eval shape and moves to the
-new one later.
+fired. You write each skill's prompts; a run whose harness cannot report which
+skill fired is cannot tell, never a run with no collision.
 
 <!-- testbud:check -->
 
 ```ts
-import { defineEval } from "testbud";
-import {
-  assertNoCollision,
-  type SelectionReport,
-} from "testbud/harness/claude-code";
+import { defineEval, experimental_selectionMatrix } from "testbud/eval";
 
 export default defineEval({
-  measureSelectionMatrix: { pluginDir: "./my-plugin", trials: 1 },
-  assert: (report: SelectionReport) =>
-    assertNoCollision(report, { maxOffDiagonal: 0.2 }),
+  ...experimental_selectionMatrix({
+    plugin: "./my-plugin",
+    prompts: {
+      "my-plugin:greet": ["say hi to the team", "greet the new hire"],
+      "my-plugin:wave": ["wave at the camera"],
+    },
+  }),
+  trials: 1,
+  assert: (r) => r.collision.every((c) => c.atMost(0.2, (v) => v.rate)),
 });
 ```
 
-→ [Catch one skill stealing a sibling's prompts](../api/harness-claude-code.md#catch-one-skill-stealing-a-siblings-prompts)
+→ [The `experimental_selectionMatrix` options](../api/eval.md#experimental_selectionmatrix-options)
 
 ### What does it try to do?
 

@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { EVAL_KINDS } from "../eval-define.js";
 
 const DIST = resolve("dist");
 
@@ -34,9 +35,7 @@ function runScript(body: string): {
   return spawnSync("node", [f], { encoding: "utf8", env, cwd: dir });
 }
 
-const IMPORTS =
-  `import { paid_runEval } from "${DIST}/entries/eval.js";\n` +
-  `import { defineEval } from "${DIST}/entries/index.js";\n`;
+const IMPORTS = `import { defineEval, paid_runEval } from "${DIST}/entries/eval.js";\n`;
 
 /** A trigger-rate spec whose injected driver reports the skill firing every time. */
 const TRIGGER =
@@ -106,6 +105,30 @@ test("a throw inside the run is a `failed` outcome with exit 1, not a rejection"
   assert.match(r.stderr, /planted skipIf throw/);
 });
 
+test("`{ adapter }` picks the harness a cases/task/score/report eval runs on", () => {
+  // The fake adapter's live driver throws a marker, so the run stops there and
+  // nothing is spawned. TESTBUD_EVAL_LOCK=check keeps the default harness from
+  // reaching a run if the option were dropped: the unnamed eval is refused first.
+  const r = runScript(
+    `import { defineEval, paid_runEval, scorer, aggregator } from "${DIST}/entries/eval.js";\n` +
+      `process.env.TESTBUD_EVAL_LOCK = "check";\n` +
+      `const adapter = { name: "fake-harness", harnessTesting: true,\n` +
+      `  liveDriver: () => { throw new Error("FAKE_LIVE_DRIVER reached"); } };\n` +
+      `const outcome = await paid_runEval(defineEval({ cases: () => [1], trials: 1,\n` +
+      `  task: () => ({ prompt: "p" }), score: scorer({ id: "s" }, () => true),\n` +
+      `  report: aggregator({ id: "r" }, () => 0) }), { adapter });\n` +
+      printOutcome,
+  );
+  // Guards: the option reaches the run; without it the default harness ran.
+  assert.match(r.stderr, /FAKE_LIVE_DRIVER reached/, r.stdout + r.stderr);
+  assert.match(r.stdout, /OUTCOME=failed/);
+});
+
+/** The older shape's measurement keys a text writes as an object key. */
+function olderKeysTaught(text: string): readonly string[] {
+  return EVAL_KINDS.filter((k) => new RegExp(`\\b${k}\\s*:`).test(text));
+}
+
 test("a bare spec — the pre-#586 call — is refused with the migration, before any run", () => {
   const r = runScript(
     IMPORTS +
@@ -114,7 +137,9 @@ test("a bare spec — the pre-#586 call — is refused with the migration, befor
   );
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /OUTCOME=refused/);
-  assert.match(r.stderr, /defineEval\(\{ runEval:/);
+  assert.match(r.stderr, /defineEval\(\{/);
+  // Guards: the migration teaches the current shape, never a deprecated key.
+  assert.deepEqual(olderKeysTaught(r.stderr), []);
 });
 
 test("a real-model runner called OUTSIDE any testbud runner refuses before spawning", () => {

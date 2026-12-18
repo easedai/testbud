@@ -69,7 +69,7 @@ export default instructionFile({
     // Prose sections here
   },
 
-  // No `keyFiles`: the field is deprecated (removed next major). A "Key Files"
+  // No `keyFiles`: the field is deprecated (removed in a future major). A "Key Files"
   // list in the original file is NOT carried over as a map — see the
   // guideline below.
 
@@ -86,7 +86,7 @@ export default instructionFile({
 **Important guidelines:**
 
 - Use `file()` refs in sections where file paths appear in backticks — this enables stale reference detection
-- 🔴 **Never emit `keyFiles`.** The field is deprecated and removed in the next major (`testbud lint` warns as `deprecated-key-files`). For a "Key Files" / file-map section in the original, apply the migration recipe (`docs/rules/deprecated-key-files.md` in the testbud repository) and show the user, per entry, where it goes — the first that fits: (1) the file's header, the docs or the path already say it (or the path no longer exists) → delete it; (2) a fact about that one file → that file's header comment; (3) a rule for working in one folder → that folder's nested `CLAUDE.md` (its own `<folder>/CLAUDE.md.spec.ts`); (4) nothing else would lead an agent to the file → a one-line `file()` pointer in the section where the decision that needs it is written. Where each entry goes is the user's call; that the map does not become `keyFiles` is not. Until they decide, carry the list over as a plain prose section so adoption stays faithful
+- 🔴 **Never emit `keyFiles`.** The field is deprecated and removed in a future major (`testbud lint` warns as `deprecated-key-files`). For a "Key Files" / file-map section in the original, apply the migration recipe (`docs/rules/deprecated-key-files.md` in the testbud repository) and show the user, per entry, where it goes — the first that fits: (1) the file's header, the docs or the path already say it (or the path no longer exists) → delete it; (2) a fact about that one file → that file's header comment; (3) a rule for working in one folder → that folder's nested `CLAUDE.md` (its own `<folder>/CLAUDE.md.spec.ts`); (4) nothing else would lead an agent to the file → a one-line `file()` pointer in the section where the decision that needs it is written. Where each entry goes is the user's call; that the map does not become `keyFiles` is not. Until they decide, carry the list over as a plain prose section so adoption stays faithful
 - 🔴 **A rule that names the script or hook enforcing it** ("a hook blocks X", "`scripts/check.sh` fails on Y") gets that path as a `file()` ref inside the rule's text, so `lint` fails when the script is renamed or deleted. Say so in the conversion summary. If the user keeps the file hand-written instead, offer the same check as a `<!-- testbud:file <path> -->` line under the rule
 - Use `cmd()` refs for any `npm run` commands mentioned in sections
 - Convert `**Enforced by:** \`code-review\``rules to`guidance()` — code review is not a mechanical enforcement

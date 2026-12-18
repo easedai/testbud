@@ -31,7 +31,7 @@
  * already know occurred. Read it as pass/fail per case, not as a recall estimate.
  */
 // testbud:covers skills/test-harness
-import { defineEval } from "../../../dist/entries/index.js";
+import { defineEval } from "../../../dist/entries/eval.js";
 import { check } from "../../../dist/check.js";
 import { fileURLToPath } from "node:url";
 

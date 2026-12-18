@@ -7,7 +7,7 @@ import { EXIT, exitCodeFor } from "./exit-code.js";
 
 describe("exitCodeFor", () => {
   test("maps each reason to its documented code", () => {
-    // Guards: the documented contract — 0 clean, 1 a problem found, 2 a lint error, cannot run, or a hook deny.
+    // Guards: the documented contract — 0 clean, 1 a problem found, 2 a lint error, cannot run, or a hook deny, 3 an eval with no claim judged.
     expect(
       Object.fromEntries(
         Object.values(EXIT).map((reason) => [reason, exitCodeFor(reason)]),
@@ -18,6 +18,7 @@ describe("exitCodeFor", () => {
       "lint-error": 2,
       "cannot-run": 2,
       "hook-deny": 2,
+      incomplete: 3,
     });
   });
 });

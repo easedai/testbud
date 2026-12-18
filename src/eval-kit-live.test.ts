@@ -17,7 +17,10 @@ import type {
   ModelOutputParser,
   RunOut,
 } from "./core/eval-driver.js";
-import { LostRun } from "./core/eval-kit/execute.js";
+import { scorer } from "./core/eval-kit/def.js";
+import { LostRun, type RunPort } from "./core/eval-kit/execute.js";
+import { fakeIo } from "./core/eval-kit/fake-run.test-support.js";
+import { plan } from "./core/eval-kit/plan.js";
 import type { Run, RunRequest } from "./core/eval-kit/run.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import {
@@ -27,6 +30,12 @@ import {
 } from "./eval-kit-live.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+
+/** The live driver of `adapter`. */
+async function liveOf(adapter: HarnessAdapter) {
+  if (!adapter.harnessTesting) throw new Error("not a live adapter");
+  return adapter.liveDriver();
+}
 
 /** The port of `adapter`, its runner replaced by `runner`. */
 async function portOf(
@@ -40,7 +49,6 @@ async function portOf(
     harness: adapter.name,
     live: { ...live, evalDriver: { ...live.evalDriver, runner } },
     place: { sandbox: { dangerouslyUnsandboxed: "unit test: a fake runner" } },
-    defaults: {},
     host: undefined,
     machine: evalKitMachine,
     ...patch,
@@ -72,19 +80,22 @@ const reportCases = (adapter: HarnessAdapter): void => {
     expect(Number.isFinite(run.usage.durationMs)).toBe(true);
   });
 
-  it("hands the harness's runner the request, with the eval's defaults", async () => {
+  it("a run with no stream says its tool calls were not captured, never none", async () => {
+    const port = await portOf(adapter, silent);
+    const calls = await seen(port, { prompt: "hi" }, (r) => r.toolCalls);
+    // Guards (P0): "the agent used no tool" is never read off a run nothing captured.
+    expect(calls.observable).toBe(false);
+  });
+
+  it("hands the harness's runner the request as the plan resolved it", async () => {
     const calls: AgentRunArgs[] = [];
-    const port = await portOf(
-      adapter,
-      (a) => {
-        calls.push(a);
-        return silent();
-      },
-      { defaults: { model: "def-model" } },
-    );
+    const port = await portOf(adapter, (a) => {
+      calls.push(a);
+      return silent();
+    });
     await seen(
       port,
-      { prompt: "do it", tools: ["Read"], timeoutMs: 1234 },
+      { prompt: "do it", model: "def-model", tools: ["Read"], timeoutMs: 1234 },
       () => undefined,
     );
     // Guards: the request reaches the driver the adapter declares, not a second runner.
@@ -97,6 +108,34 @@ const reportCases = (adapter: HarnessAdapter): void => {
     });
   });
 };
+
+/** A plugin dir with one skill, `greet`. */
+function greetPlugin(): string {
+  const dir = makeTmpDir("kit-plugin");
+  mkdirSync(join(dir, "skills", "greet"), { recursive: true });
+  writeFileSync(
+    join(dir, "skills", "greet", "SKILL.md"),
+    "---\nname: greet\ndescription: Greets.\n---\nbody\n",
+  );
+  return dir;
+}
+
+const pluginCases = (adapter: HarnessAdapter): void => {
+  it("installs every plugin dir a request names, one or several", async () => {
+    const calls: AgentRunArgs[] = [];
+    const port = await portOf(adapter, (a) => {
+      calls.push(a);
+      return silent();
+    });
+    const [a, b] = [greetPlugin(), greetPlugin()];
+    await seen(port, { prompt: "p", plugin: a }, () => undefined);
+    await seen(port, { prompt: "p", plugin: [a, b] }, () => undefined);
+    // Guards: a list of plugins reaches the runner whole, never only its first dir.
+    expect(calls.map((c) => c.pluginDirs)).toEqual([[a], [a, b]]);
+  });
+};
+
+sharedSuite("live run port: the plugins a request installs", pluginCases);
 
 /**
  * A parser in the port's earlier spelling: `turns` a number, `usage` the
@@ -167,15 +206,18 @@ const treeCases = (adapter: HarnessAdapter): void => {
     const port = await portOf(adapter, (a) => {
       cwd = a.cwd;
       writeFileSync(join(a.cwd, "out.txt"), "written");
+      mkdirSync(join(a.cwd, "a-dir"));
       return silent();
     });
     const read = await seen(
       port,
       { prompt: "p", project: { files: { "in/a.txt": "given" } } },
-      (run) => [run.file("in/a.txt"), run.file("out.txt"), run.file("nope")],
+      (run) =>
+        ["in/a.txt", "out.txt", "nope", "a-dir"].map((p) => run.file(p).state),
     );
-    // Guards: the scorer reads the run's own tree while it is live.
-    expect(read).toEqual(["given", "written", null]);
+    // Guards: the scorer reads the run's own tree while it is live, and a
+    // file it cannot read is never the same answer as no file.
+    expect(read).toEqual(["present", "present", "absent", "unreadable"]);
     // Guards: nothing of a run outlives it.
     expect(existsSync(cwd)).toBe(false);
   });
@@ -210,7 +252,7 @@ const copyCases = (adapter: HarnessAdapter): void => {
       run.file("d/f.txt"),
     );
     // Guards: a project dir is copied by the machine's own copy, never read in place.
-    expect(text).toBe("from the repo");
+    expect(text).toEqual({ state: "present", text: "from the repo" });
     expect(copied).toEqual([src]);
     const bare = await portOf(adapter, silent, {
       machine: { ...evalKitMachine, copyProject: undefined },
@@ -308,13 +350,14 @@ const lossCases = (adapter: HarnessAdapter): void => {
         },
       });
       let scored = false;
+      const lost: unknown = await seen(port, { prompt: "p" }, () => {
+        scored = true;
+      }).catch((e: unknown) => e);
       // Guards (P0): a driver's hook can only add a loss, never clear one the process facts decided.
-      await expect(
-        seen(port, { prompt: "p" }, () => {
-          scored = true;
-        }),
-      ).rejects.toBeInstanceOf(LostRun);
+      expect(lost).toBeInstanceOf(LostRun);
       expect(scored).toBe(false);
+      // Guards: the dropped run says what ended it as a type, not only in prose.
+      expect(lost instanceof LostRun && lost.cause.kind).not.toBe("run-failed");
     });
 
     it(`${what} is lost on a third-party driver with no runError`, async () => {
@@ -407,8 +450,64 @@ const inputCases = (adapter: HarnessAdapter): void => {
   });
 };
 
+const capabilityCases = (adapter: HarnessAdapter): void => {
+  /** The plan of an eval whose score requires `needs`, on `port`. */
+  const planned = (port: RunPort, needs: readonly string[]) =>
+    plan(
+      {
+        cases: () => [{}],
+        trials: 1,
+        task: () => ({ prompt: "p" }),
+        score: scorer({ id: "t:needs", requires: needs }, () => 1),
+        report: () => ({}),
+      },
+      fakeIo(),
+      port,
+    );
+
+  it("an eval requiring a capability the harness lacks is refused before any run", async () => {
+    const port = await portOf(adapter, silent);
+    const offered = port.capabilities ?? [];
+    // Guards: every harness that runs a skill can at least tell, by inference, that it fired.
+    expect(offered).toContain("skillFiringInferred");
+    // Guards: a piece needing only what the harness offers plans.
+    expect("plan" in planned(port, offered)).toBe(true);
+    // Guards (P1): a piece needing what the harness lacks never spends a run.
+    expect("why" in planned(port, [...offered, "notACapability"])).toBe(true);
+  });
+
+  it("the selection matrix runs only where WHICH skill fired is an event", async () => {
+    const port = await portOf(adapter, silent);
+    const live = await liveOf(adapter);
+    // Guards (P1): an inferred firing never scores a matrix of which skill took which prompt.
+    expect("plan" in planned(port, ["skillFiring"])).toBe(
+      live.firing.kind === "event",
+    );
+  });
+
+  it("an inferred firing reaches the scorer with its caveat", async () => {
+    const live = await liveOf(adapter);
+    const parse: ModelOutputParser = (out) => ({
+      ...live.evalDriver.parse(out),
+      skills: { observable: true, fired: [] },
+    });
+    const port = await portOf(adapter, silent, {
+      live: {
+        ...live,
+        evalDriver: { ...live.evalDriver, runner: silent, parse },
+      },
+    });
+    const skills = await seen(port, { prompt: "p" }, (r) => r.skills);
+    // Guards: a deduced firing is never shown as observed.
+    expect(skills.observable && skills.inferred !== undefined).toBe(
+      live.firing.kind === "inferred",
+    );
+  });
+};
+
 sharedSuite("the six-concept eval's live run port", (adapter) => {
   reportCases(adapter);
+  capabilityCases(adapter);
   earlierShapeCases(adapter);
   treeCases(adapter);
   copyCases(adapter);

@@ -36,24 +36,59 @@ export interface Sample<C, V> {
 }
 
 /**
- * Why a planned run produced no sample.
+ * Why a planned run produced no sample. New reasons may be added in a minor
+ * release, so a `switch` over it keeps a `default` branch.
  *
  * @public
  */
 export type DropReason = "cannot-tell" | "errored" | "excluded";
 
 /**
- * A planned run with no sample: out of the numerator and the denominator, never out of sight.
+ * What ended an errored run, as a type, beside the sentence in `why`:
+ *
+ * - `timed-out`, `exited` (a non-zero code), `signal`: the harness process
+ *   did not complete.
+ * - `harness-error`: it completed, and said the turn failed (a rate limit, an
+ *   error event).
+ * - `over-budget`: never started, because `maxCostUsd` was spent.
+ * - `run-failed`: the run could not be placed or started (its sandbox, a
+ *   copy of its project).
+ * - `not-evidence`: the scorer's value is not one (`NaN`, `undefined`).
+ *
+ * New kinds may be added in a minor release, so a `switch` over `kind` keeps
+ * a `default` branch.
  *
  * @public
  */
-export interface Dropped<C> {
+export type RunLoss =
+  | { readonly kind: "timed-out" }
+  | { readonly kind: "exited"; readonly code: number }
+  | { readonly kind: "signal"; readonly signal: string | null }
+  | { readonly kind: "harness-error" }
+  | { readonly kind: "over-budget" }
+  | { readonly kind: "run-failed" }
+  | { readonly kind: "not-evidence" };
+
+/**
+ * A planned run with no sample: out of the numerator and the denominator,
+ * never out of sight. An errored one says what ended it in `cause`.
+ *
+ * @public
+ */
+export type Dropped<C> = {
   readonly case: C;
   readonly index: number;
   readonly trial: number;
-  readonly reason: DropReason;
   readonly why: string;
-}
+} & (
+  | { readonly reason: "errored"; readonly cause: RunLoss }
+  | { readonly reason: "cannot-tell" | "excluded" }
+);
+
+/** A dropped run's reason, and its cause when it errored. */
+type DropKind =
+  | { readonly reason: "errored"; readonly cause: RunLoss }
+  | { readonly reason: "cannot-tell" | "excluded" };
 
 /**
  * Declared inputs, read at plan or reduce time.
@@ -129,15 +164,22 @@ const ROOTS = new WeakMap<object, object>();
 
 const lost = <C, V>(
   x: Sample<C, V>,
-  reason: DropReason,
+  kind: DropKind,
   why: string,
 ): Dropped<C> => ({
   case: x.case,
   index: x.index,
   trial: x.trial,
-  reason,
+  ...kind,
   why,
 });
+
+const EXCLUDED = { reason: "excluded" } as const;
+const TOLD = { reason: "cannot-tell" } as const;
+const NOT_EVIDENCE = {
+  reason: "errored",
+  cause: { kind: "not-evidence" },
+} as const;
 
 const unusable = (v: unknown): string | undefined =>
   v === undefined ? "the score is undefined" : badLeaf(v, "the score");
@@ -197,7 +239,7 @@ class SamplesHandle<C, V> implements Samples<C, V> {
     why = "removed by samples.filter",
   ): Samples<C, V> {
     const [kept, removed] = R.partition(this.scored, keep);
-    const excluded = removed.map((x) => lost(x, "excluded", why));
+    const excluded = removed.map((x) => lost(x, EXCLUDED, why));
     return makeSamples(kept, [...this.dropped, ...excluded], rootOf(this));
   }
 
@@ -208,7 +250,7 @@ class SamplesHandle<C, V> implements Samples<C, V> {
       isCannotTell(v) ? [] : [{ ...x, value: v }],
     );
     const told = projected.flatMap(({ x, v }) =>
-      isCannotTell(v) ? [lost(x, "cannot-tell", v.why)] : [],
+      isCannotTell(v) ? [lost(x, TOLD, v.why)] : [],
     );
     return makeSamples(kept, [...this.dropped, ...told], rootOf(this));
   }
@@ -267,7 +309,7 @@ export function makeSamples<C, V>(
   });
   const bad = scored.map((x) => ({ x, why: unusable(x.value) }));
   const errored = bad.flatMap(({ x, why }) =>
-    why === undefined ? [] : [lost(x, "errored", `${why}: not evidence`)],
+    why === undefined ? [] : [lost(x, NOT_EVIDENCE, `${why}: not evidence`)],
   );
   const usable = bad.flatMap(({ x, why }) => (why === undefined ? [x] : []));
   const self = new SamplesHandle(ENGINE, {

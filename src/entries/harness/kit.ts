@@ -59,7 +59,12 @@ export type {
 } from "../../core/event-capability.js";
 export type { InstructionBudget } from "../../core/instruction-weight.js";
 export type { OnDemandFileLimit } from "../../core/on-demand-limits.js";
-export type { ModelAccess, SkillFiringSignal } from "../../core/live-driver.js";
+export type {
+  ModelAccess,
+  RunDefaults,
+  RunModelDefault,
+  SkillFiringSignal,
+} from "../../core/live-driver.js";
 export type { VersionCheck } from "../../core/version-check.js";
 export type {
   HookConditionSupport,

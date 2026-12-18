@@ -133,7 +133,11 @@ import {
   experimental_withReportedRead as withReportedRead,
   readModelRun,
 } from "./core/parsed-model-run.js";
-import { lostBecause, type LossReader } from "./core/run-loss.js";
+import {
+  classifyRun,
+  type FinishedOut,
+  type LossReader,
+} from "./core/run-loss.js";
 import {
   reported,
   reportedNumber,
@@ -184,6 +188,7 @@ import {
   parseSubagents,
   reachedModel,
   streamSkillFacts,
+  toolCallGap,
   type ToolCall,
   type Trace,
 } from "./harness-test.js";
@@ -310,9 +315,12 @@ import {
 import { assertPromptDiversity } from "./core/prompt-diversity.js";
 import {
   contextInReport,
+  lostInReport,
+  erroredInReport,
   unansweredInReport,
   unscoredInReport,
 } from "./core/eval-report-failures.js";
+import { CannotTellError, cannotTellWhy } from "./core/cannot-tell-error.js";
 import { assertKnownKeys } from "./core/known-keys.js";
 import { stubSkillBody } from "./core/eval-skill-files.js";
 import {
@@ -354,6 +362,8 @@ type EvalAdapter = DefaultTestAdapter;
  * The `settings` field an arm typed over `A` takes: a settings record is one
  * harness's format, so an arm typed over several harnesses cannot carry one.
  *
+ * @deprecated Part of the older eval shape; `abTest` takes its arms as `AbArm`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type ArmSettingsField<
@@ -399,6 +409,8 @@ export type ArmSettingsField<
  * refuses `settings`. At run time `runEval` checks the arm against the
  * adapter it actually runs on.
  *
+ * @deprecated Part of the older eval shape; `abTest` takes its arms as `AbArm`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type EvalArm<A extends HarnessAdapter = HarnessAdapter> = {
@@ -452,6 +464,8 @@ export type EvalArm<A extends HarnessAdapter = HarnessAdapter> = {
  * `check(name, fn)` — evaluates over it, the same as over a
  * `runHarnessTest` result) plus the eval-only `sh` end-state probe and `usage`.
  *
+ * @deprecated Part of the older eval shape; a scorer reads the `Run` (`testbud/eval`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface RunContext extends Trace {
@@ -506,6 +520,8 @@ export interface RunContext extends Trace {
  *   its label (`tool(Bash)`), listed in `EvalReport.checks` — or `measure(ctx)`,
  *   your own metrics (numbers or booleans) computed from each run.
  *
+ * @deprecated Part of the older eval shape; describe the eval as `defineEval({ cases, task, score, report })` from "testbud/eval".
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type EvalSpec<M extends Metrics = Metrics> = {
@@ -930,7 +946,7 @@ export function buildAgentArgs(a: AgentRunArgs): string[] {
  * nothing — a usage error in the command line, a missing binary — and scored as
  * a trial it reads as a miss on every check that needs output and a pass on
  * every bound it cannot break. A run that reached the model and then broke is a
- * scored outcome, not this. Rate-limited runs are left to the retry loop.
+ * lost trial (`classifyRun`), not this. Rate-limited runs are left to the retry loop.
  *
  * A `result` event does not prove the model was asked (testbud#645): logged
  * out, Claude Code exits 0 with a result that is an error, 0 ms of API time
@@ -947,7 +963,8 @@ export function startFailure(out: Readonly<RunOut>): string | null {
 function exitedBeforeModel(out: Readonly<RunOut>): string | null {
   if (out.code === 0) return null;
   // The timeout killed it, possibly while its first request was in flight. That
-  // is a scored, charged outcome (testbud#416), not a command that never started.
+  // is a charged, LOST trial (testbud#416: never scored, `classifyRun`), not a
+  // command that never started, so it does not stop the eval here.
   if (out.timedOut === true) return null;
   if (reachedModel(out.stdout) || isRateLimited(out)) return null;
   const said = (out.stderr ?? "").trim().split("\n").slice(-5).join("\n");
@@ -960,9 +977,10 @@ function exitedBeforeModel(out: Readonly<RunOut>): string | null {
  * that failed before an answer reads `is_error`, 0 API ms and 0 tokens; the
  * cause is in `api_error_status`: absent when logged out, null when the
  * connection was refused after the harness's own retries, 401/403/404 for a
- * bad key or model. A 5xx is transient and stays one scored trial, so a blip in
- * trial 37 does not stop the other 39. Any other field a harness leaves out
- * reads as absent, so its run is scored, never refused.
+ * bad key or model. A 5xx is transient and stays one trial, lost (never
+ * scored: `classifyRun`), so a blip in trial 37 does not stop the other 39.
+ * Any other field a harness leaves out reads as absent here, so the run is
+ * not refused before the model.
  */
 const PreModelResult = z.object({
   is_error: z.literal(true),
@@ -1023,6 +1041,9 @@ export function claudeRunError(out: Readonly<RunOut>): string | null {
     ? null
     : `the harness exited ${String(out.code)} with no result`;
 }
+
+/** Claude Code's own reasons a run is lost, beside the ones every run has. */
+const CLAUDE_LOSS: LossReader = { runError: claudeRunError };
 
 /** Why a `result` event says its turn errored, or null. Pure. */
 function resultError(e: Readonly<z.infer<typeof ResultError>>): string | null {
@@ -1337,6 +1358,7 @@ export function parseClaudeRun(out: RunOut): ReportedModelRun {
     ),
     output: typeof result?.result === "string" ? result.result : "",
     toolCalls,
+    ...toolCallGap(out.stdout),
     skills: streamSkillFacts(out.stdout, toolCalls),
     hooks: streamHookFacts(out.stdout),
     subagents: parseSubagents(out.stdout),
@@ -1360,6 +1382,9 @@ export const parseClaudeRunPlain = withReportedRead(
     return {
       output: run.output,
       toolCalls: run.toolCalls,
+      ...(run.toolCallsNotCaptured === undefined
+        ? {}
+        : { toolCallsNotCaptured: run.toolCallsNotCaptured }),
       ...(run.skills === undefined ? {} : { skills: run.skills }),
       hooks: run.hooks,
       subagents: run.subagents,
@@ -1377,6 +1402,45 @@ export const parseClaudeRunPlain = withReportedRead(
 export interface TimedOut {
   readonly out: RunOut;
   readonly wallMs: number;
+}
+
+/** A timed run the loss rule read as finished (`classifyRun`): what a scorer reads. */
+export interface FinishedTimed {
+  readonly out: FinishedOut;
+  readonly wallMs: number;
+}
+
+/**
+ * Classify a timed run once (`classifyRun`): finished, with the timed run a
+ * scorer may read, or lost, with why. Every real-model path of the older
+ * eval shapes asks this before it builds a context, so a lost run never
+ * reaches a `measure`, a check or a `fired` predicate.
+ */
+export function classifyTimed(
+  run: TimedOut,
+  loss: LossReader,
+):
+  | { readonly kind: "finished"; readonly run: FinishedTimed }
+  | { readonly kind: "lost"; readonly why: string } {
+  const c = classifyRun(run.out, loss);
+  return c.kind === "finished"
+    ? { kind: "finished", run: { out: c.out, wallMs: run.wallMs } }
+    : { kind: "lost", why: c.loss.why };
+}
+
+/**
+ * What a run reported it spent, read for the bill only: a lost run costs
+ * what it cost, and is still never scored.
+ */
+export function billedUsage(
+  run: TimedOut,
+  parse: ModelOutputParser,
+  harness: string = PARSER_HARNESS,
+): RunUsage {
+  return {
+    ...readModelRun(parse, run.out, harness).usage,
+    durationMs: run.wallMs,
+  };
 }
 
 /** Call the runner and time it: the duration every harness has. */
@@ -1402,7 +1466,7 @@ const PARSER_HARNESS = "the eval driver's parser";
  * install set would credit a skill for LOSING selection. See coverage-probe.ts.
  */
 export function parsedRun(
-  out: Readonly<RunOut>,
+  out: FinishedOut,
   parse: ModelOutputParser,
   harness: string = PARSER_HARNESS,
 ): ReportedModelRun {
@@ -1416,7 +1480,7 @@ export function parsedRun(
 
 function makeContext(
   cwd: string,
-  run: TimedOut,
+  run: FinishedTimed,
   parse: ModelOutputParser = parseClaudeRun,
 ): RunContext {
   return contextOf(cwd, run, parse).ctx;
@@ -1429,7 +1493,7 @@ function makeContext(
  */
 function contextOf(
   cwd: string,
-  run: TimedOut,
+  run: FinishedTimed,
   parse: ModelOutputParser = parseClaudeRun,
 ): { readonly ctx: RunContext; readonly usage: RunUsage } {
   const { out, wallMs } = run;
@@ -1600,9 +1664,13 @@ export async function runSkillSelectionTrial(args: {
       pluginDirs: [args.pluginDir],
       timeoutMs: args.timeoutMs ?? 240000,
     });
-    if (lostBecause(run.out, args.loss ?? {}) !== null)
-      return { fired: [], errored: true };
-    const trace = makeContext(cwd, run, args.parse ?? parseClaudeRun);
+    const classified = classifyTimed(run, args.loss ?? {});
+    if (classified.kind === "lost") return { fired: [], errored: true };
+    const trace = makeContext(
+      cwd,
+      classified.run,
+      args.parse ?? parseClaudeRun,
+    );
     return { fired: whichSkillsFired(trace), errored: false };
   } finally {
     removeTrees([cwd]); // never throws (#626)
@@ -2329,7 +2397,19 @@ async function executeTrial(
         context: observed.finish(),
       }),
     );
-    const { ctx: base, usage } = contextOf(cwd, { out, wallMs });
+    // Classified before a context exists: a lost trial (the timeout killed
+    // it, a signal ended it, it exited non-zero, its result is an error) is
+    // never handed to `measure`, a check or a case's scorer. It is billed
+    // and reported lost, so the eval ends incomplete, never passed.
+    const classified = classifyTimed({ out, wallMs }, CLAUDE_LOSS);
+    if (classified.kind === "lost")
+      return {
+        score: { kind: "lost", why: classified.why },
+        usage: billedUsage({ out, wallMs }, parseClaudeRun),
+        unanswered: (stubCalls ?? []).filter((c) => isUnanswered(c.outcome)),
+        context,
+      };
+    const { ctx: base, usage } = contextOf(cwd, classified.run);
     const view = laid.view();
     const ctx: RunContext = {
       ...base,
@@ -2346,7 +2426,7 @@ async function executeTrial(
     };
     return {
       // Scored before `finally` removes the trial dir: a case scores the tree.
-      score: await plan.score(ctx),
+      score: await scoreOrLost(plan, ctx),
       usage,
       unanswered: unansweredCalls(ctx, stubCalls, stubs),
       context,
@@ -2362,6 +2442,25 @@ async function executeTrial(
       stubDir?.root,
       baseDir,
     ]);
+  }
+}
+
+/**
+ * A trial's score, or the trial LOST when its scorer could not tell (a judge
+ * with no verdict, a check the run carries no evidence for): it is left out
+ * of every rate and the report says so, never scored 0 and never a reason to
+ * drop the trials already paid for. Any other throw keeps rejecting the eval.
+ */
+async function scoreOrLost(
+  plan: TrialPlan,
+  ctx: RunContext,
+): Promise<TrialScore> {
+  try {
+    return await plan.score(ctx);
+  } catch (e) {
+    if (e instanceof CannotTellError)
+      return { kind: "lost", why: cannotTellWhy(e) };
+    throw e;
   }
 }
 
@@ -2728,6 +2827,8 @@ function buildUnits(
 type DoneResult = {
   readonly armName: string;
   readonly skipped: false;
+  /** The trial's index within its arm (and case). */
+  readonly trialIndex: number;
   readonly score: TrialScore;
   /** The case the trial measured; absent for a `checks`/`measure` spec. */
   readonly caseId?: string;
@@ -2769,9 +2870,18 @@ function aggregateArms(
       usage,
       unansweredStubCalls: done.flatMap((d) => d.unanswered),
       ...(context.length === 0 ? {} : { context }),
+      ...lostField(scoredOf(done)),
     };
   }
   return { arms, totalCostUsd };
+}
+
+/** An arm's `lost` field: every trial whose scoring could not tell, absent when none. */
+function lostField(done: readonly DoneResult[]): Pick<ArmReport, "lost"> {
+  const lost = done.flatMap((d) =>
+    d.score.kind === "lost" ? [{ trial: d.trialIndex, why: d.score.why }] : [],
+  );
+  return lost.length === 0 ? {} : { lost };
 }
 
 /** The trials that are samples: their instruction files reached the model. */
@@ -2929,6 +3039,29 @@ const staleText = (
 ): string =>
   existing === null && missing !== undefined ? `${reason} ${missing}` : reason;
 
+/** Warn about an undated model alias; a harness that picks its own model has none. */
+const warnIfFloating = (model: string | undefined): void => {
+  if (model !== undefined && !isDatedModel(model)) warnFloatingModel(model);
+};
+
+/**
+ * The stale line's model sentence, when the model the lock was recorded on is
+ * not the one the eval now runs on: both models, and the two ways out. Empty
+ * when they match or either side names none (a harness that picks its own).
+ */
+function modelMoved(
+  recorded: string | undefined,
+  now: string | undefined,
+): string {
+  if (recorded === undefined || now === undefined || recorded === now)
+    return "";
+  return (
+    ` The lock was recorded on model "${recorded}" and the eval now runs on "${now}": ` +
+    `re-record it with \`testbud eval --update\`, or set \`model: "${recorded}"\` ` +
+    `to keep measuring on the recorded model.`
+  );
+}
+
 export async function withEvalLock<R>(
   args: {
     readonly name: string | undefined;
@@ -2941,7 +3074,8 @@ export async function withEvalLock<R>(
      * cannot hash is refused before the first run.
      */
     readonly spec: LockedSpec;
-    readonly model: string;
+    /** The model the runs use, or undefined where the harness picks its own. */
+    readonly model: string | undefined;
     readonly effort?: string | number;
     readonly lock: ResolvedLock;
     /**
@@ -2972,7 +3106,7 @@ export async function withEvalLock<R>(
     );
     return produce();
   }
-  if (!isDatedModel(args.model)) warnFloatingModel(args.model);
+  warnIfFloating(args.model);
   // OVERLAP, DELIBERATE — do not delete this as dead. Effort reaches the hash
   // twice: here (the CHOKEPOINT every seam passes through, so a future seam that
   // forgets to fold effort into its own `inputs` is still covered) and inside
@@ -3003,7 +3137,10 @@ export async function withEvalLock<R>(
     () => trackedDrift(existing, tracking, lock.env),
   );
   if (decision.kind === "stale")
-    throw new Error(staleText(decision.reason, existing, args.missing));
+    throw new Error(
+      staleText(decision.reason, existing, args.missing) +
+        modelMoved(existing?.model, args.model),
+    );
   if (decision.kind === "replay")
     return replayLock(args.name, existing, decision.report) as R;
   const recording = recordingOf(lock.mode, tracking, existing);
@@ -3277,8 +3414,9 @@ export async function runEvalReporting<M extends Metrics>(
     parseToolStubs(spec.stubs, "runEval"),
   );
   if (unanswered !== undefined) console.error(`⚠ runEval: ${unanswered}`);
-  const context = contextInReport(report);
-  if (context !== undefined) console.error(`⚠ runEval: ${context}`);
+  [contextInReport(report), lostInReport(report)].forEach((failure) => {
+    if (failure !== undefined) console.error(`⚠ runEval: ${failure}`);
+  });
   placementLines(report).forEach((line) => {
     console.error(`ℹ runEval: ${line}`);
   });
@@ -3940,6 +4078,7 @@ async function runResolvedEval(
     return {
       armName: unit.armName,
       skipped: false,
+      trialIndex: unit.trialIndex,
       score,
       caseId: unit.plan.caseId,
       usage,
@@ -3976,6 +4115,7 @@ async function runResolvedEval(
         unansweredInReport(report, spec.stubs) ??
         contextInReport(report) ??
         unscoredInReport(report) ??
+        lostInReport(report) ??
         scoring.why,
     },
     async (): Promise<EvalReport> => {
@@ -4097,6 +4237,8 @@ function evalReport(spec: ParsedEvalSpec, run: FinishedRun): EvalReport {
  * give a set of varied `prompts`, and a `fired` predicate over the run's `Trace`
  * (reuse the bare predicates, e.g. `(t) => check.skill(t, "x:y")`).
  *
+ * @deprecated Part of the older eval shape; use `triggerRate` from "testbud/eval" (`TriggerRateOptions`, `TriggerReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface TriggerRateSpec {
@@ -4263,6 +4405,9 @@ export interface TriggerRateSpec {
  * circular import (the shared `EvalDriver`/`ModelOutputParser` types live here).
  * The asymmetry reflects default-vs-injected, not a hexagonal violation.
  *
+ * @deprecated Only the older eval shape takes a driver. Run a cases/task/score/report
+ * eval with `paid_runEval(def)` or `testbud eval`, which drive Claude Code.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export const claudeEvalDriver: BuiltInEvalDriver = {
@@ -4316,6 +4461,15 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   // The probe may rebuild the plugin to skills-only stubs: this is the harness
   // whose plugin shape testbud packages, so a stubbed rebuild is validated.
   installsStubs: true,
+  // `claude` takes `--model`; haiku is the cheapest model that runs a task,
+  // and a battery that measures selection sets its own (`defaultModel`).
+  runDefaults: {
+    model: { kind: "passed", model: "haiku" },
+    tools: ["Read", "Edit", "Write", "Bash", "Skill"],
+    timeoutMs: 240_000,
+  },
+  // `claude -p --output-format stream-json` ends with `total_cost_usd`.
+  costUsd: { kind: "reported" },
 };
 
 /**
@@ -4729,21 +4883,38 @@ async function runTriggerTrial(
       pluginDirs: [cfg.pluginDir],
       timeoutMs: cfg.timeoutMs,
     });
-    // Usage comes from the parser (harness-neutral: Claude + Codex both fill it),
-    // and a run costs tokens even when it errors — so accumulate it either way.
-    const { ctx, usage } = contextOf(cwd, run, cfg.parse);
-    // An errored/rate-limited turn is NOT a "skill didn't fire" miss — it's
-    // excluded from the rate, so e.g. a Codex usage limit can't read as recall 0.
-    // A run the timeout killed or that crashed is lost too, whatever the driver says.
-    const fired =
-      lostBecause(run.out, cfg.loss) === null ? cfg.fired(ctx) : "unknown";
-    // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
-    if (fired === "unknown") return { fired: 0, errored: true, usage };
-    return { fired: fired ? 1 : 0, errored: false, usage };
+    return triggerOutcome(cwd, run, cfg);
   } finally {
     removeTrees([cwd]); // never throws (#626)
     await sleep(cfg.spacing);
   }
+}
+
+/**
+ * One trigger run, read. An errored/rate-limited turn is NOT a "skill didn't
+ * fire" miss — it's excluded from the rate, so e.g. a Codex usage limit can't
+ * read as recall 0. A run the timeout killed or that crashed is lost too,
+ * whatever the driver says. It is classified before any trace is read, so
+ * `fired` never sees it; its usage is still billed (a run costs tokens even
+ * when it errors).
+ */
+function triggerOutcome(
+  cwd: string,
+  run: TimedOut,
+  cfg: TriggerRunConfig,
+): {
+  readonly fired: number;
+  readonly errored: boolean;
+  readonly usage: RunUsage;
+} {
+  const classified = classifyTimed(run, cfg.loss);
+  if (classified.kind === "lost")
+    return { fired: 0, errored: true, usage: billedUsage(run, cfg.parse) };
+  const { ctx, usage } = contextOf(cwd, classified.run, cfg.parse);
+  const fired = cfg.fired(ctx);
+  // TODO(#808): report "cannot tell" trials apart from errored ones (`unknown: n`).
+  if (fired === "unknown") return { fired: 0, errored: true, usage };
+  return { fired: fired ? 1 : 0, errored: false, usage };
 }
 
 /** A count for reporting: the number if positive, else undefined (omit zero). */
@@ -4923,6 +5094,8 @@ export async function measureTriggerRateWith(
         model: cfg.model,
         effort: cfg.effort,
         lock,
+        // A report with lost runs is not a measurement: `--update` records none.
+        refuse: (report: TriggerRateReport) => erroredInReport(report),
       },
       async () => {
         const place = await readyProbe(placing, runner, {

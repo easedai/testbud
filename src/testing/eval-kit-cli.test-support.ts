@@ -12,6 +12,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 
 import type { HarnessAdapter } from "../core/adapter.js";
 import { makeTmpDir } from "../core/tmp-root.js";
+import { INCOMPLETE_EXIT_CODE } from "../eval-outcome.js";
 
 const DIST = resolve("dist");
 
@@ -31,7 +32,7 @@ export interface KitCliFake {
 
 /** An eval file: one case, two trials, scored by `score`. */
 const kitEval = (score: string): string =>
-  `import { defineEval } from "${DIST}/entries/index.js";\n` +
+  `import { defineEval } from "${DIST}/entries/eval.js";\n` +
   `import { stat } from "${DIST}/core/eval-kit/stat-build.js";\n` +
   `const rate = stat({ id: "t:rate" }, (xs) => xs.filter((x) => x.value === 1).length / xs.length);\n` +
   `export default defineEval({\n` +
@@ -151,7 +152,7 @@ export function kitCliCases(fake: KitCliFake): void {
     const r = runCli(fake, { score: SAID_NO_YES, reply: "yes" }, errored);
     // Guards (P0): a rate-limited turn is not "did not say yes": it is lost, so
     // the eval is incomplete, never a pass a should-not gate reads as evidence.
-    expect(r.status, r.out).toBe(1);
+    expect(r.status, r.out).toBe(INCOMPLETE_EXIT_CODE);
     expect(r.out).toMatch(/incomplete/);
     const u = runCli(
       fake,
@@ -162,7 +163,7 @@ export function kitCliCases(fake: KitCliFake): void {
       },
     );
     // Guards (P0): a run with no evidence is never recorded for --check to replay.
-    expect(u.status, u.out).toBe(1);
+    expect(u.status, u.out).toBe(INCOMPLETE_EXIT_CODE);
     expect(locksIn(u.dir)).toEqual([]);
   });
 

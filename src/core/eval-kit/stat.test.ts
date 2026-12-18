@@ -37,6 +37,7 @@ const lostRun = (index: number, tier = "a") => ({
   index,
   trial: 0,
   reason: "errored" as const,
+  cause: { kind: "harness-error" as const },
   why: "the run failed",
 });
 

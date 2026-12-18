@@ -12,6 +12,8 @@ import type { PathRefusal, RevertConflict } from "./regression-case-refusal.js";
  * A regression case as an eval spec declares it.
  *
  * @experimental
+ * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface RegressionCaseSpec {

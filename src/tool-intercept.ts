@@ -39,6 +39,8 @@ export const INTERCEPT_TOOLS_ENV = "TESTBUD_INTERCEPT_TOOLS";
 /**
  * Declare a tool to intercept: deny its real execution with a block message.
  *
+ * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface ToolIntercept {

@@ -84,6 +84,7 @@ describe("narrowing keeps the losses", () => {
         index: 3,
         trial: 0,
         reason: "errored",
+        cause: { kind: "harness-error" },
         why: "the run failed",
       },
     ],

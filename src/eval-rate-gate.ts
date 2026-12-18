@@ -14,6 +14,8 @@ import {
   type TriggerRateGate,
 } from "./eval-readers.js";
 import { readRate, type RateBound, type RateRead } from "./eval-rate-bound.js";
+import { CannotTellError } from "./core/cannot-tell-error.js";
+import { lostEvidenceIn } from "./core/eval-report-failures.js";
 
 /**
  * The threshold half of an {@link assertRates} gate: an average floor (`min`),
@@ -22,6 +24,8 @@ import { readRate, type RateBound, type RateRead } from "./eval-rate-bound.js";
  * the point estimate (default) or, with `"lower"`, the 95% Wilson lower bound
  * of a 0/1 rate — so three passing trials do not clear an 80% floor.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type RateGate = (
@@ -35,6 +39,8 @@ export type RateGate = (
  * `"default"`) — and either one `metric`, or none, which gates every check of
  * a run scored with `checks`, `per` overriding `min` by check kind.
  *
+ * @deprecated Part of the older eval shape; gate in the `assert` of a cases/task/score/report eval, on its report's `Stat`s.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type ArmRateGate = RateGate &
@@ -68,6 +74,10 @@ export type ArmRateGate = RateGate &
  * Over a {@link TriggerRateReport} (a `measureTriggerRate` eval): `min` gates
  * recall, `maxFalsePositive` and `minPrecision` the precision side — see
  * {@link TriggerRateGate}. Replaces `assertTriggerRate` (v52).
+ *
+ * A report whose evidence is missing (a lost trial or run, in either kind)
+ * is judged by no threshold: it throws `CannotTellError`, which the eval
+ * runner ends `incomplete` (exit 3), never passed and never failed.
  */
 /* eslint-disable no-redeclare -- TypeScript function overloads (the base
    no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
@@ -90,8 +100,23 @@ export function assertRates(
   report: EvalReport | TriggerRateReport,
   opts: ArmRateGate | TriggerRateGate,
 ): void {
+  refuseLostEvidence(report);
   if ("perPrompt" in report) assertTriggerRateReport(report, opts);
   else assertArmRates(report, opts);
+}
+
+/** Throw "cannot tell" for a report whose evidence is missing (`lostEvidenceIn`). */
+function refuseLostEvidence(report: EvalReport | TriggerRateReport): void {
+  const why = lostEvidenceIn(report);
+  if (why === undefined) return;
+  throw new CannotTellError([
+    {
+      verdict: "unknown",
+      message: `assertRates: no rate was judged, its evidence is missing: ${why}`,
+      harness: "eval",
+      why,
+    },
+  ]);
 }
 /* eslint-enable no-redeclare */
 

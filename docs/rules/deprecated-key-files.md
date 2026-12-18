@@ -6,7 +6,7 @@ migration guide.
 
 **Move each entry where it belongs, then remove `keyFiles` from your spec.**
 It is **deprecated** and is **removed in
-the next major release** after the one that deprecated it. Until then it still
+a future major release**. Until then it still
 compiles exactly as before, and this rule is a **warning** — it never changes
 `testbud lint`'s exit code at its default severity, so upgrading testbud cannot
 turn your CI red. Remove the field before you take that major; do not add new
@@ -131,7 +131,7 @@ export default instructionFile({
 ```
 Deprecated-key-files check:
 
-  ⚠ CLAUDE.md.spec.ts: `keyFiles` is deprecated and goes away in the next major (230 entries, 45,467 characters compiled into the instruction file). For each entry: delete it if the file or the docs already say it · move a fact about one file into that file's header comment · move a rule for one folder into <folder>/CLAUDE.md · keep a one-line file() pointer only if nothing else leads there (guide: https://github.com/zernie/testbud/blob/main/docs/rules/deprecated-key-files.md)
+  ⚠ CLAUDE.md.spec.ts: `keyFiles` is deprecated and goes away in a future major (230 entries, 45,467 characters compiled into the instruction file). For each entry: delete it if the file or the docs already say it · move a fact about one file into that file's header comment · move a rule for one folder into <folder>/CLAUDE.md · keep a one-line file() pointer only if nothing else leads there (guide: https://github.com/zernie/testbud/blob/main/docs/rules/deprecated-key-files.md)
 ```
 
 The nested file is named after the instruction file the reported spec

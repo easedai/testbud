@@ -59,7 +59,8 @@ function overlappingPort(
       const cost = how === "throw" ? 0 : spend(cap);
       held.delete(i);
       charged += cost;
-      if (how === "lost") throw new LostRun("lost", paidUsage(cost));
+      if (how === "lost")
+        throw new LostRun("lost", paidUsage(cost), { kind: "harness-error" });
       if (how === "throw") throw new Error("boom");
       return use(fakeRun("yes", paidUsage(cost)));
     },
@@ -100,6 +101,11 @@ describe("execute under maxCostUsd with runs in flight at once", () => {
       "scored",
       "errored",
     ]);
+    // Guards: each errored run says what ended it as a type: the port's own
+    // cause, a port that threw, and a run the budget never started.
+    expect(
+      out.map((o) => (o.kind === "errored" ? o.cause.kind : o.kind)),
+    ).toEqual(["harness-error", "run-failed", "scored", "over-budget"]);
   });
 
   it("charges a lost run that reported no cost its whole share, as runEval does (#416)", async () => {

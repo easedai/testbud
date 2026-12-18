@@ -153,6 +153,7 @@ export function verdictOf(
  * Welch's t-test. `compare` and `assertImproves({ significant })` read this verdict.
  *
  * @experimental The verdict shape (`Verdict`) is days old; see docs/experimental.md.
+ * @beta
  */
 export function experimental_verdict(
   report: EvalReport,

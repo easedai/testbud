@@ -14,6 +14,7 @@ import {
   type KitCliFake,
 } from "../../testing/eval-kit-cli.test-support.js";
 import { claudeCodeAdapter } from "./adapter.js";
+import { INCOMPLETE_EXIT_CODE } from "../../eval-outcome.js";
 
 /** The `init` event every Claude Code stream opens with. */
 const INIT = JSON.stringify({ type: "system", subtype: "init", tools: [] });
@@ -68,18 +69,18 @@ const PLUGIN = {
 };
 
 describe("a rate-limited Claude Code run in a trigger-rate eval", () => {
-  it("is lost: the should-not gate fails and --update records no lock", () => {
+  it("is lost: the eval ends incomplete and --update records no lock", () => {
     const over = { env: { FAKE_ERROR: "1" }, files: PLUGIN };
     const r = runEvalFile(FAKE, SHOULD_NOT_FIRE, over);
     // Guards (P0): "did not fire" read off a 429 passes a should-not gate on nothing.
-    expect(r.status, r.out).toBe(1);
+    expect(r.status, r.out).toBe(INCOMPLETE_EXIT_CODE);
     expect(r.out).toMatch(/incomplete/);
     const u = runEvalFile(FAKE, SHOULD_NOT_FIRE, {
       ...over,
       args: ["--update"],
     });
     // Guards (P0): no lock, so --check has nothing to replay green.
-    expect(u.status, u.out).toBe(1);
+    expect(u.status, u.out).toBe(INCOMPLETE_EXIT_CODE);
     expect(locksIn(u.dir)).toEqual([]);
   });
 });

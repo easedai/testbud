@@ -79,7 +79,7 @@ export function reduceRecorded<V, R, C>(
  * @param samples - the scored runs
  * @param dropped - the planned runs that produced no sample
  *
- * @beta
+ * @public
  */
 export function runReport<V, R, C>(
   agg: Aggregator<V, R, C>,

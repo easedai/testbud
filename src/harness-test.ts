@@ -82,10 +82,17 @@ import {
   loadFacts,
   observeHooksWith,
   streamSkillFacts,
+  toolCallGap,
 } from "./adapters/claude-code/replies.js";
 
 /** Re-exported for the eval tier's parser, which reads the same stream. */
-export { parseReplies, replyFacts, reachedModel, streamSkillFacts };
+export {
+  parseReplies,
+  replyFacts,
+  reachedModel,
+  streamSkillFacts,
+  toolCallGap,
+};
 import { defaultAdapter } from "./adapter-registry.js";
 import { planStyleRun, styleReached } from "./core/output-style.js";
 import { scrubbedRunEnv } from "./core/run-env.js";

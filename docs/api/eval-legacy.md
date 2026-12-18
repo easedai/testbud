@@ -4,12 +4,34 @@
 > measurement key (`runEval`, `measureTriggerRate`, `measureSelectionMatrix`)
 > and gated with `compare`, `assertImproves`, `assertRates` or
 > `assertNoRegression`. They keep working, are marked `@deprecated`, and are
-> deleted at the next major. A new eval is written as `cases`, `task`, `score`
+> deleted in the major that removes the older eval shape. A new eval is written as `cases`, `task`, `score`
 > and `report`: see [`testbud/eval`](eval.md) and
 > [What an eval can measure](../eval-measurements.md). Moving a file over:
 > [the older shape](migrating.md#migrating-an-eval-to-cases-task-score-and-report).
 
 Eval files are run with `npx testbud eval`, not with `node`.
+
+## What leaves with the older shape
+
+Each row is a part of the older shape and what replaces it in the
+cases/task/score/report form. "No replacement yet" means the form has no
+equivalent today: keep the older shape for that eval until one ships.
+
+| Older shape                                                                           | Replacement                                                          |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `runEval` with `arms`                                                                 | `abTest({ arms, field })`, its verdicts in `report.deltas`           |
+| `measureTriggerRate`                                                                  | `triggerRate({ plugin, skill, prompts, irrelevant })`                |
+| `measureSelectionMatrix`                                                              | `experimental_selectionMatrix({ plugin, prompts })`                  |
+| `compare`, `assertImproves`, `assertRates`, `assertNoRegression`                      | claims in `assert` over the report's `Stat`s                         |
+| `evalDriver: paid_claudeEvalDriver` / `paid_codexEvalDriver`                          | `testbud eval --harness=<name>`, or `paid_runEval(def, { adapter })` |
+| `env: { kind: "local", … }`                                                           | `env` on the definition (local only)                                 |
+| `env: { kind: "inherit" }` / `{ kind: "ephemeral" }`                                  | `env: { kind: "local", inherit: "all" \| "none", … }`                |
+| `cache`, `cacheDir`                                                                   | the eval lock: `testbud eval --check` replays a recorded run         |
+| `env: { kind: "docker" }`                                                             | no replacement yet                                                   |
+| `stubs`                                                                               | no replacement yet                                                   |
+| `interceptTools`                                                                      | no replacement yet                                                   |
+| `experimental_workspace`, `experimental_regressionCases`, `experimental_contextCheck` | no replacement yet                                                   |
+| `toBeatBaseline` (the vitest / jest matcher)                                          | `abTest`'s `report.deltas` in `assert`                               |
 
 ## Typical tasks
 
@@ -21,8 +43,8 @@ measurement; `testbud eval` runs it.
 <!-- testbud:check -->
 
 ```ts
-import { defineEval, check, type TriggerRateReport } from "testbud";
-import { assertRates } from "testbud/eval";
+import { check, type TriggerRateReport } from "testbud";
+import { defineEval, assertRates } from "testbud/eval";
 
 export default defineEval({
   measureTriggerRate: {
@@ -55,8 +77,7 @@ An A/B on the same task, then `assertImproves` with `significant: true`. A
 `assert` gates.
 
 ```ts
-import { defineEval } from "testbud";
-import { assertImproves } from "testbud/eval";
+import { defineEval, assertImproves } from "testbud/eval";
 
 export default defineEval({
   runEval: {
@@ -88,7 +109,7 @@ export default defineEval({
 Record once with `update: true`, commit the file, then gate.
 
 ```ts
-import { assertNoRegression } from "testbud/eval";
+import { defineEval, assertNoRegression } from "testbud/eval";
 
 const baseline = ".testbud/eval-baseline.json";
 assertNoRegression(report, { baseline, update: true }); // record
@@ -101,9 +122,28 @@ assertNoRegression(report, { baseline, lowerIsBetter: ["cost"] }); // gate
 is the synchronous call for inside a `measure(ctx)` callback. Both run only
 inside a runner (`testbud eval`); a standalone call refuses.
 
+A judge that gives no verdict (it timed out, could not start, exited with an
+error, or answered with no score in 0..1, such as `85` on a 0-100 scale) is
+not a grade of 0 or 1. `paid_judge` throws `CannotTellError` with a `why`
+naming the cause, and `paid_judged` reads `unknown`. Either way that trial is
+**lost**: it is in no rate, the arm lists it under `lost` with its trial index
+and why, its cost still counts in `usage`, no lock is written, and the eval
+ends **incomplete** (exit `3`), naming the trial, never passed and never
+failed. The other trials keep their scores. Any other throw from `measure`
+still fails the whole eval.
+
+A trial whose run did not finish (the timeout killed it, a signal ended it, it
+exited non-zero, or its turn is an error such as a rate limit left after the
+retries) is lost the same way, before `measure` or a check sees it: a
+should-not gate cannot pass on a run that never finished. A
+`measureTriggerRate` or `measureSelectionMatrix` run that is lost is counted
+in the report's `errored`, and one is enough to end the eval incomplete;
+`assertRates` and `assertNoCollision` throw `CannotTellError` over such a
+report rather than judge a rate over the runs that finished.
+
 ```ts
-import { check, defineEval } from "testbud";
-import { paid_judged, assertRates } from "testbud/eval";
+import { check } from "testbud";
+import { defineEval, paid_judged, assertRates } from "testbud/eval";
 
 export default defineEval({
   runEval: {
@@ -294,7 +334,7 @@ loading rules decide what is expected. One line per arm says what was found:
 
 A trial with a missing file is **not scored**: it is left out of `runs`,
 `metrics` and `stats` (its cost stays in `usage`), the lock is not written and
-the eval fails. "Not checked" is never a pass. Per-trial results are in
+the eval ends incomplete (exit `3`). "Not checked" is never a pass. Per-trial results are in
 `report.arms[a].context`. The request bodies are written to a temporary
 directory with every telemetry exporter off, read once and deleted; only file
 names reach the report and the cache. Codex trials say "not checked" — no
@@ -308,7 +348,7 @@ copies your working tree. To measure your harness on a commit of your own
 repository instead, give a `runEval` a `RepoWorkspace`:
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 
 export default defineEval({
   runEval: {
@@ -365,7 +405,7 @@ benchmark someone else picked. Each entry is a `RegressionCaseEntry`: a
 `RegressionCaseSpec` plus the `id` that names it in the report and in refusals.
 
 ```ts
-import { defineEval } from "testbud";
+import { defineEval } from "testbud/eval";
 
 export default defineEval({
   runEval: {
@@ -459,8 +499,8 @@ The `measure` ctx — and every check — reads a full `Trace`, so a metric read
   the ceiling ends itself and still reports its cost.
 - **A run killed by `timeoutMs`** reports no cost (the harness never wrote its final
   `result`). It is charged its cap toward `maxCostUsd`, since nothing proves it spent
-  less; `ctx.timedOut` is `true` and `ctx.exitCode` is `-1`, not `0`. Its metrics are
-  still computed from what the agent did before the kill, and its `usage` is a floor
+  less. It is a **lost** trial: `measure` and the checks never see it, the arm lists
+  it under `lost`, and the eval ends incomplete (exit `3`). Its `usage` is a floor
   read from the stream: input and cache tokens are exact, output tokens are not.
 - `cache: "readwrite"` — **record/replay**. Each trial's output _and_ post-run
   filesystem are recorded; a matching re-run replays without calling the model. The
@@ -487,6 +527,8 @@ the harness CLI):
 import { paid_judge } from "testbud/eval";
 
 measure: (ctx) => {
+  // Throws CannotTellError when the judge gives no verdict: the trial is lost,
+  // never scored 0. Let it propagate.
   const v = paid_judge({
     output: ctx.file("PLAN.md") ?? "",
     rubric: "1 if the plan lists concrete, ordered steps; else 0.",
@@ -629,9 +671,9 @@ needs enough trials to support the floor.
 
 ### Runners (can spend money)
 
-- `paid_runEval`: the programmatic door to an eval. Takes an eval description (the value `defineEval` returns, e.g. `defineEval({ runEval: spec, assert })`), runs it exactly as `testbud eval` runs a file, and returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "skipped" | "refused" }` (`passed`, `measured` and `failed` carry `report`). `measured` is an eval that declares no `assert`: it ran and printed its rates, but nothing could fail it, so `testbud eval` lists it as "measured but not gated", not as passed, and still exits 0. Never throws on a failed run; sets `process.exitCode` as `testbud eval` would.
-- `paid_judge`: grade one output against a rubric with a model, synchronously.
-- `paid_judged`: a check that grades the output against a rubric; takes an injectable judge that costs nothing.
+- `paid_runEval`: the programmatic door to an eval. Takes an eval description (the value `defineEval` returns, e.g. `defineEval({ runEval: spec, assert })`), runs it exactly as `testbud eval` runs a file, and returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }` (`passed`, `measured` and `failed` carry `report`; `incomplete` is an eval that lost runs beyond its `missing` share, which for the older shapes is none, exit `3`). `measured` is an eval that declares no `assert`: it ran and printed its rates, but nothing could fail it, so `testbud eval` lists it as "measured but not gated", not as passed, and still exits 0. Never throws on a failed run; sets `process.exitCode` as `testbud eval` would.
+- `paid_judge`: grade one output against a rubric with a model, synchronously; throws `CannotTellError` when the judge gives no verdict.
+- `paid_judged`: a check that grades the output against a rubric; takes an injectable judge that costs nothing. No verdict reads `unknown`, never `fail`.
 - `paid_claudeEvalDriver`: the Claude Code transport the runners use by default, for passing explicitly.
 - `experimental_outputStyleArms`: build the with and without arms of an output-style eval from the style file.
 
@@ -646,7 +688,7 @@ needs enough trials to support the floor.
 
 - `AnyReport`: the report a passed, measured or failed `EvalOutcome` carries: an `EvalReport`, a `TriggerRateReport` or a `SelectionReport`.
 - `JudgeOptions`: what `paid_judge` grades: the text, the rubric and the pass threshold.
-- `JudgeResult`: what `paid_judge` returns: a score in [0, 1], `pass` and the model's one-line `reason`.
+- `JudgeResult`: what `paid_judge` returns: a score in [0, 1], `pass` and the model's one-line `reason`. Only ever a real verdict.
 - `ArmComparison`: one metric's comparison result: `gap`, `significant` and the `Verdict`.
 - `Verdict`: `better`, `worse`, `no-signal` or `unmeasured`, with the test (Wilson or Welch) behind it.
 - `Interval`: a Wilson interval (`lo`, `hi`, `k`, `n`) for a 0/1 metric.

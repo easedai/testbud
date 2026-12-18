@@ -13,7 +13,11 @@
  * is listed in `PARSES_SHELL` for that reason.
  */
 import { leafCommandsNormalized, readShell } from "../../core/bash-effects.js";
-import type { SkillFire, ToolCall } from "../../core/harness-driver.js";
+import type {
+  SkillFacts,
+  SkillFire,
+  ToolCall,
+} from "../../core/harness-driver.js";
 
 /** The shells Codex wraps a command in. */
 const WRAPPING_SHELLS = new Set(["bash", "sh", "zsh"]);
@@ -137,4 +141,27 @@ export function codexSkillFires(
       resultText: c.resultText,
     }));
   });
+}
+
+const NO_EVENTS =
+  "the run printed no `codex exec --json` events, so no command was captured";
+
+/**
+ * What a `codex exec --json` run captured: its skills ({@link codexSkillFires})
+ * and, on a run that printed no event, that neither its tool calls nor its
+ * skills were captured, never "none".
+ */
+export function codexCaptureFacts(
+  events: readonly unknown[],
+  calls: readonly ToolCall[],
+): {
+  readonly skills: SkillFacts;
+  readonly toolCallsNotCaptured?: { readonly why: string };
+} {
+  return events.length > 0
+    ? { skills: { observable: true, fired: codexSkillFires(calls) } }
+    : {
+        skills: { observable: false, harness: "codex", why: NO_EVENTS },
+        toolCallsNotCaptured: { why: NO_EVENTS },
+      };
 }

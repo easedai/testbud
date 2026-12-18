@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
-import { defineEval, type ToolCall } from "testbud";
+import type { ToolCall } from "testbud";
+import { defineEval } from "testbud/eval";
 // The shell reader the Bash gates use. Internal (not on a public entry), so
 // this in-repo eval imports it from source; a copy outside this repository
 // would need its own Bash parser.

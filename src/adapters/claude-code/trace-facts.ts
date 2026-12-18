@@ -36,6 +36,18 @@ function skillIdOf(input: unknown): string | undefined {
     : undefined;
 }
 
+/** Why a Claude Code run's output holds no tool call at all, when it was not streamed. */
+export const toolCallGap = (
+  stdout: string,
+): { readonly toolCallsNotCaptured?: { readonly why: string } } =>
+  isStreamOutput(stdout)
+    ? {}
+    : {
+        toolCallsNotCaptured: {
+          why: "the run produced no stream, so no tool call was captured",
+        },
+      };
+
 /**
  * Which skills fired in a Claude Code run. Not observable when the run was not
  * streamed: the plain `json` result carries no tool calls, so "no `Skill` call"

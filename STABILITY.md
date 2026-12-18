@@ -26,24 +26,38 @@ their exit codes. Most of the churn is in the library API underneath it.
     `delegate`, `railway` hang off `experimental_agent`). **Not the compiler** —
     compile with the CLI (`testbud compile`). (`testbud/linting`, a strict subset
     of this door, was removed in v50.)
-  - `testbud` (the package root) — the free harness-test + check vocabulary,
-    the report types, plus `defineEval`, which declares what a `*.eval.mjs` file
-    measures.
+  - `testbud` (the package root) — the free harness-test + check vocabulary
+    and the report types. Its copy of `defineEval` is deprecated: import it from
+    `testbud/eval`.
     **`*.eval.*` FILE SHAPE IS A CONTRACT** and it changed in a major release —
     an eval file DESCRIBES its eval, it does not run one; see
     [eval files describe their eval](docs/harness-testing.md#eval-files-describe-their-eval)
     for the migration.
-  - `testbud/eval` — the measurement API: the model-calling runners, each
-    carrying a `paid_` prefix (`paid_runEval`, which takes an eval description
-    from `defineEval`, `paid_judge`, `paid_judged`, `paid_claudeEvalDriver`), and the free readers
-    of their report (`compare`, `assertRates`, `assertImproves`,
-    `assertNoRegression`), which carry none.
+  - `testbud/eval` — the measurement API. Stable: `defineEval` in its
+    cases/task/score/report form, the builders `scorer`, `aggregator` and
+    `stat`, the batteries `triggerRate` and `abTest`, the runners
+    `paid_runEval` (which takes the description and, with `{ adapter }`, the
+    harness it runs on), `paid_judge` and `paid_judged`, and the types they
+    speak (`Run`, `RunRequest`, `Stat`, `EvalOutcome`, …). Each battery may
+    set a default model (`defaultModel`): `triggerRate` and
+    `experimental_selectionMatrix` measure on Sonnet, everything else on the
+    harness's default; the eval's own `model`, and a task's request, win.
+    **Deprecated, removed in the major that removes the older eval shape:** the
+    `runEval` / `measureTriggerRate` / `measureSelectionMatrix` keys and the
+    `defineEval` / `paid_runEval` overloads that take them, the report readers
+    (`compare`, `assertRates`, `assertImproves`, `assertNoRegression`) and
+    their gate types, `AnyReport`, the drivers `paid_claudeEvalDriver` and
+    `paid_codexEvalDriver`, and the older shape's types on the root
+    ([what leaves, and what replaces it](docs/api/eval-legacy.md#what-leaves-with-the-older-shape)).
     `assertTriggerRate` folded into `assertRates` and `readBaseline` /
     `writeBaseline` into `assertNoRegression`'s `baseline` option in v52 (see the
     [migration table](docs/api/migrating.md#migrating-to-v52)); the two
     checks-scored runners folded into `paid_runEval` in v55
     ([migration](docs/api/migrating.md#migrating-to-v55)); a model spawns only inside
     a testbud runner since v57 ([migration](docs/api/migrating.md#migrating-to-v57)).
+  - `testbud/eval/score` and `testbud/eval/testing` — the scorers, statistics
+    and combinators an eval reduces its runs with, and `runReport` to test them
+    on recorded runs ([the page](docs/api/eval-score.md)).
   - `testbud/hook/testing` — everything for testing a hook: prove a guard
     blocks (`runGuardrail` with its check `guardrail`, the case sets
     `disasters` / `experimental_crossRepo`, `DISASTER_CATALOG`; v53, see the
@@ -56,7 +70,9 @@ their exit codes. Most of the churn is in the library API underneath it.
     stubs on PATH) and `experimental_startServices` / `experimental_dockerRuntime`
     (disposable services). All experimental; nothing here is stable yet.
   - `testbud/harness/claude-code`, `testbud/harness/codex` — the per-harness surfaces.
-    `testbud/harness/codex` is experimental. It is built and tested for what the capability probes prove:
+    `testbud/harness/codex` is a beta entry, and its names carry no
+    `experimental_` prefix: the whole entry may change in a minor release
+    until the Codex gaps below are closed or written down as permanent. It is built and tested for what the capability probes prove:
     text turns and scripted shell calls through `runHarnessTest`, with `tools`,
     `extensions` and per-reply checks refused by name
     ([what the probes cover](docs/harnesses.md#what-the-codex-probes-cover)).
@@ -98,9 +114,11 @@ it. Four mechanical gates keep the surface from growing back; a new export must
 clear all of them:
 
 1. **Its audience's entry, and only that one.** Each name lives behind exactly one
-   entry point (a test over every entry's runtime and type exports).
+   entry point (a test over every entry's runtime and type exports); a
+   `@deprecated` copy left at an old door is the one exception
+   ([naming](#naming)).
 2. **A release tag.** Every exported declaration carries `@public`, `@beta` or
-   `@alpha` (an `experimental_*` name is `@beta`); `@internal` is for what we do
+   `@alpha` (an `experimental_*` name is `@beta`, see [naming](#naming)); `@internal` is for what we do
    not export, and is stripped from the published `.d.ts`. API Extractor fails on
    a missing tag, and the built `.d.ts` must type-check without the stripped names.
 3. **It fits the budget, if it is stable.** `api-surface/budget.json` caps the
@@ -112,6 +130,21 @@ clear all of them:
 
 The per-entry reports in `api-surface/` are the review point: `npm run api:check`
 fails when the public surface changes without its report.
+
+**The stable API only grows.** A pull request that removes or changes a stable
+declaration (`@public`, not `@deprecated`, not `experimental_`) in those reports
+fails CI unless its title is a breaking Conventional Commit: `feat!:` or
+`fix(scope)!:`, which cuts a major. The check runs with the title check, so
+editing the title re-runs it. Breaking means what
+[semver-ts](https://www.semver-ts.org/) says: an export removed or moved to another
+entry, a member removed or changed, an optional field made required, a required
+field added, a parameter list changed other than by appending optional
+parameters, or a return type changed. Any other change to a stable declaration,
+such as a union widened, counts as breaking too, because the report cannot show
+whether a type is read or written. Adding exports, optional fields and optional
+parameters passes, an optional field added to an inline object type (an options
+parameter, or one arm of a union) included, and so does changing or removing a `@beta`, `@deprecated` or
+`experimental_` declaration.
 
 ### The entries
 
@@ -142,6 +175,37 @@ its title.
   A gate is still a strong default rather than an unbypassable wall, because a
   model can route around a tool entirely.
 
+## Naming
+
+Four rules decide what a public name looks like. The first three are checked;
+the fourth is guidance.
+
+1. **Unstable means `experimental_` and `@experimental`.** An exported value
+   that is not stable is named `experimental_…` and its declaration carries the
+   `@experimental` TSDoc tag, plus `@beta`, the release tag API Extractor reads.
+   The three go together, in both directions: a prefix without the tag, the tag
+   without the prefix, or `@beta` on a plain name all fail CI (the ESLint rule
+   `local/experimental-name`, on every exported declaration, internal ones
+   included). A stable export carries `@public` and neither tag. Types are
+   exempt: a type annotation is not a call site.
+2. **One name, one entry.** A value or type name is exported by exactly one
+   entry of `package.json` `exports`. The one exception is a copy left at an
+   old door and tagged `@deprecated` on its own declaration (a tag on a bare
+   re-export reaches no editor), such as `defineEval` on the root. A test over
+   every entry's exports fails on any other duplicate.
+3. **`paid_` marks the last name you write before money is spent:** a call that
+   spends, or a value that spends when a free, unprefixed evaluator reads it
+   (`paid_runEval`, `paid_judge`, `paid_judged`). Every runtime export of
+   `testbud/eval` either carries it or is on a closed list of free names, which
+   a build-time check holds.
+4. **The word says what the name does** (guidance, no check):
+   - a **verb** acts when called: `runHook`, `paid_runEval`, `makeTmpDir`;
+   - a **noun** describes something run later: `triggerRate`, `scorer`,
+     `guardrail`;
+   - a **combinator** (takes a piece, returns a changed piece) keeps the name
+     of its SQL or Remeda operation: `where`, `groupBy`, `cross`;
+   - **`define…`** only for the value a file default-exports: `defineEval`.
+
 ## Experimental — no stability promise
 
 These are kept and worked on, but a launch user never needs them and they may
@@ -149,22 +213,15 @@ change or be removed **without** a major bump.
 
 ### The one rule
 
-**If we export it and it isn't stable, its name starts with `experimental_`.**
+**If we export it and it isn't stable, its name starts with `experimental_`**:
+the first clause of [naming](#naming), which says how it is declared and checked.
 
-That is the whole convention. Two supporting clauses:
-
-- **`@experimental` in the TSDoc is how it's declared**, and the ESLint rule
-  `local/experimental-name` fails CI if a tagged, exported declaration lacks the
-  prefix — so the tag and the name cannot drift apart. It checks every exported
-  declaration, internal ones included: an internal reader is still a reader who
-  trusts the name.
-- **`@internal` no longer means "unstable".** It answers a different question —
-  _is this part of the API at all_ — and it is only correct on something we do
-  **not** export. An `@internal` symbol that appears in `api-surface/*.api.md` is
-  a contradiction, reported by a separate check (`npm run internal:check`)
-  because that one needs the export graph rather than one file: the exports map
-  ships it, so it is
-  public whatever the tag says.
+`@internal` no longer means "unstable". It answers a different question —
+_is this part of the API at all_ — and it is only correct on something we do
+**not** export. An `@internal` symbol that appears in `api-surface/*.api.md` is
+a contradiction, reported by a separate check (`npm run internal:check`)
+because that one needs the export graph rather than one file: the exports map
+ships it, so it is public whatever the tag says.
 
 Why the name and not just a tag: a tag is invisible where it matters. You see a
 name at every call site, in every diff, in every review, in autocomplete. Nobody
@@ -239,10 +296,6 @@ merges only with `function` declarations (`experimental_skill` is a `const`).
 - **`experimental_ruleProof`** in `testbud/rule-proof` — install a repository's pinned
   ESLint or Ruff, prove one configuration on a planted pair, list the files it flags
   (`docs/linter-support.md#does-a-linter-rule-actually-fire--experimental_ruleproof`). One consumer so far; the reading shape may change.
-- **`testbud/eval/score`** and **`testbud/eval/testing`** — the scorers,
-  statistics and combinators an eval reduces its runs with, and `runReport` to
-  test them on recorded runs ([the page](docs/api/eval-score.md)). Both entries
-  are beta: a name or a value shape may change in a minor release.
 - **`experimental_effect()`** / effect-region (parked).
 - The whole-harness codegen (`generate harness`) and capability lattice.
 - Internal-only research/spike modules (`guards`, `hook-spec`, `evolve`) — not
@@ -254,8 +307,8 @@ merges only with `function` declarations (`experimental_skill` is a `const`).
   (7 of the 20 experimental names were behind it; the other 13 already sat beside
   stable ones in `testbud/spec` and `testbud/hook`, so the subpath was not even a
   reliable place to look). The prefix marks every call site instead, and
-  the ESLint rule `local/experimental-name` fails CI when a declaration tagged
-  `@experimental` is not named for it. Today that covers the R3 disposable-service tier
+  the ESLint rule `local/experimental-name` fails CI when the name, `@experimental`
+  and `@beta` disagree ([naming](#naming)). Today that covers the R3 disposable-service tier
   (`experimental_startServices`, … — on `testbud/fixtures`: it starts containers and calls
   no model, so it is not behind the paid `testbud/eval` door, though it does have
   real side effects), the per-invocation tool stub (`experimental_stub` with

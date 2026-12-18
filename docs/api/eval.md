@@ -1,7 +1,7 @@
 # `testbud/eval`
 
 The moment you **measure**. This entry holds `defineEval` and the pieces an
-eval is described with, the two batteries, and the runners that drive a real
+eval is described with, the batteries, and the runners that drive a real
 model (every runner is named `paid_`, because a call can spend money).
 
 **For:** people who gate a skill, hook or plugin on a measured number. Eval
@@ -51,8 +51,8 @@ measured, not gated, and exits 0. Every piece is typed from the others, so
 ### Prove a change beats the baseline
 
 Spread `abTest`, then claim that the treatment's delta is `better`. A delta
-with no signal is unmeasured, so the claim is unknown and the eval fails:
-raise `trials`.
+with no signal is unmeasured, so the claim is unknown and the eval ends
+incomplete (exit `3`), never passed and never failed: raise `trials`.
 
 ```ts
 import { abTest, defineEval } from "testbud/eval";
@@ -65,7 +65,7 @@ export default defineEval({
       on: { project: "fixtures/sum", plugin: "." },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({ tested: run.file("sum.test.js") !== null }),
+    score: (run) => ({ tested: run.file("sum.test.js").state === "present" }),
     baseline: "off",
     treatment: "on",
     better: { tested: "higher" },
@@ -89,6 +89,36 @@ assert: (r) => [
 ```
 
 A run whose harness reported no cost is cannot tell for cost, never a free run.
+
+### Gate that a plugin's skills do not steal each other's prompts
+
+Spread `experimental_selectionMatrix`, give each skill the prompts it should
+take, then claim over its collision. Every prompt runs against every skill of
+the plugin, and the report says which skill fired.
+
+```ts
+import { defineEval, experimental_selectionMatrix } from "testbud/eval";
+
+export default defineEval({
+  ...experimental_selectionMatrix({
+    plugin: ".",
+    prompts: {
+      "my-plugin:greet": ["say hi to the team", "greet the new hire"],
+      "my-plugin:wave": ["wave at the camera"],
+    },
+  }),
+  name: "no-collision",
+  trials: 3,
+  assert: (r) => [
+    r.collision.every((c) => c.atMost(0.2, (v) => v.rate)),
+    r.collisionRate.atMost(0.1, (v) => v.rate),
+  ],
+});
+```
+
+It runs on Sonnet (the parts' `defaultModel`) unless the definition names a
+`model`, before or after the spread: a weaker model picks fewer skills, which
+reads as less collision than the plugin has.
 
 ### Write your own scorer or statistic
 
@@ -116,40 +146,49 @@ file. See [checking output styles](../checking/output-styles.md).
 
 ### `defineEval` fields
 
-| Field             | Required | What it is                                                                                                                                                                                                                                                                                                              |
-| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cases`           | yes      | `(io) => C[]`: the inputs, one per case                                                                                                                                                                                                                                                                                 |
-| `trials`          | yes      | runs per case, a whole number of at least 1; `testbud eval --trials=N` overrides it                                                                                                                                                                                                                                     |
-| `task`            | yes      | `(c, io) => RunRequest`: the request for one run of a case                                                                                                                                                                                                                                                              |
-| `score`           | yes      | a `Scorer`: one finished `Run` to one value, or cannot tell                                                                                                                                                                                                                                                             |
-| `report`          | yes      | an `Aggregator`: the engine's `Samples` to the report                                                                                                                                                                                                                                                                   |
-| `assert`          |          | `(report) => Claim \| [Claim, ...Claim[]]`: what must hold                                                                                                                                                                                                                                                              |
-| `name`            |          | names the lock; an unnamed eval is locked by the eval file that declares it                                                                                                                                                                                                                                             |
-| `missing`         |          | the share of each case's runs that may leave no evidence, 0 <= `missing` < 1 (default 0)                                                                                                                                                                                                                                |
-| `model`, `effort` |          | the model and reasoning effort every run uses                                                                                                                                                                                                                                                                           |
-| `concurrency`     |          | how many runs go at once                                                                                                                                                                                                                                                                                                |
-| `maxCostUsd`      |          | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none (a harness that never reports cost) is not counted, and stderr says so |
-| `skipIf`          |          | `() => string \| undefined`: a reason to skip, printed as `⊘ SKIPPED`                                                                                                                                                                                                                                                   |
-| `env`, `sandbox`  |          | where each run's agent runs, and its sandbox ([Safety](../safety.md#evals))                                                                                                                                                                                                                                             |
-| `unconfinedSh`    |          | `{ reason }`: lets `run.sh` run on the host where the trial has no sandbox                                                                                                                                                                                                                                              |
+The fields are the type `EvalDef`.
+
+| Field             | Required | What it is                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cases`           | yes      | `(io) => C[]`: the inputs, one per case                                                                                                                                                                                                                                                                                                                             |
+| `trials`          | yes      | runs per case, a whole number of at least 1; `testbud eval --trials=N` overrides it                                                                                                                                                                                                                                                                                 |
+| `task`            | yes      | `(c, io) => RunRequest`: the request for one run of a case                                                                                                                                                                                                                                                                                                          |
+| `score`           | yes      | a `Scorer`: one finished `Run` to one value, or cannot tell                                                                                                                                                                                                                                                                                                         |
+| `report`          | yes      | an `Aggregator`: the engine's `Samples` to the report                                                                                                                                                                                                                                                                                                               |
+| `assert`          |          | `(report) => Claim \| [Claim, ...Claim[]]`: what must hold                                                                                                                                                                                                                                                                                                          |
+| `name`            |          | names the lock; an unnamed eval is locked by the eval file that declares it                                                                                                                                                                                                                                                                                         |
+| `missing`         |          | the share of each case's runs that may leave no evidence, 0 <= `missing` < 1 (default 0)                                                                                                                                                                                                                                                                            |
+| `model`, `effort` |          | the model and reasoning effort every run uses; a request's own wins, and on a harness that picks its own model a `model` is refused                                                                                                                                                                                                                                 |
+| `defaultModel`    |          | the model a battery prefers (`triggerRate` and `experimental_selectionMatrix` set `"sonnet"`): used only where neither a request nor `model` names one, and ignored on a harness that picks its own model                                                                                                                                                           |
+| `concurrency`     |          | how many runs go at once                                                                                                                                                                                                                                                                                                                                            |
+| `maxCostUsd`      |          | a spend ceiling over the reported cost: each run is capped at its share of what is left, split over the runs in flight, so together they stay under it; a lost run that reported no cost counts as its whole share, and a finished run with none is not counted, and stderr says so; on a harness that never reports cost (Codex) the cap is refused before any run |
+| `skipIf`          |          | `() => string \| undefined`: a reason to skip, printed as `⊘ SKIPPED`                                                                                                                                                                                                                                                                                               |
+| `env`, `sandbox`  |          | where each run's agent runs (`{ kind: "local", inherit: "none", home? }`, the default, or `{ kind: "local", inherit: "all", reason }`), and its sandbox (`"auto"`, `"strict"`, `{ external }`, `{ dangerouslyUnsandboxed }`) ([Safety](../safety.md#evals))                                                                                                         |
+| `unconfinedSh`    |          | `{ reason }`: lets `run.sh` run on the host where the trial has no sandbox                                                                                                                                                                                                                                                                                          |
 
 The object is checked when `defineEval` is called: a bad `trials` or `missing`,
-a part that is not a function and a key it does not know throw a `TypeError`
-there. The older measurement keys (`runEval`, `measureTriggerRate`,
+a part that is not a function, a key it does not know, an `env` or `sandbox`
+in no spelling above, and a `lock.env` name that reads as a secret
+(`ANTHROPIC_API_KEY`, `GH_TOKEN`) throw a `TypeError` there, naming the field
+and the fix. The older measurement keys (`runEval`, `measureTriggerRate`,
 `measureSelectionMatrix`) are still accepted, one per file, instead of these
 parts: [the older shape](#the-older-shape-deprecated).
 
 ### `RunRequest` and `Run`
 
-A `task` returns a `RunRequest`: `prompt` (required), `plugin`, `skillsDir`,
-`project` (a directory, or `{ files: { path: text } }`), `settings`, `model`,
-`effort`, `tools`, `stubSkillBodies`, `timeoutMs`. A key outside that list is
-refused before any run.
+A `task` returns a `RunRequest`: `prompt` (required), `plugin` (a plugin dir,
+or a list of them), `skillsDir`, `project` (a directory, or
+`{ files: { path: text } }`), `settings`, `model`, `effort`, `tools`,
+`stubSkillBodies`, `timeoutMs`. A key outside that list is refused before any
+run, and so is a request that could not run as written: a blank `prompt`, a
+`timeoutMs` of 0 or less, `plugin` beside `skillsDir`, an empty `plugin` list,
+and `stubSkillBodies` with neither `plugin` nor `skillsDir` to stub.
 
-A scorer reads a `Run`: `output`, `replies`, `toolCalls`, `skills` (observable
-or not, with the reason), `turns` and `usage` (each `Reported`: a value, or the
-reason the harness gave none, never a fake 0), `cwd`, `exitCode`, `timedOut`,
-`file(path)` (text or `null`) and `sh(command)`, which returns a `ShResult`:
+A scorer reads a `Run`: `output`, `replies`, `toolCalls` and `skills` (each
+observable or not, with the reason), `turns` and `usage` (each `Reported`: a
+value, or the reason the harness gave none, never a fake 0), `cwd`,
+`file(path)` (a `RunFile`: `present` with its text, `absent`, or `unreadable`
+with the reason) and `sh(command)`, which returns a `ShResult`:
 `exited` with `exitCode` and `stdout`, or `timed-out`, `killed`, `not-started`.
 The table with every field: [what a run carries](../eval-measurements.md#what-a-run-carries).
 
@@ -170,6 +209,32 @@ Returns `EvalParts` whose report is a `TriggerReport`: `rate`, `perPrompt`
 `{ rate, k, n, interval }`. Skill bodies are stubbed. Every option is parsed
 when `triggerRate` is called, and the skill is checked against the plugin's
 skills before any run.
+
+### `experimental_selectionMatrix` options
+
+| Option    | What it is                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin`  | the plugin directory whose skills compete                                                                                      |
+| `prompts` | each skill, as it fires on the eval's harness, to the prompts it should take, at least one each; a prompt belongs to one skill |
+| `tools`   | the tools the agent may use; the harness's default when left out                                                               |
+
+Returns `EvalParts` whose report is a `SelectionMatrixReport`, keyed by the
+skills `prompts` names (the rows):
+
+- `recall.<skill>`: how often the skill fired on its own prompts;
+- `collision.<skill>`: how often another skill fired on them;
+- `matrix.<skill>.<column>`: how often each skill of the plugin fired on that
+  row's prompts, the row's own column included;
+- `collisionRate`: the share of every run in which another skill fired;
+- `skills`: the columns, every skill of the plugin;
+- `usage`: the mean cost and duration of the scored runs.
+
+Each rate is a `Stat<RateValue>`. A run whose skill firing the harness cannot
+observe is cannot tell, never a run where nothing collided. Skill bodies are
+stubbed. Every option is parsed when the battery is called; a skill the plugin
+does not have, or a plugin with fewer than two skills, is refused before any
+run. The battery is experimental: its report's shape and its default model may
+change ([experimental](../experimental.md)).
 
 ### `abTest` options
 
@@ -238,41 +303,44 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 ### Describing an eval (free)
 
-- `defineEval`: declare the eval a file default-exports. Also on the root, `testbud`.
+- `defineEval`: declare the eval a file default-exports. The copy on the root, `testbud`, is deprecated: import it from here.
 - `triggerRate`: the trigger-rate battery.
 - `abTest`: the A/B battery.
+- `experimental_selectionMatrix`: the selection-matrix battery: which of a plugin's skills takes another's prompts.
 - `scorer`: attach an id, options and a schema to a scorer.
 - `aggregator`: the same for an aggregator.
 - `stat`: build a statistic that carries its own coverage.
 
 ### Runners (can spend money)
 
-- `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would.
-- `paid_judge`: grade one output against a rubric with a model, synchronously.
-- `paid_judged`: a check that grades the output against a rubric, for the older `runEval` shape. It takes an injectable judge that costs nothing.
-- `paid_claudeEvalDriver`: the Claude Code transport the older runners use by default.
+- `paid_runEval`: run an eval description from a script, exactly as `testbud eval` runs a file. `paid_runEval(def, { adapter })` runs it on another harness (`codexAdapter` from `testbud/harness/codex`), the choice `testbud eval --harness=` makes; without it the runs drive Claude Code. Returns an `EvalOutcome`: `{ kind: "passed" | "measured" | "failed" | "incomplete" | "skipped" | "refused" }`. Never throws on a failed run. It sets `process.exitCode` as `testbud eval` would. More kinds may be added, so a `switch` over `kind` keeps a `default`.
+- `paid_judge`: grade one output against a rubric with a model, synchronously. When the judge gives no verdict (it timed out, could not start, exited with an error or answered with no score), it throws `CannotTellError` with a `why` naming the cause. It never returns a 0 for an outage. Inside a scorer that throw makes the run a lost run, counted against `missing`, like `ctx.cannotTell(why)`.
+- `paid_judged`: a check that grades the output against a rubric, for the older `runEval` shape. It takes an injectable judge that costs nothing. A judge with no verdict makes the check `unknown`, never `fail`.
+- `paid_claudeEvalDriver` (deprecated): the Claude Code transport the older runners use by default. Only the older shape takes a driver; pick the harness with `{ adapter }` instead.
 - `experimental_outputStyleArms`: build the with and without arms of an output-style eval from the style file.
 
 ### Types
 
+- The description: `EvalDef`, every field `defineEval` takes.
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`.
-- The run: `Run`, `RunRequest`, `ShResult`, `AgentText`.
-- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`.
-- The verdict: `Stat`, `Joint`, `Claim`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
+- The run: `Run`, `RunRequest`, `ShResult`, `RunFile`, `AgentText`.
+- The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
+- The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `ClaimOptions`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.
 - The bill: `Bill`, `UsageSummary` (totals over every run, with the count that reported nothing).
 - The values: `RateValue`, `MetricValue`, `MeanValue`, `UsageValue`, `AbDeltaValue`, `Better`.
-- The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`.
+- The batteries: `TriggerRateOptions`, `TriggerCase`, `TriggerRequest`, `TriggerReport`, `TriggerWithFprReport`, `AbTestOptions`, `AbArm`, `ArmedCase`, `AbReport`, `Field`, `SelectionMatrixInput`, `SelectionCase`, `SelectionMatrixReport`.
 - A piece's options: `PieceMeta`, `PieceLabel`, `ParsedMeta`, `WithMeta`, `KeyData`, `KeySchema`, `KeyResult`, `KeyIssue`.
-- `EvalOutcome`, `AnyReport`, `JudgeOptions`, `JudgeResult`, `OutputStyleArms`.
+- `EvalOutcome`, `JudgeOptions`, `JudgeResult`, `OutputStyleArms`, and the deprecated `AnyReport` (the older shape's reports).
 - Skill ids: `SkillId` (this project's skill ids), `SkillIdOf` (the generated union, or `string` before `generate types` has run), `Register` (the interface `generate types` fills), `LiteralSkill` (one literal id is checked against them).
-- The older shape's readers and gates, described on [its page](eval-legacy.md): `ArmComparison`, `ArmRateGate`, `BaselineFile`, `DiffOptions`, `ImprovesGate`, `Interval`, `PowerGate`, `RateBound`, `RateGate`, `RegressionGate`, `TriggerDiff`, `TriggerRateGate`, `Verdict`.
+- The older shape's readers and gates, all deprecated, described on [its page](eval-legacy.md): `ArmComparison`, `ArmRateGate`, `BaselineFile`, `DiffOptions`, `ImprovesGate`, `Interval`, `PowerGate`, `RateBound`, `RateGate`, `RegressionGate`, `TriggerDiff`, `TriggerRateGate`, `Verdict`.
 
 ## The older shape (deprecated)
 
 An eval can still declare one measurement key, `runEval`, `measureTriggerRate`
 or `measureSelectionMatrix`, and gate its report with the readers `compare`,
 `assertImproves`, `assertRates` and `assertNoRegression`. The keys and the four readers keep working, are marked `@deprecated`, and are
-deleted at the next major. Their options, `experimental_workspace`,
+deleted in the major that removes the older eval shape. Their options, `experimental_workspace`,
 `experimental_regressionCases`, the significance and regression gates and their
-types are on [the older shape's page](eval-legacy.md). Moving a file over:
+types are on [the older shape's page](eval-legacy.md), with
+[what leaves and what replaces it](eval-legacy.md#what-leaves-with-the-older-shape). Moving a file over:
 [migrating an eval](migrating.md#migrating-an-eval-to-cases-task-score-and-report).

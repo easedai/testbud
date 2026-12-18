@@ -61,7 +61,9 @@ because importing such a file spends real money. Write `<name>.eval.mjs`:
 
 ```ts
 import { defineEval, paid_judge } from "testbud/eval";
-import { rate, summary } from "testbud/eval/score";
+import { experimental_skillFired, rate, summary } from "testbud/eval/score";
+
+const skillFired = experimental_skillFired("my-plugin:my-skill");
 
 export default defineEval({
   name: "my-skill-output", // names the lock
@@ -69,18 +71,18 @@ export default defineEval({
   trials: 6,
   model: "sonnet", // the default is haiku; measure on the model your users run
   task: (c) => ({ prompt: c.prompt, plugin: "./" }),
-  score: (run, ctx) => {
-    // a harness that cannot see skills fire is "cannot tell", never "did not fire"
-    if (!run.skills.observable) return ctx.cannotTell(run.skills.why);
-    const fired = run.skills.fired.some(
-      (s) => s.id === "my-plugin:my-skill" && !s.isError,
-    );
-    // paid_judge bills one model call (haiku by default) per run it grades
+  score: async (run, ctx) => {
+    // true only for a call that did not error; a harness that cannot see
+    // skills fire is "cannot tell" (not a boolean), never "did not fire"
+    const fire = await skillFired(run, ctx);
+    if (typeof fire !== "boolean") return fire;
+    // paid_judge bills one model call (haiku by default) per run it grades;
+    // a judge with no verdict throws, so the run is lost, never scored 0
     const judged = paid_judge({
       output: run.output,
       rubric: "the answer correctly does X and avoids Y",
     });
-    return fired && judged.pass; // it fired, and the output is good
+    return fire && judged.pass; // it fired, and the output is good
   },
   report: summary({ good: rate() }),
   assert: (r) => r.good.atLeast(0.8, (v) => v.rate), // ≥ 80% of trials

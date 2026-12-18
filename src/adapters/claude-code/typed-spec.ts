@@ -9,7 +9,9 @@
  * `claudeCodeDialect`, so authoring a spec with an invalid `purity`×`tools`
  * combination is a `tsc` error at EDIT TIME, before any testbud command runs:
  *
- *   import { experimental_agent } from "testbud/harness/claude-code";
+ *   import { experimental_agent as untyped, type AgentBuilder } from "testbud/spec";
+ *   import type { ClaudeCodeToolVocabulary } from "testbud/harness/claude-code";
+ *   const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary> = untyped;
  *
  *   experimental_agent({ purity: "pure", tools: ["Read", "Bash"] });
  *   //                                       ^^^^^^ tsc error — Bash side-effecting
@@ -67,6 +69,12 @@ export interface ClaudeCodeToolVocabulary extends ToolVocabulary {
  * root, so an author who picked this door would otherwise have no way to reach
  * them.
  *
+ * @deprecated Type the one builder instead: `const agent:
+ * AgentBuilder<ClaudeCodeToolVocabulary> = experimental_agent`, with
+ * `experimental_agent` and `AgentBuilder` from `testbud/spec`. The same
+ * compile-time purity check, and the harness is a type argument rather than an
+ * import path.
+ *
  * @experimental
  *
  * @beta
@@ -81,6 +89,12 @@ export const experimental_agent: AgentBuilder<ClaudeCodeToolVocabulary> =
  * {@link ClaudeCodeToolVocabulary}; it carries the same `.input` / `.step`
  * helpers, so one import is enough for one skill. The name may change in any
  * release.
+ *
+ * @deprecated Type the one builder instead: `const skill:
+ * SkillBuilder<ClaudeCodeToolVocabulary> = experimental_skill`, with
+ * `experimental_skill` and `SkillBuilder` from `testbud/spec`. The same
+ * compile-time purity check, and the harness is a type argument rather than an
+ * import path.
  *
  * @experimental
  *

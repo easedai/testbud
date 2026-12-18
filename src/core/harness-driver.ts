@@ -113,6 +113,15 @@ export interface SkillFire {
 }
 
 /**
+ * Whether skill `id` fired in `fired`: at least one activation with that id
+ * that did not come back as an error. An errored activation is an attempt, not
+ * a fire. The one definition of "fired", read by `check.skill` and the
+ * `experimental_skillFired` scorer, so the two never disagree.
+ */
+export const firedOk = (fired: readonly SkillFire[], id: string): boolean =>
+  fired.some((f) => f.id === id && !f.isError);
+
+/**
  * Which skills fired in a run — as the ADAPTER that parsed it can tell.
  *
  * Two different answers, kept apart by the type (make-the-distinction-a-type):
@@ -121,14 +130,23 @@ export interface SkillFire {
  * a skill that did not trigger.
  *
  * - `observable: true` — `fired` lists every activation seen, possibly none.
+ *   `inferred`, when present, says the list was deduced rather than read off
+ *   a skill-selection event (Codex: a read of the skill's `SKILL.md`), which
+ *   can be wrong in both directions; `caveat` is the sentence to print.
  * - `observable: false` — the adapter cannot tell; `harness` names it and `why`
  *   says what is missing (a run that was not streamed, a harness tier that
  *   captures no commands).
  *
+ * The two arms are fixed; fields may be added to either in a minor release.
+ *
  * @public
  */
 export type SkillFacts =
-  | { readonly observable: true; readonly fired: readonly SkillFire[] }
+  | {
+      readonly observable: true;
+      readonly fired: readonly SkillFire[];
+      readonly inferred?: { readonly caveat: string };
+    }
   | {
       readonly observable: false;
       readonly harness: string;
@@ -196,6 +214,7 @@ export interface DeclaredHook {
  *   says what is missing.
  *
  * `declared` is on both arms: what the copy registers, whatever was seen.
+ * The two arms are fixed; fields may be added to either in a minor release.
  *
  * @public
  */
@@ -214,7 +233,8 @@ export type HookFacts =
 
 /**
  * One observable-or-not fact. An older binary that lacks one field makes THAT
- * field unobservable, never an empty list.
+ * field unobservable, never an empty list. The two arms are fixed; fields may
+ * be added to either in a minor release.
  *
  * @public
  */

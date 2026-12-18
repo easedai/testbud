@@ -12,7 +12,7 @@ import type { Facts } from "../../core/harness-driver.js";
 // The stream's OTHER facts — the shell a call ran, which skills fired — live in
 // `trace-facts.ts`; re-exported here because this is the module the runners
 // already read Claude Code's stream through.
-export { bashCommandOf, streamSkillFacts } from "./trace-facts.js";
+export { bashCommandOf, streamSkillFacts, toolCallGap } from "./trace-facts.js";
 // What init says was loaded is a stream fact too (`harness-world.ts`).
 export { loadFacts, observeHooksWith } from "./harness-world.js";
 

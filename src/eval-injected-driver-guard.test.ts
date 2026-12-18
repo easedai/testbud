@@ -127,13 +127,16 @@ guardTest(
       `import { judge } from ${JSON.stringify(JUDGE)};\n` +
       `import { withTestbudRunner } from ${JSON.stringify(RUNNER)};\n` +
       `let codexErr = "";\n` +
-      `const verdict = await withTestbudRunner("eval-programmatic", async () => {\n` +
+      `let judgeErr = "";\n` +
+      `await withTestbudRunner("eval-programmatic", async () => {\n` +
       `  try { await paid_codexEvalDriver.runner({ task: "t", cwd: ".", timeoutMs: 1000 }); }\n` +
       `  catch (e) { codexErr = String(e); }\n` +
-      `  return judge({ rubric: "r", output: "o" });\n` +
+      // Past the guard the judge finds no CLI and throws "no verdict".
+      `  try { judge({ rubric: "r", output: "o" }); }\n` +
+      `  catch (e) { judgeErr = String(e); }\n` +
       `});\n` +
       `if (/running under/.test(codexErr)) { console.log("REFUSED-CODEX"); process.exit(1); }\n` +
-      `if (/running under/.test(verdict.reason)) { console.log("REFUSED-JUDGE"); process.exit(1); }\n` +
+      `if (/running under/.test(judgeErr)) { console.log("REFUSED-JUDGE"); process.exit(1); }\n` +
       `console.log("PAST-THE-GUARD");\n`;
     const r = run(write("direct.mjs", fixture));
     assert.match(r.out, /PAST-THE-GUARD/, r.out);

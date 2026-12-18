@@ -646,9 +646,14 @@ export default defineEval({
       },
     },
     task: (c) => ({ prompt: c.prompt }),
-    score: (run) => ({
-      marked: run.file("SKILL.md")?.includes("testbud:symbol") === true,
-    }),
+    score: (run, ctx) => {
+      const read = run.file("SKILL.md");
+      if (read.state === "unreadable") return ctx.cannotTell(read.why);
+      return {
+        marked:
+          read.state === "present" && read.text.includes("testbud:symbol"),
+      };
+    },
     baseline: "vanilla",
     treatment: "gated",
     better: { marked: "higher" },
@@ -662,7 +667,7 @@ export default defineEval({
 A delta's verdict is `better` or `worse`, and only when the test finds a
 signal: disjoint Wilson intervals for a boolean score, Welch's t-test for a
 number. Without a signal the delta is unmeasured and the claim over it is
-unknown, so the eval fails: raise `trials`. Each arm's mean cost and duration
+unknown, so the eval ends incomplete (exit `3`): raise `trials`. Each arm's mean cost and duration
 are in the report (`r.usage.vanilla.cost`).
 
 > **Testing _one_ skill with no on/off variant?** Don't force an A/B: score the

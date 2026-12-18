@@ -42,8 +42,7 @@ import {
 } from "../../dist/experimental-emit.js";
 // A real model is spawned only inside a testbud runner (testbud#586): the run
 // goes through the programmatic door, which prints the report itself.
-import { defineEval } from "../../dist/entries/index.js";
-import { paid_runEval } from "../../dist/entries/eval.js";
+import { defineEval, paid_runEval } from "../../dist/entries/eval.js";
 
 const skillDir = resolve(process.argv[2] ?? "");
 const trials = Number(process.argv[3] ?? 3);

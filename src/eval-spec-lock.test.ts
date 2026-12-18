@@ -11,8 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Result from "effect/Result";
 
+import type { RunRequest } from "./core/eval-kit/run.js";
 import {
   EVAL_SPEC_LOCK,
+  KIT_PLAN_LOCK_SPEC,
+  kitLockValue,
   SELECTION_MATRIX_LOCK_SPEC,
   TRIGGER_RATE_LOCK_SPEC,
 } from "./eval-spec-lock.js";
@@ -304,4 +307,37 @@ test("outcome: a spec the encoder refuses is refused before the first run", asyn
   });
   expect(rec.calls).toEqual([]);
   expect(readLock(join(dir, "locks"), "outcome")).toBeNull();
+});
+
+describe("a six-concept request's plugin dirs", () => {
+  /** The plan hash of one request. */
+  const planHash = (request: RunRequest): string =>
+    hashOf(
+      KIT_PLAN_LOCK_SPEC,
+      kitLockValue({
+        plan: { cases: [{}], requests: [request], trials: 1 },
+        missing: 0,
+        pieces: {
+          score: { id: null, key: null },
+          report: { id: null, key: null },
+        },
+      }),
+    );
+
+  test("one dir hashes the same written as a string or a list of one", () => {
+    // Guards: a lock recorded with `plugin: "./a"` stays valid when the task writes `plugin: ["./a"]`.
+    expect(planHash({ prompt: "p", plugin: ["./a"] })).toBe(
+      planHash({ prompt: "p", plugin: "./a" }),
+    );
+  });
+
+  test("several dirs hash by each dir, in order", () => {
+    const two = planHash({ prompt: "p", plugin: ["./a", "./b"] });
+    // Guards: a second plugin moves the hash, and is never dropped as unhashable.
+    expect(two).not.toMatch(/^refused/);
+    expect([
+      two === planHash({ prompt: "p", plugin: "./a" }),
+      two === planHash({ prompt: "p", plugin: ["./b", "./a"] }),
+    ]).toEqual([false, false]);
+  });
 });

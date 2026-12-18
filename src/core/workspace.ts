@@ -11,6 +11,8 @@
  * A repository as the world of every trial.
  *
  * @experimental
+ * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface RepoWorkspace {
@@ -35,6 +37,8 @@ export interface RepoWorkspace {
  * starts. Present exactly when the spec sets `experimental_workspace`.
  *
  * @experimental
+ * @deprecated Part of the older eval shape; no cases/task/score/report replacement yet: docs/api/eval-legacy.md lists it.
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface TrialWorkspaceView {

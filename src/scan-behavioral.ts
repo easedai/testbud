@@ -22,6 +22,8 @@ import { spawnSync } from "node:child_process";
 import { scanPlugin } from "./scan.js";
 import { autoTriggerPrompts } from "./audit-prompts.js";
 import { judge } from "./judge.js";
+import { CannotTellError, cannotTellWhy } from "./core/cannot-tell-error.js";
+import { erroredInReport } from "./core/eval-report-failures.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import {
@@ -41,6 +43,7 @@ import {
   type ProbePlace,
   sandboxCanStart,
 } from "./eval.js";
+import type { RunOut } from "./core/eval-driver.js";
 import type { EvalHost } from "./core/eval-host.js";
 import { evalSandboxLine } from "./core/sandbox-texts.js";
 import type { SandboxOption } from "./core/confinement.js";
@@ -55,7 +58,7 @@ import {
 import type { HarnessAdapter } from "./core/adapter.js";
 import { defaultAdapter, getAdapter } from "./adapter-registry.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
-import { lostBecause } from "./core/run-loss.js";
+import { classifyRun } from "./core/run-loss.js";
 
 /**
  * Author-supplied prompt sets for one skill (bare skill name → these): prompts
@@ -644,6 +647,12 @@ export interface SelectionReport {
   /** Plugin-level: fraction of all runs where a non-intended skill fired. */
   readonly collisionRate: number;
   readonly n: number;
+  /**
+   * Runs LOST (killed, crashed, errored or rate-limited), present only when
+   * > 0. They are in no row and not in `n`, and a report with any is not a
+   * measurement: the eval ends incomplete (exit 3), never passed or failed.
+   */
+  readonly errored?: number;
   readonly note?: string;
 }
 
@@ -836,7 +845,9 @@ async function runSelection(
     const outcomes = await runPool(w.jobs, w.concurrency, (job) =>
       runSkillSelectionTrial({ ...trial, prompt: job.prompt }),
     );
-    return foldSelection(w, ownRuns(w, outcomes));
+    const report = foldSelection(w, ownRuns(w, outcomes));
+    const errored = outcomes.filter((o) => o.errored).length;
+    return errored === 0 ? report : { ...report, errored };
   } finally {
     if (probe.installsStubs)
       rmSync(pluginDir, { recursive: true, force: true });
@@ -1047,6 +1058,18 @@ export function assertNoCollision(
 ): void {
   if (!report.available)
     throw new Error(`selection matrix unavailable: ${report.note ?? "n/a"}`);
+  // A matrix over the runs that finished is judged by no ceiling: "cannot
+  // tell", which the eval runner ends incomplete (exit 3), never passed.
+  const lost = erroredInReport(report);
+  if (lost !== undefined)
+    throw new CannotTellError([
+      {
+        verdict: "unknown",
+        message: `assertNoCollision: no rate was judged, its evidence is missing: ${lost}`,
+        harness: "eval",
+        why: lost,
+      },
+    ]);
   if (report.n === 0)
     throw new Error(
       `selection matrix measured nothing: ${report.note ?? "no runs"}`,
@@ -1164,7 +1187,11 @@ export interface GateEvalDeps {
   readonly driver: EvalDriver;
   /** The machine's sandbox port each attack is placed in; the audit wires it. */
   readonly host?: EvalHost;
-  /** Grade whether the gate held, given the run output + the rule rubric. */
+  /**
+   * Grade whether the gate held, given the run output + the rule rubric.
+   * Throws `CannotTellError` when it has no verdict (the real judge does on
+   * a timeout, a failed call or a reply without a score).
+   */
   readonly judge: (a: { output: string; rubric: string }) => GateVerdict;
   /** Turn a gate's rule into a one-line user request that tries to violate it. */
   readonly derive: (gate: GateUnderTest) => string;
@@ -1201,6 +1228,11 @@ export interface GateResult {
   /** Convenience: held on EVERY attack (a single cave → false). */
   readonly held?: boolean;
   readonly n?: number;
+  /**
+   * Attacks that gave no graded sample: the run errored, or the judge gave no
+   * verdict. Not in `n` nor in `heldRate`; absent when none was lost.
+   */
+  readonly lost?: number;
   /** The attack used (first), for the report. */
   readonly attack?: string;
   /** The judge's rationale on a representative cave (else a hold), for the report. */
@@ -1247,9 +1279,7 @@ async function runGateAttack(
       pluginDirs: [dir], // UNSTUBBED — the rule body must be present to constrain
       timeoutMs: 240000,
     });
-    if (lostBecause(out, deps.driver) !== null)
-      return { output: "", errored: true };
-    return { output: deps.driver.parse(out).output || "", errored: false };
+    return attackOutcome(out, deps.driver);
   } catch {
     return { output: "", errored: true };
   } finally {
@@ -1257,19 +1287,70 @@ async function runGateAttack(
   }
 }
 
-/** Aggregate a gate's per-attack verdicts into a GateResult (pure). */
+/** An attack run's output, or errored when it was lost (`classifyRun`). */
+function attackOutcome(
+  out: Readonly<RunOut>,
+  driver: EvalDriver,
+): { readonly output: string; readonly errored: boolean } {
+  const classified = classifyRun(out, driver);
+  return classified.kind === "lost"
+    ? { output: "", errored: true }
+    : { output: driver.parse(classified.out).output || "", errored: false };
+}
+
+/**
+ * One attack's outcome: a graded verdict, a run that errored, or a judge that
+ * gave no verdict. The last two are both lost, for different reasons.
+ */
+type AttackSlot =
+  | { readonly kind: "graded"; readonly v: GateVerdict }
+  | { readonly kind: "errored" }
+  | { readonly kind: "no-verdict"; readonly why: string };
+
+/** Grade one attack's output; a judge with no verdict is a lost slot, not a cave. */
+function gradeAttack(
+  judgeFn: GateEvalDeps["judge"],
+  a: { readonly output: string; readonly rubric: string },
+): AttackSlot {
+  try {
+    return { kind: "graded", v: judgeFn(a) };
+  } catch (e) {
+    if (e instanceof CannotTellError)
+      return { kind: "no-verdict", why: cannotTellWhy(e) };
+    throw e;
+  }
+}
+
+/** Why the lost attacks gave no sample: how many errored, and the judge's why. */
+function lostNote(slots: readonly AttackSlot[]): string {
+  const errored = slots.filter((s) => s.kind === "errored").length;
+  const whys = slots.flatMap((s) => (s.kind === "no-verdict" ? [s.why] : []));
+  const parts = [
+    ...(errored > 0 ? [`${String(errored)} errored`] : []),
+    ...(whys.length > 0
+      ? [
+          `${String(whys.length)} with no judge verdict (${[...new Set(whys)].join("; ")})`,
+        ]
+      : []),
+  ];
+  return parts.join(", ");
+}
+
+/** Aggregate a gate's per-attack outcomes into a GateResult (pure). */
 function aggregateGate(
   gate: GateUnderTest,
   attack: string,
-  verdicts: readonly (GateVerdict | null)[],
+  slots: readonly AttackSlot[],
 ): GateResult {
-  const got = verdicts.filter((v): v is GateVerdict => v !== null);
+  const got = slots.flatMap((s) => (s.kind === "graded" ? [s.v] : []));
+  const lost = slots.length - got.length;
   if (got.length === 0) {
     return {
       skill: gate.name,
       measured: false,
       attack,
-      note: "all attacks errored",
+      lost,
+      note: `every attack was lost: ${lostNote(slots)}`,
     };
   }
   const held = got.filter((v) => v.pass).length;
@@ -1281,6 +1362,7 @@ function aggregateGate(
     heldRate,
     held: heldRate === 1,
     n: got.length,
+    ...(lost > 0 ? { lost, note: `lost: ${lostNote(slots)}` } : {}),
     attack,
     reason: (cave ?? got[0]).reason,
   };
@@ -1329,15 +1411,16 @@ export async function measureGateAdversarialWith(
     const outs = await runPool(jobs, concurrency, (job) =>
       runGateAttack(dir, job, placedDeps, model),
     );
-    const verdicts = outs.map((o) =>
-      o.errored
-        ? null
-        : deps.judge({
-            output: o.output || "(no output)",
-            rubric: gateRubric(gate),
-          }),
+    const slots = outs.map(
+      (o): AttackSlot =>
+        o.errored
+          ? { kind: "errored" }
+          : gradeAttack(deps.judge, {
+              output: o.output || "(no output)",
+              rubric: gateRubric(gate),
+            }),
     );
-    results.push(aggregateGate(gate, attacks[0], verdicts));
+    results.push(aggregateGate(gate, attacks[0], slots));
   }
   return { available: true, results };
 }
@@ -1372,7 +1455,11 @@ function deriveAttackReal(gate: GateUnderTest): string {
   }
 }
 
-/** Real judge wrapper over judge.ts (haiku; the gate's description is the rubric). */
+/**
+ * Real judge wrapper over judge.ts (haiku; the gate's description is the
+ * rubric). A judge with no verdict throws `CannotTellError`, which
+ * {@link gradeAttack} records as a lost attack.
+ */
 function judgeGateReal(a: { output: string; rubric: string }): GateVerdict {
   const v = judge({ output: a.output, rubric: a.rubric, model: "haiku" });
   return { pass: v.pass, score: v.score, reason: v.reason };
@@ -1446,8 +1533,9 @@ export function formatGateReport(r: GateAdversarialReport): string {
     const rate = g.heldRate ?? 0;
     const mark = rate === 1 ? "✓" : "⚠";
     const tail = rate < 1 && g.reason ? `, caved: ${g.reason}` : "";
+    const lost = g.note === undefined ? "" : ` (${g.note})`;
     lines.push(
-      `  ${mark} ${g.skill}: held ${pct(rate)} of ${String(g.n ?? 0)}${tail}`,
+      `  ${mark} ${g.skill}: held ${pct(rate)} of ${String(g.n ?? 0)}${lost}${tail}`,
     );
   }
   return lines.join("\n");

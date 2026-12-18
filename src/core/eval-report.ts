@@ -31,6 +31,8 @@ export interface CheckJSON {
 /**
  * Per-metric summary statistics across an arm's runs.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface MetricStat {
@@ -62,6 +64,8 @@ export interface MetricStat {
 /**
  * Aggregated cost / latency / tokens across an arm's runs.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface ArmUsage {
@@ -92,6 +96,8 @@ export interface ArmUsage {
  * significance stats, usage and the evidence that the context reached the model.
  * Read it from `EvalReport.arms`.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface ArmReport {
@@ -115,6 +121,14 @@ export interface ArmReport {
    */
   readonly context?: readonly ContextEvidence[];
   /**
+   * The trials whose scoring could not tell (a judge that gave no verdict, a
+   * check the run carries no evidence for), with why. A lost trial is not in
+   * `runs`/`metrics`/`stats` (its cost still is in `usage`), and a report
+   * that has one is not a measurement: no lock is written and the eval fails.
+   * Absent when no trial was lost.
+   */
+  readonly lost?: readonly { readonly trial: number; readonly why: string }[];
+  /**
    * The plugin namespace this arm's skills installed under — the `<plugin>`
    * half of the `<plugin>:<skill>` id a `skill()` check matches. Absent when
    * the arm installed nothing (no plugin extension). Reported because the
@@ -129,6 +143,8 @@ export interface ArmReport {
  * whether a budget cap stopped the run. Pass it to `compare`, `assertRates` or
  * the baseline readers to turn a run into a verdict.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface EvalReport {
@@ -219,6 +235,8 @@ export interface EvalReport {
  * them solved the case, and the trials left unscored for integrity.
  *
  * @experimental
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface CaseArmResult {
@@ -236,6 +254,8 @@ export interface CaseArmResult {
  * replayed lock prints from it, so it shows what was measured.
  *
  * @experimental
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface CaseResult {
@@ -268,6 +288,8 @@ export interface CaseResult {
 /**
  * Per-prompt trigger result: how many of its trials fired.
  *
+ * @deprecated Part of the older eval shape; use `triggerRate` from "testbud/eval" (`TriggerRateOptions`, `TriggerReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface PromptTriggerStat {
@@ -283,6 +305,8 @@ export interface PromptTriggerStat {
  * should match (recall) and, when irrelevant prompts were given, on ones it
  * should not. Gate it with `assertRates` or diff two runs with `compare`.
  *
+ * @deprecated Part of the older eval shape; use `triggerRate` from "testbud/eval" (`TriggerRateOptions`, `TriggerReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export interface TriggerRateReport {
@@ -325,10 +349,10 @@ export interface TriggerRateReport {
    */
   readonly namespace?: string;
   /**
-   * Runs EXCLUDED because the turn errored / was rate-limited (detected by the
-   * driver's `runError`), present only when > 0. These are NOT counted in `n` or
-   * as misses — so `rate` reflects only valid runs. A large `errored` relative to
-   * `n` means the measurement is thin (e.g. a Codex usage limit was hit); re-run.
+   * Runs LOST (the timeout killed them, they crashed, the turn errored or was
+   * rate-limited, or `fired` could not tell), present only when > 0. They are
+   * NOT counted in `n` or as misses, and a report with any is not a
+   * measurement: the eval ends incomplete (exit 3), never passed or failed.
    */
   readonly errored?: number;
   /** Cost / tokens SPENT across all runs (relevant + irrelevant) — feeds the cost summary. */

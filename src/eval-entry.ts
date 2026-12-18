@@ -9,9 +9,8 @@
 import { type EvalKind, type RemovedEvalKind } from "./eval-define.js";
 import type { EvalReport, TriggerRateReport } from "./eval.js";
 import {
+  lostEvidenceIn,
   unansweredInReport,
-  contextInReport,
-  unscoredInReport,
 } from "./core/eval-report-failures.js";
 import { parseToolStubs } from "./core/eval-spec-parse.js";
 import { EvalSpecRefusalError } from "./core/regression-case-entries.js";
@@ -28,6 +27,8 @@ import type { SelectionReport } from "./scan-behavioral.js";
  * Every report an eval can produce: an A/B report, a trigger-rate report, or a
  * skill-selection report.
  *
+ * @deprecated Part of the older eval shape; the cases/task/score/report form's report is what its `report` aggregator builds (`abTest` returns `AbReport`).
+ * Removed in the major that removes the older eval shape.
  * @public
  */
 export type AnyReport = EvalReport | TriggerRateReport | SelectionReport;
@@ -97,23 +98,36 @@ export function unansweredFailure(
 }
 
 /**
- * Why a finished run fails before its `assert` runs — with the exit code — or
- * undefined. Two reasons: it ran ZERO trials (exit 1; the check every file used
- * to hand-write), or a stub call went unanswered (exit 2). Pure.
+ * Why a finished run ends before its `assert` runs, as a tagged value.
+ * `incomplete`: its evidence is missing (a trial or run lost, or left
+ * unscored, in any report kind), so no claim was judged, the same ending a
+ * six-concept eval gives a lost run.
+ * `failed`, with the exit code: it ran ZERO trials (exit 1; the check every
+ * file used to hand-write), or a stub call went unanswered (exit 2).
  */
+export type RunFailure =
+  | { readonly kind: "incomplete"; readonly message: string }
+  | {
+      readonly kind: "failed";
+      readonly code: number;
+      readonly message: string;
+    };
+
+/** Why a finished run ends before its `assert` runs, or undefined. Pure. */
 export function runFailure(
   file: string,
   kind: EvalKind,
   report: AnyReport,
   spec: unknown,
-): { readonly code: number; readonly message: string } | undefined {
+): RunFailure | undefined {
   // Checked before the zero-runs line: a run whose every trial missed its
   // instruction files has zero scored runs, and this is the reason why.
   const integrity = integrityFailure(report);
   if (integrity !== undefined)
-    return { code: 1, message: `✗ ${file}: ${integrity}` };
+    return { kind: "incomplete", message: `✗ ${file}: ${integrity}` };
   if (runsIn(report) === 0)
     return {
+      kind: "failed",
       code: 1,
       message: `✗ ${file}: no runs executed (0 trials completed).`,
     };
@@ -122,22 +136,21 @@ export function runFailure(
   return unansweredFailure(kind, report, spec) === undefined
     ? undefined
     : {
+        kind: "failed",
         code: UNANSWERED_STUB_EXIT_CODE,
         message: `✗ ${file}: stub call(s) went unanswered (listed above) — the report is not a measurement.`,
       };
 }
 
 /**
- * Why a `runEval` report's trials are not scored, or undefined: an
- * instruction file missed the model's request, or a regression case's tree
- * could not be scored as the agent left it. Pure.
+ * Why a report's evidence is missing, or undefined (`lostEvidenceIn`, the one
+ * rule `assertRates` reads too): a `runEval` trial whose instruction files
+ * missed the request, whose tree could not be scored, or that was lost; a
+ * trigger-rate or selection run that was lost. The older shapes declare no
+ * `missing` share, so one lost run is beyond it. Pure.
  */
 function integrityFailure(report: AnyReport): string | undefined {
-  if (!isEvalReport(report)) return undefined;
-  const context = contextInReport(report);
-  return context === undefined
-    ? unscoredInReport(report)
-    : `an instruction file missed the model's request — those trials are not scored.\n${context}`;
+  return lostEvidenceIn(report);
 }
 
 /**
@@ -190,8 +203,8 @@ export function notADescriptionMessage(file: string, why: string): string {
   return (
     `${head}\n` +
     `  An eval file must default-export a description:\n` +
-    `      import { defineEval } from "testbud";\n` +
-    `      export default defineEval({ measureTriggerRate: { …spec… }, assert: (r) => … });\n` +
+    `      import { defineEval } from "testbud/eval";\n` +
+    `      export default defineEval({ cases, task, score, report, assert: (r) => … });\n` +
     `  It must NOT run the eval in the module body — importing such a file spends real\n` +
     `  money, which is why that shape was removed. See docs/harness-testing.md § Eval files.`
   );

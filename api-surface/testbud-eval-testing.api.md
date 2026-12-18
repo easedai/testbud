@@ -4,11 +4,41 @@
 
 ```ts
 
+// Warning: (ae-forgotten-export) The symbol "ScoreContext" needs to be exported by the entry point testing.d.ts
+//
+// @public
+export const fakeContext: <C>(c: C, trial?: number) => ScoreContext<C>;
+
+// Warning: (ae-forgotten-export) The symbol "InputReader" needs to be exported by the entry point testing.d.ts
+//
+// @public
+export function fakeIo(input?: FakeIoInput): InputReader;
+
+// @public
+export interface FakeIoInput {
+    readonly files?: {
+        readonly [path: string]: string;
+    };
+    readonly plugin?: string;
+    readonly skillIds?: readonly string[];
+    readonly skills?: readonly string[];
+}
+
+// Warning: (ae-forgotten-export) The symbol "Run" needs to be exported by the entry point testing.d.ts
+//
+// @public
+export function fakeRun(partial?: FakeRunInput): Run;
+
+// @public
+export type FakeRunInput = Partial<Omit<Run, "output">> & {
+    readonly output?: string;
+};
+
 // Warning: (ae-forgotten-export) The symbol "Aggregator" needs to be exported by the entry point testing.d.ts
 // Warning: (ae-forgotten-export) The symbol "Sample" needs to be exported by the entry point testing.d.ts
 // Warning: (ae-forgotten-export) The symbol "Dropped" needs to be exported by the entry point testing.d.ts
 //
-// @beta
+// @public
 export function runReport<V, R, C>(agg: Aggregator<V, R, C>, samples: readonly Sample<C, V>[], dropped: readonly Dropped<C>[]): R;
 
 // (No @packageDocumentation comment for this package)

@@ -15,7 +15,9 @@
 
 /**
  * A fact the harness reported for one run, or why it reported none. Narrow on
- * `state` before reading `value`; an `unreported` field is never a 0.
+ * `state` before reading `value`; an `unreported` field is never a 0. New
+ * states may be added in a minor release, so a `switch` over `state` keeps a
+ * `default` branch.
  *
  * @public
  */

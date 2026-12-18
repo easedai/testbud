@@ -67,12 +67,14 @@
  *
  * An eval is also described as its parts — `defineEval({ cases, trials, task,
  * score, report, assert })` — built from `scorer`, `aggregator` and `stat`, or
- * spread from a battery: `abTest` (two arms, field by field) and `triggerRate`
- * (does a skill fire). Every number in such a report is a `Stat`, which is
- * unmeasured rather than 0 when no run was scored. The kit is free: it builds
- * a description, and only `testbud eval` or `paid_runEval` runs it. It
- * replaces the `runEval` and `measureTriggerRate` keys and the four readers;
- * those keep working, are `@deprecated`, and are deleted at the next major.
+ * spread from a battery: `abTest` (two arms, field by field), `triggerRate`
+ * (does a skill fire) and `experimental_selectionMatrix` (which of a plugin's
+ * skills takes another's prompts). Every number in such a report is a `Stat`,
+ * which is unmeasured rather than 0 when no run was scored. The kit is free: it
+ * builds a description, and only `testbud eval` or `paid_runEval` runs it. It
+ * replaces the `runEval`, `measureTriggerRate` and `measureSelectionMatrix`
+ * keys and the four readers; those keep working, are `@deprecated`, and are
+ * deleted in the major that removes the older eval shape.
  *
  * The old report TYPES are not here: they are declared in core and exported from
  * the root, because `defineEval` and `testbudMatchers` speak them too, and one
@@ -82,6 +84,7 @@
  * on `testbud/harness/codex`, and `measureSelectionMatrix` / `assertNoCollision` on
  * `testbud/harness/claude-code`, because those surfaces are chosen by harness.
  */
+import type { HarnessAdapter } from "../core/adapter.js";
 import { withTestbudRunner } from "../core/eval-load-phase.js";
 import type {
   EvalDefinition,
@@ -116,6 +119,26 @@ import { evalKitMachine } from "../host/eval-kit-machine.io.js";
 
 /* eslint-disable no-redeclare -- TypeScript function overloads (the base no-redeclare rule, unlike @typescript-eslint/no-redeclare, flags them) */
 /**
+ * Run a six-concept eval DESCRIPTION (`defineEval({ cases, task, score,
+ * report, … })`) as `testbud eval` runs it. Spends money. A claim that is not
+ * TRUE ends `failed` (exit 1) and missing evidence ends `incomplete` (exit 3),
+ * with `process.exitCode` set as `testbud eval` would exit.
+ *
+ * It runs on Claude Code unless `options.adapter` names another harness:
+ * `paid_runEval(def, { adapter: codexAdapter })` with `codexAdapter` from
+ * `testbud/harness/codex`, the same choice `testbud eval --harness=codex` makes.
+ *
+ * @public
+ */
+export function paid_runEval<C, V, R>(
+  definition: KitEvalDefinition<C, V, R>,
+  options?: {
+    readonly trials?: number;
+    /** The harness the runs drive: Claude Code when absent. */
+    readonly adapter?: HarnessAdapter;
+  },
+): Promise<EvalOutcome<R>>;
+/**
  * Run one eval DESCRIPTION — the value `defineEval({ … })` returns, which an
  * eval file default-exports — exactly as `testbud eval` runs that file: the
  * same report printed, the same failures, the same `assert`. Spends money.
@@ -135,29 +158,24 @@ import { evalKitMachine } from "../host/eval-kit-machine.io.js";
  * not a security boundary; what it stops and what it does not is in
  * https://github.com/zernie/testbud/blob/main/docs/safety.md
  *
+ * @deprecated This overload runs the older `runEval` / `measureTriggerRate` /
+ * `measureSelectionMatrix` shape. Describe the eval as `defineEval({ cases,
+ * task, score, report })` (or spread `triggerRate` / `abTest` into it) and
+ * pass that. Removed in the major that removes the older eval shape.
  * @public
  */
 export function paid_runEval(
   definition: { [K in EvalKind]: EvalDefinition<K> }[EvalKind],
   options?: { readonly trials?: number },
 ): Promise<EvalOutcome>;
-/**
- * Run a six-concept eval DESCRIPTION (`defineEval({ cases, task, score,
- * report, … })`) as `testbud eval` runs it, on the default harness. Spends
- * money. Missing evidence and a claim that is not TRUE both end `failed`,
- * with `process.exitCode` set as above.
- *
- * @public
- */
-export function paid_runEval<C, V, R>(
-  definition: KitEvalDefinition<C, V, R>,
-  options?: { readonly trials?: number },
-): Promise<EvalOutcome<R>>;
 export function paid_runEval(
   definition:
     | { [K in EvalKind]: EvalDefinition<K> }[EvalKind]
     | KitEvalDefinition<unknown, unknown, unknown>,
-  options: { readonly trials?: number } = {},
+  options: {
+    readonly trials?: number;
+    readonly adapter?: HarnessAdapter;
+  } = {},
 ): Promise<EvalOutcome<unknown>> {
   /* eslint-enable no-redeclare */
   return withTestbudRunner("eval-programmatic", async () => {
@@ -169,18 +187,29 @@ export function paid_runEval(
       host: evalHost,
       viewOf: diskView,
       notADescription: notADescription,
-      // A cases/task/score/report eval runs on the default harness, its
-      // trees laid out on this machine.
-      adapter: defaultAdapter,
+      // A cases/task/score/report eval runs on the harness the caller names,
+      // else the default one, its trees laid out on this machine.
+      adapter: options.adapter ?? defaultAdapter,
       machine: evalKitMachine,
     });
-    if (outcome.kind === "failed" || outcome.kind === "refused")
-      // The door's contract, at the composition root: the caller's script fails
-      // without its process being ended under it, as Vitest's `startVitest` does.
-      // eslint-disable-next-line functional/immutable-data
-      process.exitCode = publicExitCodeOf(outcome);
+    failTheCaller(outcome);
     return outcome;
   });
+}
+
+/**
+ * The door's contract, at the composition root: on a failure the caller's
+ * script fails without its process being ended under it, as Vitest's
+ * `startVitest` does.
+ */
+function failTheCaller(outcome: EvalOutcome<unknown>): void {
+  if (
+    outcome.kind === "failed" ||
+    outcome.kind === "incomplete" ||
+    outcome.kind === "refused"
+  )
+    // eslint-disable-next-line functional/immutable-data
+    process.exitCode = publicExitCodeOf(outcome);
 }
 
 /** The refusal for a value that is not a description: the v-next migration. */
@@ -188,8 +217,8 @@ function notADescription(why: string): string {
   return (
     `✗ paid_runEval: ${why}\n` +
     `  paid_runEval takes the description an eval file exports, not a spec (testbud#586):\n` +
-    `      import { defineEval } from "testbud";\n` +
-    `      await paid_runEval(defineEval({ runEval: { …the spec you passed… } }));\n` +
+    `      import { defineEval } from "testbud/eval";\n` +
+    `      await paid_runEval(defineEval({ cases, task, score, report }));\n` +
     `  See docs/api/migrating.md § Migrating to v57.`
   );
 }
@@ -239,7 +268,7 @@ export type { AnyReport } from "../eval-entry.js";
  * gained and lost.
  *
  * @deprecated Read the `Stat`s a `defineEval` report holds (`abTest` puts the
- * per-metric verdict in `report.deltas`). Deleted at the next major.
+ * per-metric verdict in `report.deltas`). Deleted in the major that removes the older eval shape.
  * @public
  */
 export const compare: {
@@ -259,7 +288,7 @@ export const compare: {
  * Gate a report against a committed baseline file; `update: true` records it.
  *
  * @deprecated Gate in the `assert` of a `defineEval`, on the report's `Stat`s.
- * Deleted at the next major.
+ * Deleted in the major that removes the older eval shape.
  * @public
  */
 export const assertNoRegression: (
@@ -278,7 +307,7 @@ export type { RateBound } from "../eval-rate-bound.js";
  * Gate one arm improving on another on a metric.
  *
  * @deprecated Gate in the `assert` of a `defineEval`: `abTest` puts the
- * verdict per metric in `report.deltas`. Deleted at the next major.
+ * verdict per metric in `report.deltas`. Deleted in the major that removes the older eval shape.
  * @public
  */
 export const assertImproves: (report: EvalReport, opts: ImprovesGate) => void =
@@ -289,8 +318,8 @@ export type { ImprovesGate } from "../eval-improves.js";
  * Gate an arm's checks, or a trigger-rate report's firing, on a rate.
  *
  * @deprecated Gate in the `assert` of a `defineEval`, on the rate `Stat`s its
- * report holds (`triggerRate` puts the firing rate in `report.rate`). Deleted
- * at the next major.
+ * report holds (`triggerRate` puts the firing rate in `report.rate`). Deleted in
+ * the major that removes the older eval shape.
  * @public
  */
 export const assertRates: {
@@ -347,11 +376,17 @@ export { scorer, aggregator } from "../core/eval-kit/def.js";
 export { stat } from "../core/eval-kit/stat-build.js";
 export type {
   AgentText,
+  RunFile,
   Run,
   RunRequest,
   ShResult,
 } from "../core/eval-kit/run.js";
-export type { Aggregator, ScoreContext, Scorer } from "../core/eval-kit/def.js";
+export type {
+  Aggregator,
+  EvalDef,
+  ScoreContext,
+  Scorer,
+} from "../core/eval-kit/def.js";
 export type { Bill, UsageSummary } from "../core/eval-kit/bill.js";
 export type { CannotTell, Scored } from "../core/eval-kit/cannot-tell.js";
 export type { Coverage } from "../core/eval-kit/stat-store.js";
@@ -373,8 +408,9 @@ export type {
 export type { Stat } from "../core/eval-kit/stat.js";
 export type { Joint } from "../core/eval-kit/stat.js";
 export type { Claim, ClaimOptions } from "../core/eval-kit/claim.js";
+export type { Claims } from "../core/eval-kit/gate-types.js";
 export type { CoverageCounts } from "../core/eval-kit/stat-store.js";
-export type { DropReason } from "../core/eval-kit/samples.js";
+export type { DropReason, RunLoss } from "../core/eval-kit/samples.js";
 export type { StatFn } from "../core/eval-kit/stat-build.js";
 export type {
   KeyIssue,
@@ -409,3 +445,9 @@ export type {
   TriggerRateOptions,
   TriggerWithFprReport,
 } from "../eval-trigger-rate.js";
+export { experimental_selectionMatrix } from "../eval-selection-matrix.js";
+export type {
+  SelectionCase,
+  SelectionMatrixInput,
+  SelectionMatrixReport,
+} from "../eval-selection-matrix.js";
