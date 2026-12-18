@@ -85,6 +85,30 @@ The strategic calls behind the current site. Update this section when a directio
 changes — it's the design doc, not just a style guide. Each is a decision that cost
 real iteration to reach; don't silently undo one.
 
+- **FIVE SECTIONS, ONE PATTERN, IN THE ORDER THE HERO PROMISES.** Hero → Try
+  (`#try`, the audit demo) → Tests (`#tests`) → Evals (`#evals`) → Start
+  (`#start`). The hero's audit/test/eval list IS the table of contents and links
+  to them in that order, and "Start with an audit" lands on the demo, second, not
+  at three quarters of a phone's scroll. Every section is the one `Section`
+  component (`site/src/components/Section.tsx`): a full-width band alternating
+  white and zinc-50 with no border lines and no saturated fill, the 1180px column
+  with `px-6`, `py-16` on a phone and `py-24` wide, ONE H2 stated as a
+  sentence-case sentence at one size, a lead of at most two lines, ONE example in
+  the shared dark terminal card, at most ONE "→" link. The command is ONE
+  component (`CommandBlock`), the same in the hero and in Start. WHY: a cold-visitor
+  review found the old page misleading by structure: the demo came last, Tests and
+  Evals were a full-bleed split with a saturated blue half and one-word headings at
+  their own size, and each section was built differently. Don't bring back a
+  split, a coloured half, a section heading at another size, or an orphan line
+  between sections (a "Test or eval?" strip, an "Experimental:" aside): a line
+  that belongs to no section goes in the nearest section's lead or in the footer.
+- **THE GUIDES LIVE IN THE FOOTER, NOWHERE ELSE.** The footer is the one sitemap:
+  guides by feature, common problems, all guides, the experimental compiled hooks,
+  the project links. A link block mid-page reads as the end of the page, and the
+  page then goes on. Main stays near a dozen links.
+- **LINT IS ONE LINE IN THE DEMO, NOT A SECTION.** "The same checks fail CI:
+  `npx testbud lint`" plus one link. The page is audit-first like the project, so
+  no `.spec.ts` + `compile` example leads anything here.
 - **THE DEFAULT DEMO MUST SHOW A CATCH — lead with a real low grade, never a wall of
   A's.** The `FEATURED` chips are a genuine low-to-high scale on RECOGNIZABLE
   repos (graded 2026-11-27: davila7/claude-code-templates C, disler/claude-code-hooks-mastery
@@ -104,8 +128,8 @@ real iteration to reach; don't silently undo one.
   public grades of public artifacts). Bake the report to `site/src/demo/reports/` and
   wire it into `FEATURED`. Model-tier findings stay OUT of the browser demo: it is
   deterministic-only by design (see the in-browser demo invariants below), so they
-  stay out of the result; the Tests and Evals section above the demo says what needs
-  a real model.
+  stay out of the result; the Tests and Evals sections under the demo say what
+  needs a real model.
 - **NAMES-BUT-NEVER-EXPLAINS is the #1 copy failure — gloss every concept or cut it.**
   A cold visitor doesn't know what "linter", "reference", "enforce", "spec", or a
   category name means. Every concept gets a plain-English gloss on FIRST use, or it's
@@ -117,15 +141,18 @@ real iteration to reach; don't silently undo one.
   (`site/src/components/AuditTerminal.tsx`), in the same dark terminal as the hero;
   "Open the full report ›" opens the full `Report` on its own `/report/` page. What
   the browser cannot measure (trigger-rate, the linter cross-reference) is the
-  subject of the sections above the demo, so a card or locked row repeating it in
+  subject of the sections under the demo, so a card or locked row repeating it in
   the result is an echo: cut it. The owner chose this over a report dashboard inside
   the demo frame, which repeated those sections, looked unlike the rest of the site,
   and grew the page by about 8,500px when expanded.
-- **ONE INPUT LINE, NOT A STACK OR TABS.** The try section is one `github.com/`
-  input, the featured repos as quiet "Or try" text links with their grade, and the
-  private answer as ONE sentence under the result ("Private repo? Run `npx testbud
-audit` inside it."). Tabs hid that sentence behind a click; a stack of captions
-  crowded the input.
+- **ONE INPUT LINE, NOT A STACK OR TABS.** The try section is one repo input,
+  shown from the start (never behind a "grade another repo" link: typing your own
+  repo is the demo's third job), the featured repos as a quiet "Or try an example"
+  list with their grade, and the private answer as ONE sentence ("For a private
+  repo, run `npx testbud audit` in its folder."). On a phone the result sits
+  directly under the input and the examples, so a tap changes what is on screen,
+  and the notes come after it. Tabs hid the private sentence behind a click; a
+  stack of captions crowded the input.
 - **HONEST TEASE, NEVER BLUR/FAKE (supersedes any older "render it blurred" note).**
   Anything the site shows for a number only a model can produce uses em-dash
   placeholders (`recall — · precision —`), NOT blurred fake numbers. Blur reads as a render bug AND a paywall dark pattern, and
