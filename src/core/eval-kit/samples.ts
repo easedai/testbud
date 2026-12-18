@@ -54,6 +54,15 @@ export type DropReason = "cannot-tell" | "errored" | "excluded";
  * - `run-failed`: the run could not be placed or started (its sandbox, a
  *   copy of its project).
  * - `not-evidence`: the scorer's value is not one (`NaN`, `undefined`).
+ * - `hook-not-launched`: it completed, but a hook it fired never launched:
+ *   the shell could not run its command (exit 126, not executable; 127, not
+ *   found), so the run measured a harness without that hook. `hook` names
+ *   it. Every other trial of the same case is then not started.
+ * - `hook-launch-unknown`: it completed, its project registers hooks, and the
+ *   harness did not report whether they ran. Every other trial of the same
+ *   case is then not started.
+ * - `parse-failed`: it completed, and the driver's parser threw on its
+ *   output.
  *
  * New kinds may be added in a minor release, so a `switch` over `kind` keeps
  * a `default` branch.
@@ -67,7 +76,15 @@ export type RunLoss =
   | { readonly kind: "harness-error" }
   | { readonly kind: "over-budget" }
   | { readonly kind: "run-failed" }
-  | { readonly kind: "not-evidence" };
+  | { readonly kind: "not-evidence" }
+  | {
+      readonly kind: "hook-not-launched";
+      readonly hook: string;
+      readonly event: string;
+      readonly exit: 126 | 127;
+    }
+  | { readonly kind: "hook-launch-unknown" }
+  | { readonly kind: "parse-failed" };
 
 /**
  * A planned run with no sample: out of the numerator and the denominator,

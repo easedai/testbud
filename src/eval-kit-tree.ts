@@ -23,6 +23,7 @@ import {
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import { hostShRefusal } from "./core/sandbox-texts.js";
 import type { KitRunMachine, MachineFile } from "./core/eval-kit/machine.js";
+import type { HookReads } from "./core/file-view.js";
 import { describeWorkspaceRefusal } from "./core/world-refusal.js";
 import type { TrialExecution } from "./eval-container.js";
 import { confinedShellRequest } from "./eval-confined-attempt.js";
@@ -200,6 +201,21 @@ function removeUnder(
 const fileOf = (text: string | undefined): MachineFile =>
   text === undefined ? { state: "absent" } : { state: "present", text };
 
+/** The memory store as the hook scan reads a disk: a path, its text, a directory's names. */
+function memoryHookReads(files: ReadonlyMap<string, string>): HookReads {
+  const under = (dir: string): readonly string[] =>
+    [...files.keys()]
+      .filter((f) => f.startsWith(`${dir}/`))
+      .map((f) => f.slice(dir.length + 1));
+  return {
+    exists: (path) => files.has(path) || under(path).length > 0,
+    read: (path) => files.get(path) ?? "",
+    list: (dir) => [
+      ...new Set(under(dir).map((rel) => rel.split("/").at(0) ?? rel)),
+    ],
+  };
+}
+
 /**
  * A machine whose one tree is files in memory: a run that writes nothing to
  * disk and runs nothing on the host, for a conformance check and a test.
@@ -224,5 +240,6 @@ export function memoryMachine(): KitRunMachine {
       error: { message: "a memory machine runs nothing" },
     }),
     copyProject: undefined,
+    hookReads: () => memoryHookReads(files),
   };
 }

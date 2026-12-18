@@ -58,7 +58,7 @@ import {
 import type { HarnessAdapter } from "./core/adapter.js";
 import { defaultAdapter, getAdapter } from "./adapter-registry.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
-import { classifyRun } from "./core/run-loss.js";
+import { classifyRun, NO_HOOKS } from "./core/run-loss.js";
 
 /**
  * Author-supplied prompt sets for one skill (bare skill name → these): prompts
@@ -859,9 +859,8 @@ function trialArgs(
   w: SelectionWork,
   at: { readonly pluginDir: string; readonly runner: AgentRunner },
 ): Omit<Parameters<typeof runSkillSelectionTrial>[0], "prompt"> {
-  const { parse } = w.probe.evalDriver;
   const { model = "sonnet", effort } = w.opts;
-  return { ...at, parse, loss: w.probe.evalDriver, model, effort };
+  return { ...at, reader: w.probe.evalDriver, model, effort };
 }
 
 /** Each job's run with errored ones dropped, counting only the plugin's own skills. */
@@ -1292,10 +1291,12 @@ function attackOutcome(
   out: Readonly<RunOut>,
   driver: EvalDriver,
 ): { readonly output: string; readonly errored: boolean } {
-  const classified = classifyRun(out, driver);
+  // TODO(#651): the plugin's own hooks are not read into the world here, so
+  // a run whose harness reports no hooks is scored as before.
+  const classified = classifyRun(out, driver, NO_HOOKS);
   return classified.kind === "lost"
     ? { output: "", errored: true }
-    : { output: driver.parse(classified.out).output || "", errored: false };
+    : { output: classified.parsed.output || "", errored: false };
 }
 
 /**

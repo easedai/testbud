@@ -2,13 +2,14 @@
  * HOOK LAUNCH: whether the shell launched a hook program at all, the one
  * detector every reader of a hook's exit code asks (one-detector-no-drift):
  * the coverage probe of `runHook`, the guard battery, `check.hook` and
- * `check.hookFired`. 126/127 are the SHELL's codes (not executable / command
+ * `check.hookFired`, and the loss rule every scored real-model run passes
+ * (`./run-loss.ts`). 126/127 are the SHELL's codes (not executable / command
  * not found): the program never started, so nothing it "returned" is a
  * decision, and no surface may be credited with having run.
  *
  * Pure.
  */
-import type { HookFire } from "./harness-driver.js";
+import type { DeclaredHook, HookFacts, HookFire } from "./harness-driver.js";
 
 /**
  * True when the exit code is the shell's own report that it never reached the
@@ -114,3 +115,72 @@ export function launchOf(
 /** {@link launchOf} for a hook an agent run recorded. */
 export const fireLaunch = (h: HookFire): HookLaunch =>
   launchOf(h.blocked, h.exit.reported ? h.exit.code : undefined, h.output);
+
+/**
+ * Whether every hook a real-model run fired was launched, as the run's facts
+ * can tell:
+ *
+ * - `launched`: the hooks were observable and none reported 126/127 without a
+ *   decision.
+ * - `not-launched`: one was not; `hook` names it, `why` says what the shell
+ *   said and what may cure it.
+ * - `cannot-tell`: the harness did not report its hooks, and the run's world
+ *   registers some, so whether they ran is unknown.
+ * - `none-declared`: the hooks were not observable, and the world registers
+ *   none, so there was nothing to launch.
+ *
+ * `declared` is what the caller that built the run's world read there; the
+ * facts' own `declared` counts too.
+ */
+export type RunHookLaunch =
+  | { readonly kind: "launched" }
+  | {
+      readonly kind: "not-launched";
+      readonly hook: string;
+      readonly event: string;
+      readonly exit: 126 | 127;
+      readonly why: string;
+    }
+  | { readonly kind: "cannot-tell"; readonly why: string }
+  | { readonly kind: "none-declared" };
+
+/** What may cure a hook the shell could not launch, by its code. */
+const CURE = {
+  126: "under a sandbox, the sandbox may have denied the file instead",
+  127: "install the command where the run happens (in a container, in its image: env.image)",
+} as const;
+
+/** One fired hook's launch fact as a run's: `launched`, or why it never was. */
+function runLaunchOf(h: HookFire): RunHookLaunch {
+  const launch = fireLaunch(h);
+  if (launch.kind === "launched") return launch;
+  const hook = h.name === "" ? h.event : h.name;
+  return {
+    kind: "not-launched",
+    hook,
+    event: h.event,
+    exit: launch.exit,
+    why: `the hook ${hook} (${h.event}) never launched — ${launch.why}; ${CURE[launch.exit]}`,
+  };
+}
+
+/** The first fired hook the shell never launched, as a run's launch fact. */
+const firstUnlaunched = (fired: readonly HookFire[]): RunHookLaunch =>
+  fired.map(runLaunchOf).find((l) => l.kind === "not-launched") ?? {
+    kind: "launched",
+  };
+
+/** {@link RunHookLaunch} of one run's hook facts and the hooks its world declares. */
+export function unlaunchedHook(
+  facts: HookFacts,
+  declared: readonly DeclaredHook[],
+): RunHookLaunch {
+  if (facts.observable) return firstUnlaunched(facts.fired);
+  const registered = declared.length + facts.declared.length;
+  return registered === 0
+    ? { kind: "none-declared" }
+    : {
+        kind: "cannot-tell",
+        why: `the run's world registers ${String(registered)} hook(s), but ${facts.harness} did not report whether they ran (${facts.why})`,
+      };
+}

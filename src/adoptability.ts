@@ -33,7 +33,7 @@ import type {
 import type { EvalHost } from "./core/eval-host.js";
 import { confinedOrRefused } from "./scan-behavioral.js";
 import { makeTmpDir, removeTrees } from "./core/tmp-root.js";
-import { classifyRun } from "./core/run-loss.js";
+import { classifyRun, NO_HOOKS } from "./core/run-loss.js";
 
 /**
  * The harness CLI did not run, as distinct from running and finding nothing.
@@ -268,9 +268,10 @@ function readDraft(
       `the harness CLI exited ${String(out.code)}${out.stderr ? `: ${out.stderr.trim().slice(0, 200)}` : " with no output"}`,
     );
   }
-  const classified = classifyRun(out, reader);
+  // The draft runs in an empty throwaway directory: its world registers no hook.
+  const classified = classifyRun(out, reader, NO_HOOKS);
   if (classified.kind === "lost") throw new DraftRunFailed(classified.loss.why);
-  return parseDraftJson(reader.parse(classified.out).output);
+  return parseDraftJson(classified.parsed.output);
 }
 
 /** Injectable drafter — the real one calls a model; tests pass a fake. */

@@ -11,6 +11,7 @@
  * through whatever view they were handed: the disk, or the browser's file map.
  */
 import { join, resolve } from "node:path";
+import type { DeclaredHook } from "./core/harness-driver.js";
 import type { PluginLayout } from "./core/layout.js";
 import { hookLinePlan } from "./core/hook-command.js";
 import { ownedInitCommands } from "./core/init-hooks.js";
@@ -110,4 +111,31 @@ export function diskHookInventory(
       scan: diskHookScan(dir, layout, reading),
     })),
   );
+}
+
+/** A project's hooks: how they were read, the inventory, and what it declares. */
+export interface ProjectHooks {
+  readonly reading: HookReading;
+  readonly inventory: HookInventory;
+  /** Each hook line the project registers, as a world built there declares it. */
+  readonly declared: readonly DeclaredHook[];
+}
+
+/**
+ * The hooks the project at `dir` registers under `layout`, read through
+ * `disk`: what a harness-test world declares (`./harness-world-run.ts`) and
+ * what a six-concept eval run is checked against (`classifyRun`).
+ */
+export function projectHooks(
+  dir: string,
+  layout: PluginLayout,
+  disk: HookDisk,
+): ProjectHooks {
+  const reading = { disk, dependencies: "present" as const };
+  const inventory = diskHookInventory(dir, [layout], reading);
+  const declared = inventory.map((e) => ({
+    event: e.event,
+    source: e.command,
+  }));
+  return { reading, inventory, declared };
 }
