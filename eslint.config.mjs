@@ -26,6 +26,7 @@ import {
   RULE_IDS_NOT_IN_STRINGS,
 } from "./eslint-rules/fence-names.mjs";
 import { ZOD_GRANDFATHERED } from "./eslint-rules/zod-grandfathered.mjs";
+import { ASYNC_SPAWN_GRANDFATHERED } from "./eslint-rules/async-spawn-grandfathered.mjs";
 import { OLDER_EVAL_SHAPE } from "./eslint-rules/older-eval-shape.mjs";
 import {
   APP_LIBRARIES,
@@ -275,6 +276,32 @@ const IO_FILES = "src/{adapters/*,host}/*.io.ts";
  * as the test code it is.
  */
 const TEST_FILES = "src/**/*.{test,test-support}.ts";
+
+/** Zod is deprecated: the option set of its import rule. */
+const NO_ZOD = {
+  paths: [
+    {
+      name: "zod",
+      message:
+        'Zod is deprecated in testbud: write the schema with Effect Schema (`import { Schema } from "effect"`). See docs/contributing/rules.md#one-schema-not-two-guards.',
+    },
+  ],
+  patterns: [
+    {
+      group: ["zod/*"],
+      message:
+        "Zod is deprecated in testbud: write the schema with Effect Schema. See docs/contributing/rules.md#one-schema-not-two-guards.",
+    },
+  ],
+};
+
+/** The async child-process starters, under both module names, and why each is refused. */
+const NO_ASYNC_SPAWN = ["node:child_process", "child_process"].map((name) => ({
+  name,
+  importNames: ["spawn", "exec", "execFile", "fork", "default"],
+  message:
+    "Start an async child process with `runChild` (src/host/child-run.io.ts, `WorldHost.runChild`): it kills the whole group and cuts a grandchild's pipes, so the run ends at its deadline or abort (testbud#1285). The sync forms are allowed.",
+}));
 
 /**
  * A test that probes a binary itself (`<bin> --version`, `claudeAvailable()`)
@@ -818,24 +845,41 @@ export default [
     files: ["src/**/*.ts"],
     ignores: ZOD_GRANDFATHERED,
     rules: {
+      "@typescript-eslint/no-restricted-imports": ["error", NO_ZOD],
+    },
+  },
+  // An async child process outside src/host/ is started through `runChild`
+  // (src/host/child-run.io.ts), never `spawn`/`exec`/`execFile`/`fork`: only
+  // it kills the child's whole group and cuts the pipes a grandchild holds, so
+  // a run ends at its deadline or its abort (testbud#1190, testbud#1285). The
+  // sync forms stay allowed: Node closes their pipes on the kill. Tests are
+  // exempt; files that spawned before are grandfathered. Two blocks restate the
+  // Zod rule above, because flat config replaces a rule's options.
+  {
+    files: ["src/**/*.ts"],
+    ignores: [
+      TEST_FILES,
+      "src/host/**",
+      ...ASYNC_SPAWN_GRANDFATHERED,
+      ...ZOD_GRANDFATHERED,
+    ],
+    rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",
         {
-          paths: [
-            {
-              name: "zod",
-              message:
-                'Zod is deprecated in testbud: write the schema with Effect Schema (`import { Schema } from "effect"`). See docs/contributing/rules.md#one-schema-not-two-guards.',
-            },
-          ],
-          patterns: [
-            {
-              group: ["zod/*"],
-              message:
-                "Zod is deprecated in testbud: write the schema with Effect Schema. See docs/contributing/rules.md#one-schema-not-two-guards.",
-            },
-          ],
+          paths: [...NO_ZOD.paths, ...NO_ASYNC_SPAWN],
+          patterns: NO_ZOD.patterns,
         },
+      ],
+    },
+  },
+  {
+    files: ZOD_GRANDFATHERED,
+    ignores: [TEST_FILES, "src/host/**", ...ASYNC_SPAWN_GRANDFATHERED],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        { paths: NO_ASYNC_SPAWN },
       ],
     },
   },
