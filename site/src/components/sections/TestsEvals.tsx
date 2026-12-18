@@ -1,6 +1,7 @@
 import { formatTriggerRateReport } from "@engine/eval-format";
 import { CodeBlock } from "@/components/CodeBlock";
 import { Term } from "@/components/Term";
+import { FEATURED_GUIDES } from "@/guides/featured";
 import hookTest from "@/snippets/hook-test.ts?raw";
 import skillEval from "@/snippets/skill.eval.ts?raw";
 import skillLock from "./__fixtures__/tdd-trigger-rate.json";
@@ -270,6 +271,27 @@ export function TestsEvals() {
             className="mt-2 block w-fit font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900 sm:mt-0 sm:inline"
           >
             What you can test, feature by feature →
+          </a>
+        </p>
+        <p className="mx-auto -mt-4 max-w-[1180px] px-6 pb-8 text-[15px] text-muted-foreground">
+          Common problems:{" "}
+          {FEATURED_GUIDES.map((g, i) => (
+            <span key={g.slug}>
+              {i > 0 ? " · " : null}
+              <a
+                href={`./guides/${g.slug}/`}
+                className="font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+              >
+                {g.label}
+              </a>
+            </span>
+          ))}
+          {" · "}
+          <a
+            href="./guides/"
+            className="font-medium text-foreground underline decoration-zinc-300 underline-offset-4 transition-colors hover:decoration-zinc-900"
+          >
+            All guides
           </a>
         </p>
       </div>

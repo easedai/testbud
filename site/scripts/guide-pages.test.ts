@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isRelativeHref } from "../doc-links";
+import { isRelativeHref, REPO_RAW } from "../doc-links";
 import { pageUrl } from "../site-pages";
+import { FEATURED_GUIDES } from "../src/guides/featured";
 import { sitemapXml } from "../vite.sitemap";
 import {
   GUIDES_DIR,
+  GUIDES_SOURCE,
   guideDir,
   guidePageHtml,
   guidesIndexHtml,
@@ -37,6 +39,17 @@ describe("the guide pages", () => {
         `<link rel="canonical" href="${pageUrl(guideDir(guide.slug))}" />`,
       );
       expect(html).toContain(guide.bodyHtml);
+      // Guards: a shared guide link with no preview card.
+      expect(html).toContain(
+        `<meta name="twitter:card" content="summary_large_image" />`,
+      );
+      // Guards: the markdown link for agents pointing at a file that is not this guide's source.
+      expect(html).toContain(
+        `<link rel="alternate" type="text/markdown" href="${REPO_RAW}${GUIDES_SOURCE}${guide.slug}.md" />`,
+      );
+      expect(Object.keys(sources)).toContain(
+        `../../${GUIDES_SOURCE}${guide.slug}.md`,
+      );
     },
   );
 
@@ -102,6 +115,13 @@ describe("the guide pages", () => {
       // Guards: a guide with a page that nothing on the site links to.
       expect(html).toContain(`href="./${guide.slug}/"`);
     }
+  });
+
+  it("every guide the homepage names has a page", () => {
+    const slugs = new Set(guides.map((g) => g.slug));
+    for (const { slug } of FEATURED_GUIDES)
+      // Guards: a homepage link to a guide that was renamed or removed.
+      expect(slugs, slug).toContain(slug);
   });
 
   it("the sitemap lists every guide and the index", () => {

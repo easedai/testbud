@@ -1,5 +1,8 @@
 /** The repository on GitHub, where every file a doc links to can be read. */
 export const REPO_BLOB = "https://github.com/zernie/testbud/blob/main/";
+/** The same files as plain text, for a link an agent fetches. */
+export const REPO_RAW =
+  "https://raw.githubusercontent.com/zernie/testbud/main/";
 
 /** A relative link is one that does not parse as a URL on its own and is not an anchor on the page. */
 export function isRelativeHref(href: string): boolean {

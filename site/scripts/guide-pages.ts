@@ -22,7 +22,7 @@ import {
   frontmatterBody,
   readFrontmatter,
 } from "../../src/core/frontmatter-read.ts";
-import { docHref, isRelativeHref, REPO_BLOB } from "../doc-links";
+import { docHref, isRelativeHref, REPO_BLOB, REPO_RAW } from "../doc-links";
 import { pageUrl, robotsMeta, type PageDir } from "../site-pages";
 import {
   GuideArticle,
@@ -121,6 +121,9 @@ export function parseGuide(slug: string, markdown: string): Guide {
   };
 }
 
+/** The site's social card, the one the homepage uses, so a shared guide link shows a preview. */
+const OG_IMAGE = `${pageUrl("")}og.png`;
+
 const esc = (s: string): string =>
   s
     .replaceAll("&", "&amp;")
@@ -136,6 +139,8 @@ function page(p: {
   description: string;
   type: "article" | "website";
   body: string;
+  /** The page's markdown source, linked for agents that read markdown rather than HTML. */
+  markdown?: string;
 }): string {
   const robots = robotsMeta(p.dir);
   return `<!doctype html>
@@ -151,7 +156,10 @@ function page(p: {
     <meta property="og:type" content="${p.type}" />
     <meta property="og:site_name" content="testbud" />
     <meta property="og:url" content="${esc(pageUrl(p.dir))}" />
-    <link rel="canonical" href="${esc(pageUrl(p.dir))}" />
+    <meta property="og:image" content="${OG_IMAGE}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="${OG_IMAGE}" />
+    <link rel="canonical" href="${esc(pageUrl(p.dir))}" />${p.markdown === undefined ? "" : `\n    <link rel="alternate" type="text/markdown" href="${esc(p.markdown)}" />`}
     <link rel="stylesheet" href="/src/index.css" />
   </head>
   <body>
@@ -169,6 +177,7 @@ export function guidePageHtml(guide: Guide): string {
     title: `${guide.title} | testbud`,
     description: guide.description,
     type: "article",
+    markdown: new URL(`${GUIDES_SOURCE}${guide.slug}.md`, REPO_RAW).href,
     body: renderToStaticMarkup(
       createElement(GuideArticle, { bodyHtml: guide.bodyHtml }),
     ),
