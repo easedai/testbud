@@ -21,6 +21,7 @@
  */
 import type { EvalDriver, Trace } from "./eval-driver.js";
 import type { SkillFacts } from "./harness-driver.js";
+import type { Open } from "./open.js";
 
 /**
  * Whether a REAL model is reachable for the executing tiers, and on whose bill.
@@ -71,9 +72,10 @@ export type ModelAccess =
  *
  * @public
  */
-export type SkillFiringSignal =
+export type SkillFiringSignal = Open<
   | { readonly kind: "event" }
-  | { readonly kind: "inferred"; readonly caveat: string };
+  | { readonly kind: "inferred"; readonly caveat: string }
+>;
 
 /**
  * The executing tiers' driver for one harness.
@@ -143,13 +145,22 @@ export interface HarnessLiveDriver {
    * `unreported` with the reason. An eval's `maxCostUsd` on a harness that
    * reports no cost is refused before any run, since the cap could count
    * nothing. Absent: not known before a run, and the cap holds over what the
-   * runs report. New kinds may be added in a minor release, so a `switch`
-   * over `kind` keeps a `default`.
+   * runs report.
    */
-  readonly costUsd?:
-    | { readonly kind: "reported" }
-    | { readonly kind: "unreported"; readonly why: string };
+  readonly costUsd?: CostReporting;
 }
+
+/**
+ * Whether a harness's runs report what they cost in USD: `reported`, or
+ * `unreported` with the reason. New kinds may be added in a minor release, so
+ * a `switch` over `kind` keeps a `default`.
+ *
+ * @public
+ */
+export type CostReporting = Open<
+  | { readonly kind: "reported" }
+  | { readonly kind: "unreported"; readonly why: string }
+>;
 
 /**
  * The model a run starts on when neither its request nor its eval names one.
@@ -167,9 +178,10 @@ export interface HarnessLiveDriver {
  *
  * @public
  */
-export type RunModelDefault =
+export type RunModelDefault = Open<
   | { readonly kind: "passed"; readonly model: string }
-  | { readonly kind: "harness-picks"; readonly why: string };
+  | { readonly kind: "harness-picks"; readonly why: string }
+>;
 
 /**
  * What a run gets when neither its request nor its eval names it. The adapter

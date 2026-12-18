@@ -621,6 +621,19 @@ const ONE_LOSS_DOOR = {
     "Ask classifyRun(out, driver) (src/core/run-loss.ts): a driver's runError only adds reasons, and a timeout kill or a non-zero exit is lost whatever it says.",
 };
 
+// The selectors every src/ block carries; flat config replaces a rule's options
+// per block, so each block that sets the rule spreads these first.
+// OPEN_IS_IDENTITY: `Open` (src/core/open.ts) is the add-only gate's marker for a
+// union that may grow (scripts/lib/api-open.ts); a type of that name with any
+// other body would let the gate judge a union that promised nothing.
+const OPEN_IS_IDENTITY = {
+  selector:
+    "TSTypeAliasDeclaration[id.name='Open']:not([typeParameters.params.length=1][typeParameters.params.0.name.name='T'][typeAnnotation.typeName.name='T'][typeAnnotation.typeArguments=undefined])",
+  message:
+    "`Open` is the API gate's growth marker and must stay `type Open<T> = T` (src/core/open.ts); pick another name.",
+};
+const SRC_SELECTORS = [AS_UNKNOWN_AS, OPEN_IS_IDENTITY];
+
 export default [
   {
     // `src/*.md.spec.ts` (nested instruction-file specs) are excluded from
@@ -805,7 +818,7 @@ export default [
     files: ["src/**/*.ts"],
     rules: {
       "no-restricted-imports": ["error", { paths: ONE_COLLECTION_LIBRARY }],
-      "no-restricted-syntax": ["error", AS_UNKNOWN_AS],
+      "no-restricted-syntax": ["error", ...SRC_SELECTORS],
     },
   },
   // Zod is deprecated: a runtime schema is Effect Schema (rule
@@ -1031,13 +1044,21 @@ export default [
       "src/test-coverage.ts",
     ],
     rules: {
-      "no-restricted-syntax": ["error", AS_UNKNOWN_AS, ...DISCOVERY_SELECTORS],
+      "no-restricted-syntax": [
+        "error",
+        ...SRC_SELECTORS,
+        ...DISCOVERY_SELECTORS,
+      ],
     },
   },
   {
     files: ["src/cli-main.ts", "src/adapters/claude-code/run-scripts.ts"],
     rules: {
-      "no-restricted-syntax": ["error", AS_UNKNOWN_AS, ...DISCOVERY_SELECTORS],
+      "no-restricted-syntax": [
+        "error",
+        ...SRC_SELECTORS,
+        ...DISCOVERY_SELECTORS,
+      ],
     },
   },
   {
@@ -1045,7 +1066,7 @@ export default [
     rules: {
       "no-restricted-syntax": [
         "error",
-        AS_UNKNOWN_AS,
+        ...SRC_SELECTORS,
         ...DISCOVERY_SELECTORS,
         // #263: the CLI reads harness facts off the adapter, never off its name.
         HARNESS_DECISION_SELECTOR,
@@ -1074,7 +1095,7 @@ export default [
     rules: {
       "no-restricted-syntax": [
         "error",
-        AS_UNKNOWN_AS,
+        ...SRC_SELECTORS,
         {
           selector: 'MemberExpression[property.name="ungraded"]',
           message:
@@ -1228,7 +1249,7 @@ export default [
     rules: {
       "no-restricted-syntax": [
         "error",
-        AS_UNKNOWN_AS,
+        ...SRC_SELECTORS,
         ...BINARY_PROBE_SELECTORS,
       ],
     },

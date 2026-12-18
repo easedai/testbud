@@ -15,10 +15,16 @@
  * Exit: 0 no breaking change (or a breaking title), 1 a breaking change, 2 usage or git.
  */
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { breakingChanges, formatFinding } from "./lib/api-breaking.ts";
+import { Schema } from "effect";
+import {
+  breakingChanges,
+  formatFinding,
+  openMarkerProblem,
+  type Opened,
+} from "./lib/api-breaking.ts";
 import { analyzerOptions, judge } from "./check-pr-title.ts";
 
 const DIR = "api-surface";
@@ -45,6 +51,23 @@ function reportsOnDisk(root: string): Map<string, string> {
   return new Map(
     names.map((n) => [n, readFileSync(join(root, DIR, n), "utf8")]),
   );
+}
+
+/**
+ * `api-surface/opened.json`: the unions a pull request may wrap in `Open<…>`
+ * without a "!" title, by report file. A name belongs here only when its docs
+ * already promised new arms; the entry is inert once the base carries `Open`.
+ */
+const OpenedFile = Schema.Struct({
+  $comment: Schema.String,
+  opened: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+});
+
+function openedOnDisk(root: string): Opened {
+  const path = join(root, DIR, "opened.json");
+  if (!existsSync(path)) return {};
+  const text = readFileSync(path, "utf8");
+  return Schema.decodeUnknownSync(OpenedFile)(JSON.parse(text)).opened;
 }
 
 /**
@@ -76,9 +99,16 @@ async function main(): Promise<number> {
     );
     return 2;
   }
+  const head = reportsOnDisk(process.cwd());
+  const marker = openMarkerProblem(head);
+  if (marker !== undefined) {
+    console.error(`✗ api-breaking: ${marker} (src/core/open.ts)`);
+    return 2;
+  }
   const findings = breakingChanges(
     reportsAt(mergeBase),
-    reportsOnDisk(process.cwd()),
+    head,
+    openedOnDisk(process.cwd()),
   );
   const at = `${values.base} (${mergeBase.slice(0, 7)})`;
   if (findings.length === 0) {

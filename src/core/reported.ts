@@ -12,6 +12,7 @@
  *
  * Pure: types and constructors only.
  */
+import type { Open } from "./open.js";
 
 /**
  * A fact the harness reported for one run, or why it reported none. Narrow on
@@ -21,7 +22,7 @@
  *
  * @public
  */
-export type Reported<T> =
+export type Reported<T> = Open<
   | { readonly state: "reported"; readonly value: T }
   | {
       readonly state: "unreported";
@@ -29,7 +30,8 @@ export type Reported<T> =
       readonly harness: string;
       /** Why the run carries no value for it. */
       readonly why: string;
-    };
+    }
+>;
 
 /** `value`, as reported. */
 export const reported = <T>(value: T): Reported<T> => ({

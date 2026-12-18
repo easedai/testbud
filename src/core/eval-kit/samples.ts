@@ -20,6 +20,7 @@ import type { RunUsage } from "../eval-driver.js";
 import type { UsageSummary } from "./bill.js";
 import { isCannotTell, type CannotTell, type Scored } from "./cannot-tell.js";
 import { isStat } from "./stat-store.js";
+import type { Open } from "../open.js";
 
 /**
  * One scored run.
@@ -41,7 +42,7 @@ export interface Sample<C, V> {
  *
  * @public
  */
-export type DropReason = "cannot-tell" | "errored" | "excluded";
+export type DropReason = Open<"cannot-tell" | "errored" | "excluded">;
 
 /**
  * What ended an errored run, as a type, beside the sentence in `why`:
@@ -60,14 +61,15 @@ export type DropReason = "cannot-tell" | "errored" | "excluded";
  *
  * @public
  */
-export type RunLoss =
+export type RunLoss = Open<
   | { readonly kind: "timed-out" }
   | { readonly kind: "exited"; readonly code: number }
   | { readonly kind: "signal"; readonly signal: string | null }
   | { readonly kind: "harness-error" }
   | { readonly kind: "over-budget" }
   | { readonly kind: "run-failed" }
-  | { readonly kind: "not-evidence" };
+  | { readonly kind: "not-evidence" }
+>;
 
 /**
  * A planned run with no sample: out of the numerator and the denominator,

@@ -1,0 +1,8 @@
+{
+  "$comment": "Unions a pull request may wrap in Open<…> without a \"!\" title, by report file: only names whose docs already promised new arms in a minor release. Read by scripts/check-api-breaking.ts; an entry is inert once the base report carries Open.",
+  "opened": {
+    "testbud.api.md": ["Reported"],
+    "testbud-eval.api.md": ["EvalOutcome", "RunLoss", "DropReason", "ShResult", "RunFile"],
+    "testbud-harness-kit.api.md": ["SkillFiringSignal", "RunModelDefault"]
+  }
+}
