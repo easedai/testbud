@@ -1,39 +1,46 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Hero } from "@/components/sections/Hero";
-import { TestsEvals } from "@/components/sections/TestsEvals";
-import { Lint } from "@/components/sections/Lint";
 import { DemoAudit } from "@/components/sections/DemoAudit";
+import { Lint } from "@/components/sections/Lint";
+import { Tests } from "@/components/sections/Tests";
+import { Evals } from "@/components/sections/Evals";
 import { Start } from "@/components/sections/Start";
 import { Footer } from "@/components/Footer";
 
 /**
- * The landing page, top to bottom (light only; sections alternate white and zinc-50):
+ * The landing page, top to bottom: six sections in one pattern (the `Section`
+ * component), each section headed by its command (test, eval, lint, audit), on
+ * bands that alternate white and zinc-50; Evals alone is blue.
  *
- *   Hero        — left: the problem, `npx testbud audit`; right: the real
- *                 terminal output it prints on a small broken setup.
- *   TestsEvals  — `#tests`: a deterministic hook test beside a real-model
- *                 skill eval, each with real output; guides per feature below.
- *   Lint        — `#lint`: what `testbud lint` catches in an instruction file
- *                 (a rule switched off, a context that keeps growing).
- *   DemoAudit   — `#try`: grade a public repo in the browser with the same
- *                 engine; the featured repos are baked real reports.
- *   Start       — `#start`: one command, or one sentence for your agent, and the
- *                 three questions people ask before running it.
+ *   Hero       — three things: the headline, one sentence, `npx testbud audit`.
+ *                Wide screens add, on the right, the real terminal output the
+ *                command prints on a small broken setup; a phone goes straight on.
+ *   Tests      — `#tests`: a deterministic hook test and its real failure.
+ *   Evals      — `#evals`: a real-model skill eval and its committed result, on
+ *                the page's one blue band (blue = a real model runs here).
+ *   Lint       — `#lint`: a rule your linter disabled, and a CLAUDE.md that grows.
+ *   DemoAudit  — `#try`, last before Start: grade a public repo in the browser with the same
+ *                engine; the input shows from the start, the featured repos are
+ *                baked real reports, and one line points at `testbud lint` in CI.
+ *   Start      — `#start`: the hero's command again, one sentence for your
+ *                agent, and the questions people ask before running it.
  *
- * Every command output on the page is captured from the real CLI or read from a
- * committed fixture; none is typed by hand. The design is the light "v9" layout.
+ * The footer is the one sitemap (guides by feature and by problem); no guide
+ * list sits mid-page. Every command output on the page is captured from the
+ * real CLI or read from a committed fixture; none is typed by hand.
  */
 export function App() {
   return (
     <>
       <main className="min-h-screen">
         <Hero />
-        <TestsEvals />
+        <Tests />
+        <Evals />
         <Lint />
         <DemoAudit />
         <Start />
-        <Footer />
       </main>
+      <Footer />
       <Toaster />
     </>
   );

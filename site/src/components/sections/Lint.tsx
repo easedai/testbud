@@ -1,5 +1,6 @@
 import { CodeBlock } from "@/components/CodeBlock";
 import { Term } from "@/components/Term";
+import { Section } from "@/components/Section";
 
 const DOCS = "https://github.com/zernie/testbud/blob/main/docs";
 
@@ -47,11 +48,7 @@ function DocLink({ href, children }: { href: string; children: string }) {
 
 export function Lint() {
   return (
-    <section
-      id="lint"
-      className="band band-lint mx-auto w-full max-w-[1180px] px-6"
-    >
-      <h2 className="section-title">Keep CLAUDE.md honest and small.</h2>
+    <Section id="lint" verb="lint" title="keeps CLAUDE.md honest and small.">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
         <div className="min-w-0">
           <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
@@ -119,6 +116,6 @@ export function Lint() {
           </DocLink>
         </div>
       </div>
-    </section>
+    </Section>
   );
 }

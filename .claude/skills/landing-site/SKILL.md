@@ -85,6 +85,28 @@ The strategic calls behind the current site. Update this section when a directio
 changes — it's the design doc, not just a style guide. Each is a decision that cost
 real iteration to reach; don't silently undo one.
 
+- **SIX SECTIONS, ONE PATTERN, EACH HEADED BY ITS COMMAND.** Hero → Tests
+  (`#tests`) → Evals (`#evals`) → Lint (`#lint`) → Try (`#try`, the audit demo) →
+  Start (`#start`). The hero is three things: headline, one sentence, the command
+  (plus the real terminal beside it on wide screens only). Each section's H2
+  opens with its command in mono (`test`, `eval`, `lint`, `audit`) followed by
+  what it does: the owner liked the hero's old audit/test/eval lines but not all
+  of them crammed into the hero, so each line now heads its own section. The demo
+  does NOT sit right under the hero: there its repo input read as a second call to
+  action competing with the command (the owner rejected it on sight). Every
+  section is the one `Section` component (`site/src/components/Section.tsx`): a
+  full-width band alternating white and zinc-50, no border lines, the 1180px
+  column with `px-6`, `py-16` on a phone and `py-24` wide, ONE H2 at one size, a
+  lead of at most two lines. The ONE coloured band is Evals, blue, because blue
+  means "a real model runs here"; no other section gets a fill. The command is
+  ONE component (`CommandBlock`), the same in the hero and in Start. Don't bring
+  back a side-by-side split, a heading at another size, or an orphan line between
+  sections (a "Test or eval?" strip, an "Experimental:" aside): a line that
+  belongs to no section goes in the nearest section's lead or in the footer.
+- **THE GUIDES LIVE IN THE FOOTER, NOWHERE ELSE.** The footer is the one sitemap:
+  guides by feature, common problems, all guides, the experimental compiled hooks,
+  the project links. A link block mid-page reads as the end of the page, and the
+  page then goes on. Main stays near a dozen links.
 - **THE DEFAULT DEMO MUST SHOW A CATCH — lead with a real low grade, never a wall of
   A's.** The `FEATURED` chips are a genuine low-to-high scale on RECOGNIZABLE
   repos (graded 2026-11-27: davila7/claude-code-templates C, disler/claude-code-hooks-mastery
@@ -104,8 +126,8 @@ real iteration to reach; don't silently undo one.
   public grades of public artifacts). Bake the report to `site/src/demo/reports/` and
   wire it into `FEATURED`. Model-tier findings stay OUT of the browser demo: it is
   deterministic-only by design (see the in-browser demo invariants below), so they
-  stay out of the result; the Tests and Evals section above the demo says what needs
-  a real model.
+  stay out of the result; the Tests and Evals sections under the demo say what
+  needs a real model.
 - **NAMES-BUT-NEVER-EXPLAINS is the #1 copy failure — gloss every concept or cut it.**
   A cold visitor doesn't know what "linter", "reference", "enforce", "spec", or a
   category name means. Every concept gets a plain-English gloss on FIRST use, or it's
@@ -117,15 +139,18 @@ real iteration to reach; don't silently undo one.
   (`site/src/components/AuditTerminal.tsx`), in the same dark terminal as the hero;
   "Open the full report ›" opens the full `Report` on its own `/report/` page. What
   the browser cannot measure (trigger-rate, the linter cross-reference) is the
-  subject of the sections above the demo, so a card or locked row repeating it in
+  subject of the sections under the demo, so a card or locked row repeating it in
   the result is an echo: cut it. The owner chose this over a report dashboard inside
   the demo frame, which repeated those sections, looked unlike the rest of the site,
   and grew the page by about 8,500px when expanded.
-- **ONE INPUT LINE, NOT A STACK OR TABS.** The try section is one `github.com/`
-  input, the featured repos as quiet "Or try" text links with their grade, and the
-  private answer as ONE sentence under the result ("Private repo? Run `npx testbud
-audit` inside it."). Tabs hid that sentence behind a click; a stack of captions
-  crowded the input.
+- **ONE INPUT LINE, NOT A STACK OR TABS.** The try section is one repo input,
+  shown from the start (never behind a "grade another repo" link: typing your own
+  repo is the demo's third job), the featured repos as a quiet "Or try an example"
+  list with their grade, and the private answer as ONE sentence ("For a private
+  repo, run `npx testbud audit` in its folder."). On a phone the result sits
+  directly under the input and the examples, so a tap changes what is on screen,
+  and the notes come after it. Tabs hid the private sentence behind a click; a
+  stack of captions crowded the input.
 - **HONEST TEASE, NEVER BLUR/FAKE (supersedes any older "render it blurred" note).**
   Anything the site shows for a number only a model can produce uses em-dash
   placeholders (`recall — · precision —`), NOT blurred fake numbers. Blur reads as a render bug AND a paywall dark pattern, and
@@ -237,6 +262,27 @@ gates (api-surface, coverage) stay green — workspaces are private, excluded fr
 `files`. (See `research/report-view-and-browser-demo.md` for the CI-critical setup.)
 
 ## Process — before shipping any site change
+
+> **THE SITE IS ONE ORGANISM WITH ITS DOCS — judge the whole, never the section.**
+> A change is reviewed as part of the whole page AND the docs pages the page links
+> to, because a visitor reads them as one path: hero → demo → tests → evals → start
+> → the doc a link opens. Every site fix of 2026-12-18 was right for its own
+> section and still left the page misleading as a whole (a guides block that read
+> as the footer mid-page, a demo at three quarters of the scroll, a section styled
+> unlike the rest). So, before any site PR leaves draft:
+>
+> 1. **Full-page screenshots, both widths, in the PR body** — 390px and 1280px, top
+>    to bottom in viewport chunks, not the changed section alone.
+> 2. **A whole-page cold review** by a fresh agent given the URL and the screenshots
+>    and NO list of suspected problems (a list makes it confirm yours). It walks the
+>    page as a Claude Code user who never heard of testbud and reports structural
+>    misreads first: something that looks like an ending or a footer, an order that
+>    breaks the hero's promise, a section built unlike the others, a line that
+>    belongs to no section, a pile of links. It follows every docs link the change
+>    touches and reads that page as the next step of the same path.
+> 3. **Fix the structure before the polish.** A local patch for a structural
+>    finding (restyling the fake footer instead of moving it) is the failure this
+>    rule exists to stop.
 
 > **GATE-FAILURE → FIX THE GATE FIRST (non-negotiable).** If a bug reaches the user
 > that this skill's review _should_ have caught — a broken mobile layout, a clipped

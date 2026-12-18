@@ -69,10 +69,6 @@ afterEach(cleanup);
 
 async function typeRepo(slug: string): Promise<void> {
   const user = userEvent.setup();
-  const open = screen.queryByRole("button", {
-    name: /grade another public repo/i,
-  });
-  if (open) await user.click(open);
   const input = screen.getByLabelText(/GitHub repo to grade/i);
   await user.click(input);
   await user.type(input, `${slug}{Enter}`);
@@ -135,17 +131,16 @@ describe("DemoAudit — typed run", () => {
   });
 });
 
-describe("DemoAudit — the repo input is opt-in", () => {
-  it("is closed until the visitor asks for it, then takes focus", async () => {
-    const user = userEvent.setup();
+describe("DemoAudit — the repo input is there from the start", () => {
+  it("shows the input on first paint, without taking focus or fetching", async () => {
     render(<DemoAudit />);
-    // Guards: the input (and its GitHub lookups) showing before any click.
-    expect(screen.queryByLabelText(/GitHub repo to grade/i)).toBeNull();
-    await user.click(
-      screen.getByRole("button", { name: /grade another public repo/i }),
-    );
+    // Guards: typing your own repo hidden behind a click.
     const input = screen.getByLabelText(/GitHub repo to grade/i);
-    expect(document.activeElement).toBe(input);
+    // Guards: the page scrolling to the demo on load because the input grabbed focus.
+    expect(document.activeElement).not.toBe(input);
+    // Guards: a visible input reaching GitHub before the visitor types.
+    await new Promise((r) => setTimeout(r, 400));
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it("is already open, unfocused, for a shared ?repo= link", async () => {

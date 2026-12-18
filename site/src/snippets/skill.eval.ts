@@ -1,10 +1,6 @@
 import { check } from "testbud";
 import { defineEval } from "testbud/eval";
 
-// Abridged; the full file is in
-// examples/harness/
-// skill-trigger-rate.eval.mjs
-
 // Asked for test-first work, does
 // the model pick the TDD skill?
 export default defineEval({

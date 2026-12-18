@@ -176,7 +176,7 @@ export function RepoCombobox({
     open && hasText && (hits.length > 0 || loading || rateLimited);
 
   return (
-    <div ref={rootRef} className="relative mx-auto mt-8 w-full max-w-[28rem]">
+    <div ref={rootRef} className="relative w-full">
       <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-4 py-3 font-mono text-base focus-within:border-accent/60">
         <span className="shrink-0 select-none text-muted-foreground">
           $ testbud audit
@@ -278,7 +278,7 @@ export function RepoCombobox({
         </div>
       )}
 
-      <p className="mt-2 text-center text-xs text-muted-foreground">
+      <p className="mt-2 text-xs text-muted-foreground">
         {invalid ? (
           <span>
             Use <span className="font-mono text-foreground">owner/repo</span> or
